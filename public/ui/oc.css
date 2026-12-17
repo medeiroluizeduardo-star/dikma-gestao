@@ -186,3 +186,77 @@ td.n,td.r,td.num,.mdg td.n{font-family:var(--f-mono);font-size:12.5px}
   .tabbar button[aria-current="page"]::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:3px;background:var(--oc-orange)}
   .tabbar .big span.ic{border-radius:var(--r-m) !important}
 }
+
+/* ============================================================================================================
+   EXPANSÃO A TODOS OS MÓDULOS (17/12/2026, piloto aprovado pelo Eduardo)
+   ============================================================================================================ */
+/* ---------- Componentes comuns (ui/padrao.js e telas antigas) ---------- */
+.p-etq{border-radius:2px;font-family:var(--f-body);font-weight:600;font-size:11.5px;padding:4px 8px;letter-spacing:.01em}
+.p-etq::before{border-radius:1px;width:6px;height:6px}
+.pill,.tag{font-size:11.5px;letter-spacing:.01em}
+.p-tabela{border-radius:var(--r-l);border-color:var(--line)}
+.p-tabela th{font-family:var(--f-body);font-size:10.5px;font-weight:600;letter-spacing:.1em;color:var(--oc-muted)}
+.p-tabela .n{font-family:var(--f-mono);font-size:12.5px}
+.p-tabela tbody tr:hover td{background:#F7F8FB}
+.p-recolhe{border-radius:var(--r-l);border-color:var(--line)}
+.p-recolhe>summary{font-family:var(--f-display);font-weight:700;font-size:14px}
+.p-recolhe>summary::before{content:"";width:0;height:0;border-left:5px solid var(--oc-orange);border-top:4px solid transparent;border-bottom:4px solid transparent}
+.p-abas{border-bottom:1px solid var(--line)}
+.p-abas button{font-family:var(--f-display);font-weight:700;font-size:14px;border-bottom-width:3px}
+.p-abas button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--oc-orange)}
+.kpis{gap:0;background:var(--surface);border-color:var(--line)}
+.kpi{border-left:1px solid var(--line-2)}
+.kpi:first-child{border-left:0}
+.kpi .lbl,.kpi .s{font-family:var(--f-body)}
+.kpi .lbl{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--oc-muted)}
+.kpi.hero{background:var(--oc-navy);color:#fff}
+.kpi.hero .lbl,.kpi.hero .s{color:#B9BCDD}
+.legend i{border-radius:1px}
+.bars{gap:10px}
+.barrow .p{font-family:var(--f-mono);font-weight:500;font-size:18px}
+.barrow .n{font-family:var(--f-body)}
+.mchip span{border-radius:var(--r-s);font-family:var(--f-body)}
+.mchip span::before{border-radius:1px}
+.mchip input:checked+span{background:var(--oc-navy);border-color:var(--oc-navy);color:#fff}
+.mchip input:checked+span::before{background:var(--oc-orange);border-color:var(--oc-orange)}
+.filters .in,.lbar .in{min-height:38px}
+.srch .in{border-radius:var(--r-s)}
+.pitem{padding:11px 0}
+.pitem .t{font-family:var(--f-body);font-weight:600}
+.pitem.aberta{border-left-width:4px}
+table.tcard td.tc-t b{font-family:var(--f-body)}
+.empty{font-family:var(--f-body)}
+.paper{border-radius:0}
+
+/* ---------- Operação: execução e acompanhamento (estado à esquerda, ação em laranja) ---------- */
+#shell[data-mod="operacao"] .pitem,#shell[data-mod="bateria"] .pitem,#shell[data-mod="sinter"] .pitem{border-left:3px solid transparent;padding-left:10px}
+#shell[data-mod="operacao"] .pitem:hover,#shell[data-mod="bateria"] .pitem:hover,#shell[data-mod="sinter"] .pitem:hover{border-left-color:var(--oc-orange);background:#FBFBFD}
+#shell[data-mod="operacao"] .card>header h2::before,#shell[data-mod="bateria"] .card>header h2::before,#shell[data-mod="sinter"] .card>header h2::before{content:"";display:inline-block;width:8px;height:8px;background:var(--oc-orange);margin-right:8px;vertical-align:1px}
+
+/* ---------- Medição: conferência e precisão (grade técnica, números em mono, linhas finas) ---------- */
+#shell[data-mod="medicao"] .mdg{font-family:var(--f-mono);font-size:11.5px}
+#shell[data-mod="medicao"] .mdg th,#shell[data-mod="medicao"] .mdg td{border-color:var(--line-2)}
+#shell[data-mod="medicao"] .mdg thead th{font-family:var(--f-body);font-size:10.5px;letter-spacing:.06em;color:var(--oc-muted);background:#F3F5FA}
+#shell[data-mod="medicao"] .mdg .mdg-f{font-family:var(--f-body);font-size:12px}
+#shell[data-mod="medicao"] .mdg-tot th,#shell[data-mod="medicao"] .mdg-tot td{background:#EEF0FA;border-top:2px solid #3B4BD8}
+#shell[data-mod="medicao"] .card>header{border-bottom:2px solid #3B4BD8}
+#shell[data-mod="medicao"] .p-ind:first-child{background:#1D2560}
+#shell[data-mod="medicao"] .mdc-tit{font-family:var(--f-display);font-weight:800;letter-spacing:.02em}
+
+/* ---------- RH: informações cadastrais e pessoas (tabela de cadastro limpa, nomes em destaque) ---------- */
+#shell[data-mod="rh"] table td b,#shell[data-mod="rh"] .tc-t b{font-weight:600;color:var(--ink)}
+#shell[data-mod="rh"] td{padding-top:10px;padding-bottom:10px}
+#shell[data-mod="rh"] .p-ind:first-child{background:var(--oc-graphite)}
+#shell[data-mod="rh"] .card>header{background:#FAFAFB}
+
+/* ---------- Gestão e Indicadores: resultados (números grandes, metas e barras) ---------- */
+#shell[data-mod="gestao"] .p-ind-v,#shell[data-mod="indicadores"] .p-ind-v{font-size:34px}
+#shell[data-mod="gestao"] .p-ind:first-child,#shell[data-mod="indicadores"] .p-ind:first-child{background:#0B4F57}
+#shell[data-mod="indicadores"] .card>header{border-bottom:2px solid #0F8C8C}
+#shell[data-mod="indicadores"] .barrow .p{color:#0B4F57}
+
+/* ---------- Segurança: prevenção e acompanhamento (verde de segurança, lista de registros) ---------- */
+#shell[data-mod="seguranca"] .p-ind:first-child{background:#14532D}
+#shell[data-mod="seguranca"] .card>header{border-bottom:2px solid #1E8A4C}
+.ses-lin{border-radius:0 !important;border-left:3px solid transparent !important}
+.ses-lin:hover{border-left-color:#1E8A4C !important}
