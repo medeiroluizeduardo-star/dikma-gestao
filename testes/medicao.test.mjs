@@ -157,3 +157,17 @@ test('hora extra feita em outro conjunto conta no destino (origem → destino, s
   assert.equal(pat.diurnas.s + bat.diurnas.s, 3); // total do mês igual, só mudou de conjunto
   assert.deepEqual(bat.transf, [{ nome: 'A', mat: '77', dt: '2026-12-05', h: 2, de: 'patio', para: 'bateria' }]);
 });
+
+test('porArea: pessoa-dia, HE pela área onde foi feita e equipamento pela área do lançamento', async () => {
+  const { porArea } = await import('../public/contas/medicao-contrato.js');
+  const conjDe = a => (a.startsWith('BAT') ? 'bateria' : 'patio');
+  const pessoas = [{ id: '1', mat: '10', c: { area: 'RECEBIMENTO' } }, { id: '2', mat: '20', c: { area: 'BATERIA 1' }, k0: 'bateria' }];
+  const med = { '2026-12-01': new Map([['10', { he: 120 }], ['20', { he: 60 }]]) };
+  const r = porArea({ k: 'patio', pessoas, dias: ['2026-12-01'], presente: p => p.id === '1', med,
+    areaHE: (p) => (p.id === '1' ? 'FINAL DO PÁTIO' : p.id === '2' ? 'PREPARAÇÃO' : ''), conjDe,
+    lanc: [{ data: '2026-12-01', area: 'RECEBIMENTO', hoper: 8, he: 0 }, { data: '2026-12-01', area: 'BATERIA 1', hoper: 5 }] });
+  const by = Object.fromEntries(r.map(x => [x.area, x]));
+  assert.equal(by['RECEBIMENTO'].pd, 1); assert.equal(by['RECEBIMENTO'].eqh, 8);
+  assert.equal(by['FINAL DO PÁTIO'].he, 2); assert.equal(by['PREPARAÇÃO'].he, 1);
+  assert.ok(!by['BATERIA 1']);
+});
