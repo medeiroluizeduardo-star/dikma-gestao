@@ -13,6 +13,7 @@ import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
 import { carregando } from '../ui/padrao.js';
 import { relatorioEquip } from '../contas/eq-relatorio.js';
 import { dBR } from '../contas/formato.js';
+import { funDoTipo } from '../contas/medicao-contrato.js';
 // Feriado sem operação mudou: o administrador já aplica nas atividades do Pátio e da Bateria (feriados.js);
 // para os demais, a rotina do GitHub faz o mesmo em até 1 hora.
 const ferAtiv = salvo => Promise.resolve(salvo).then(() => import('./config.js')).then(m => m.aplicarFeriadosAtividades()).catch(() => {});
@@ -549,7 +550,7 @@ export function criarEquip(X) {
       </tbody></table></div></details>
       ${(() => { const ed = isAdmin() || podeEditar(); const gr = new Map(); for (const f of E().cad.frota) { const x = frotaArea(f); const k = x.area || ''; if (!gr.has(k)) gr.set(k, []); gr.get(k).push({ f, x }); }
         const ordem = [...E().config.areas, ''].filter(k => gr.has(k)).concat([...gr.keys()].filter(k => k && !E().config.areas.includes(k)));
-        return `<details class="card dobra" data-dobra="eq-frota"${abre('eq-frota')}><summary><h2>Frota</h2><p>${E().cad.frota.length} equipamentos · por área${ed ? ' · toque no equipamento para definir a área e o local' : ''}</p></summary><div class="body frotag">${ed ? `<div class="row-gap"><button class="btn" data-e="novoEq">${I.plus} Equipamento</button></div>` : ''}${ordem.map(k => `<div class="frota-g"><b>${k ? esc(title(k)) : 'Sem área'} <span class="muted small">· ${gr.get(k).length} equipamento${gr.get(k).length > 1 ? 's' : ''}</span></b><div class="rchips">${gr.get(k).map(({ f, x }) => `<span class="rchip${x.auto && x.area ? ' auto' : ''}">${ed ? `<button type="button" class="btn ghost link" data-e="eqArea" data-id="${esc(f.id)}" title="${x.auto && x.area ? 'Área pelo último lançamento · toque para fixar' : 'Definir área e local'}">` : ''}<b class="mono">${esc(f.id)}</b><span class="c">${esc(title(f.tipo))}${x.setor ? ' · ' + esc(AREA_S[x.setor] || x.setor) : ''}</span>${ed ? '</button>' : ''}${isAdmin() ? `<button class="btn ghost danger mini-x" data-e="delEq" data-id="${esc(f.id)}" aria-label="Remover ${esc(f.id)}">✕</button>` : ''}</span>`).join('')}</div></div>`).join('')}<p class="muted small m0">Em itálico: área pelo último lançamento (ainda não fixada no cadastro).</p></div></details>`; })()}`;
+        return `<details class="card dobra" data-dobra="eq-frota"${abre('eq-frota')}><summary><h2>Frota</h2><p>${E().cad.frota.length} equipamentos · por área${ed ? ' · toque no equipamento para definir a área e o local' : ''}</p></summary><div class="body frotag">${ed ? `<div class="row-gap"><button class="btn" data-e="novoEq">${I.plus} Equipamento</button></div>` : ''}${(() => { const fora = E().cad.frota.filter(f => !funDoTipo(f.tipo)); return fora.length ? `<div class="aviso warn small">Fora das vagas da Medição (tipo sem operador no contrato ou sem tipo): <b>${fora.map(f => esc(f.id) + (f.tipo ? ' · ' + esc(title(f.tipo)) : ' · sem tipo')).join(', ')}</b>. Se algum deles trabalha numa vaga do contrato, corrija o tipo.</div>` : ''; })()}${ordem.map(k => `<div class="frota-g"><b>${k ? esc(title(k)) : 'Sem área'} <span class="muted small">· ${gr.get(k).length} equipamento${gr.get(k).length > 1 ? 's' : ''}</span></b><div class="rchips">${gr.get(k).map(({ f, x }) => `<span class="rchip${x.auto && x.area ? ' auto' : ''}">${ed ? `<button type="button" class="btn ghost link" data-e="eqArea" data-id="${esc(f.id)}" title="${x.auto && x.area ? 'Área pelo último lançamento · toque para fixar' : 'Definir área e local'}">` : ''}<b class="mono">${esc(f.id)}</b><span class="c">${esc(title(f.tipo))}${x.setor ? ' · ' + esc(AREA_S[x.setor] || x.setor) : ''}</span>${ed ? '</button>' : ''}${isAdmin() ? `<button class="btn ghost danger mini-x" data-e="delEq" data-id="${esc(f.id)}" aria-label="Remover ${esc(f.id)}">✕</button>` : ''}</span>`).join('')}</div></div>`).join('')}<p class="muted small m0">Em itálico: área pelo último lançamento (ainda não fixada no cadastro).</p></div></details>`; })()}`;
     return h;
   }
   function opForm(nome) {
@@ -802,7 +803,8 @@ export function criarEquip(X) {
       if (assistir) DB.eWatch([ym]);
       if (!mesesCarregados().has(ym)) return null;
       const C = calc(); const frota = new Map((E().cad.frota || []).map(f => [f.id, f]));
-      const conjDe = (eq, area) => { const f = frota.get(eq); return setDoEq((f && frotaArea(f).area) || area || ''); };
+      // O conjunto vem da área do próprio registro (onde o equipamento trabalhou naquele dia); o cadastro só se faltar.
+      const conjDe = (eq, area) => { const f = frota.get(eq); return setDoEq(area || (f && frotaArea(f).area) || ''); };
       const out = { patio: { hp: 0, npar: 0, s5s: 0, s5n: 0 }, bateria: { hp: 0, npar: 0, s5s: 0, s5n: 0 } };
       for (const p of E().par) {
         if (!p.data || p.data.slice(0, 7) !== ym || p.data > TODAY || !p.ini || p.subst) continue;
@@ -822,7 +824,7 @@ export function criarEquip(X) {
       if (!mesesCarregados().has(ym)) return null;
       const frota = new Map((E().cad.frota || []).map(f => [f.id, f]));
       const resp = new Map((E().config.causas || []).map(c => [c.causa, c.resp]));
-      const ps = E().par.filter(p => p.data && p.data.slice(0, 7) === ym).map(p => { const f = frota.get(p.eq); return { ...p, conj: setDoEq((f && frotaArea(f).area) || p.area || '') }; });
+      const ps = E().par.filter(p => p.data && p.data.slice(0, 7) === ym).map(p => { const f = frota.get(p.eq); return { ...p, conj: setDoEq(p.area || (f && frotaArea(f).area) || '') }; });
       return { paradas: ps, respDe: c => resp.get(c) || '' };
     },
     // Medição do contrato: a frota (com o conjunto) e as horas de cada alocação do mês (horas operadas = janela − paradas).
@@ -832,7 +834,10 @@ export function criarEquip(X) {
       if (!mesesCarregados().has(ym)) return null;
       const r = calc().mes(ym, E().lanc, E().par, E().insp, (E().aval[ym] || {}), TODAY);
       const frota = (E().cad.frota || []).map(f => ({ id: f.id, tipo: f.tipo || '', conj: setDoEq(frotaArea(f).area || '') }));
-      return { frota, linhas: r.linhas.map(l => ({ eq: l.eq, data: l.data, hoper: l.hoper, jan: l.jan, pc: l.pc, he: Number(l.he) || 0, status: l.status })), statusHE: STATUS_HE };
+      const cadConj = new Map(frota.map(f => [f.id, f.conj]));
+      // conj de cada lançamento = área em que o equipamento trabalhou NAQUELE dia (reserva do Pátio na Bateria conta na
+      // Bateria). O conjunto do cadastro só vale para lançamento sem área (17/12/2026, caso DKMP25003 em 01/12).
+      return { frota, linhas: r.linhas.map(l => ({ eq: l.eq, data: l.data, area: l.area || '', conj: l.area ? setDoEq(l.area) : cadConj.get(l.eq) || '', hoper: l.hoper, jan: l.jan, pc: l.pc, he: Number(l.he) || 0, status: l.status })), statusHE: STATUS_HE };
     },
     badge: () => (E().loaded && E().config ? E().par.filter(p => !p.fim).length : 0)
   };

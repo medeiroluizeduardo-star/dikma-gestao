@@ -61,7 +61,7 @@ export function evolucaoMeses(docs, ks) {
 // Aviso ao líder (rotina "Avisos no celular", de manhã): vagas de equipamento do contrato sem lançamento no dia útil
 // anterior. cfg = config/medicao · frota = eq/cadastro.frota [{ id, tipo, area }] · lanc = lançamentos do dia
 // [{ eq, tipo, area, status }] (sem os apagados) · ks = conjuntos. Devolve { k: [{ nome, qtd, lanc, falta }] } só com o que falta.
-// O conjunto do equipamento vem da área do cadastro (ou do lançamento), como em Operação › Equipamentos.
+// O conjunto vem da área do lançamento (onde o equipamento trabalhou no dia); a do cadastro só se faltar.
 const conjDoEq = a => (/BATERIA|TRILHO|CDQ/i.test(a || '') ? 'bateria' : 'patio');
 export function vagasSemLancamento({ cfg, frota = [], lanc = [], dt, ks = ['patio', 'bateria'], statusHE = [] }) {
   const cad = new Map(frota.map(f => [f.id, f]));
@@ -71,7 +71,7 @@ export function vagasSemLancamento({ cfg, frota = [], lanc = [], dt, ks = ['pati
     const n = {};
     for (const l of lanc) {
       if (statusHE.includes(l.status)) continue;
-      const f = cad.get(l.eq) || {}; if (conjDoEq(f.area || l.area) !== k) continue;
+      const f = cad.get(l.eq) || {}; if (conjDoEq(l.area || f.area) !== k) continue;
       const fun = funDoTipo(f.tipo || l.tipo || ''); if (fun) n[fun] = (n[fun] || 0) + 1;
     }
     const falta = vagas.map(v => ({ nome: v.nome, qtd: v.qtd, lanc: n[v.fun] || 0, falta: Math.max(0, v.qtd - (n[v.fun] || 0)) })).filter(v => v.falta > 0);

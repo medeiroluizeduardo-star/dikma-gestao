@@ -253,7 +253,7 @@ export function gradeEquip({ k, ym, cfgConj, frota, lanc, dias, util, statusHE =
     if (!pc.length && l.status === ST_MANUT) { G = alo; const cc = (g.causas['EM MANUTENÇÃO (sem parada lançada)'] ||= { h: 0, desc: true, resp: 'EQUIPAMENTO', fixo: true }); cc.h = r2(cc.h + alo); }
     if (!pc.length && l.status === ST_FORA) { A = alo; const cc = (g.causas['FORA DE OPERAÇÃO (sem parada lançada)'] ||= { h: 0, desc: false, resp: '', fixo: true }); cc.h = r2(cc.h + alo); }
     G = Math.min(alo, G); A = Math.min(alo - G, A);
-    (g.det[l.data] ||= []).push({ eq: l.eq, tipo: tipoDe.get(l.eq) || '', status: l.status || '', alo: r2(alo), gl: r2(G), ab: r2(A), fat: r2(alo - G) });
+    (g.det[l.data] ||= []).push({ eq: l.eq, tipo: tipoDe.get(l.eq) || '', area: l.area || '', status: l.status || '', alo: r2(alo), gl: r2(G), ab: r2(A), fat: r2(alo - G) });
   }
   const lista = [];
   const tot = { prev: {}, real: {}, gl: {} };

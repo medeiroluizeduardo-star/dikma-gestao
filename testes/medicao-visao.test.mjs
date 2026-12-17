@@ -51,3 +51,10 @@ test('aviso de vagas de equipamento sem lançamento', () => {
   assert.deepEqual(r.patio, [{ nome: 'Caminhão Média Pressão', qtd: 3, lanc: 1, falta: 2 }]);
   assert.deepEqual(r.bateria, [{ nome: 'Caminhão Média Pressão', qtd: 1, lanc: 0, falta: 1 }]);
 });
+
+test('vaga conta na área do lançamento, não na do cadastro (reserva do Pátio na Bateria)', () => {
+  const frota = [{ id: 'DKMP25001', tipo: 'Caminhão média pressão', area: 'BATERIA 3' }, { id: 'DKMP25003', tipo: 'Caminhão média pressão', area: 'PÁTIO' }];
+  const lanc = [{ eq: 'DKMP25003', area: 'BATERIA 3' }];
+  const r = vagasSemLancamento({ cfg: {}, frota, lanc, dt: '2026-12-01', ks: ['bateria'] });
+  assert.ok(!(r.bateria || []).some(v => /Caminh/.test(v.nome))); // o 25003 cobriu a vaga da Bateria
+});

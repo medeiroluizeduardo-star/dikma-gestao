@@ -88,11 +88,15 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
       ? (p, dt) => { if (antesAdm(p, dt)) return false; const x = p.mat && med[dt] ? med[dt].get(p.mat) : null; return !!x && ['P', 'ATR', 'SA'].includes(x.cod); }
       : (p, dt) => { const v = sitDiaK(k, p.c, dt).v; return v !== 'HE' && presenteCod(v); };
     const pes = gradePessoas({ k, ym, cfgConj: cf, pessoas: ps, dias, util, turnoDe, presente, aj });
+    // Lançamentos do conjunto pela área do próprio lançamento (17/12/2026): o reserva cadastrado no Pátio que trabalhou
+    // na Bateria conta na Bateria. O tipo (vaga) vem do cadastro de toda a frota.
     const frota = eq.frota.filter(f => f.conj === k);
+    const lancK = eq.linhas.filter(l => (l.conj || (eq.frota.find(f => f.id === l.eq) || {}).conj) === k);
+    const frotaK = eq.frota.filter(f => f.conj === k || lancK.some(l => l.eq === f.id));
     // Mês fechado antes de 10/12/2026 (foto com as placas, sem vagas) continua no modelo antigo, para a foto não mudar.
     const fF = fech(); const snapEq = fF && fF.st === 'fechado' && fF.snap && fF.snap[k] && fF.snap[k].eq ? Object.keys(fF.snap[k].eq) : null;
     const antigo = !!(snapEq && snapEq.length && !snapEq.some(id => id.includes('#')));
-    const equ = (antigo ? gradeEquipFrota : gradeEquip)({ k, ym, cfgConj: cf, frota, lanc: eq.linhas, dias, util, statusHE: eq.statusHE, glosa: criarGlosa(glosaCfg || {}) });
+    const equ = (antigo ? gradeEquipFrota : gradeEquip)({ k, ym, cfgConj: cf, frota: antigo ? frota : frotaK, lanc: antigo ? eq.linhas : lancK, dias, util, statusHE: eq.statusHE, glosa: criarGlosa(glosaCfg || {}) });
     // Validação do RH (Efetivo do dia) de cada área com gente presente, o que o líder enviou × o que ficou, e Frequência × ponto.
     const presEsc = (p, dt) => { const v = sitDiaK(k, p.c, dt).v; return v !== 'HE' && presenteCod(v); };
     const areasDias = [], difsRH = [], difsPonto = [], val = {};
@@ -127,7 +131,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
       : equ.lista.map(e => ({ id: e.id, tipo: e.tipo, semHoras: dias.filter(dt => util(dt) && !e.nl[dt]) }));
     const parSem = equ.grupos ? equ.grupos.flatMap(g => g.semCausa) : equ.lista.flatMap(e => e.semCausa.map(dt => ({ dt, eq: e.id })));
     const he = gradeHE({ cfgConj: cf, pessoas: ps, med, dias, turnoDe });
-    const heq = gradeHEEquip({ frota, lanc: eq.linhas, dias });
+    const heq = gradeHEEquip({ frota: frotaK, lanc: lancK, dias });
     const cargos = [...new Set(ps.map(p => p.cargo || ''))].sort();
     const out = { k, ym, dias, pes, equ, he, heq, cargos, ps, med, semPonto: !Object.keys(med).length, fonte, val, areasDias, difsRH, difsPonto, contados, eqAlerta, parSem, eqSemTipo: equ.semTipo || [], cfgSalvo: !!(cf.fun || cf.vig), depara: cf.depara || {}, cf };
     MEMO.set(ch, { ps: ps.length, cf, gc: glosaCfg, aj: d.d && d.d.aj, med, eq, v: DB.cache.gVersao, sit: (DB.dados(k).sitByMonth || {})[ym], efn: efTag(efv), ptn: ptTag(k, ym), out }); return out;
@@ -237,7 +241,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
       const g = x.equ.grupos ? x.equ.grupos.find(z => z.fun === e.fun) : null;
       if (g) {
         const ls = g.det[dt] || [];
-        const tb = ls.length ? `<table class="mdcf"><thead><tr><th>Equipamento</th><th>Situação</th><th>Horas</th><th>Glosa</th><th>Abonado</th><th>Faturável</th></tr></thead><tbody>${ls.map(l => `<tr><th>${esc(`${l.tipo} ${l.eq}`.trim())}</th><td>${esc(String(l.status || '').toLowerCase())}</td><td>${nd(l.alo)}</td><td>${nd(l.gl)}</td><td>${nd(l.ab)}</td><td><b>${nd(l.fat)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nenhum equipamento deste tipo lançado no dia.</p>';
+        const tb = ls.length ? `<table class="mdcf"><thead><tr><th>Equipamento</th><th>Área do dia</th><th>Situação</th><th>Horas</th><th>Glosa</th><th>Abonado</th><th>Faturável</th></tr></thead><tbody>${ls.map(l => `<tr><th>${esc(`${l.tipo} ${l.eq}`.trim())}</th><td>${esc(l.area || "—")}</td><td>${esc(String(l.status || '').toLowerCase())}</td><td>${nd(l.alo)}</td><td>${nd(l.gl)}</td><td>${nd(l.ab)}</td><td><b>${nd(l.fat)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nenhum equipamento deste tipo lançado no dia.</p>';
         sheet(`${g.nome} · ${dBR}`, `<p>No contrato: <b>${g.qtd}</b> (${nd(g.qtd * g.h)} h no dia útil) · lançados: <b>${ls.length}</b> · faturado no dia: <b>${nd(x.equ.lista.filter(v => v.fun === g.fun).reduce((s2, v) => s2 + (v.real[dt] || 0), 0))} h</b></p>${tb}<p class="muted small">As horas vêm de Operação › Equipamentos. "Em manutenção" sem parada lançada conta o dia todo como glosa; "Fora de operação" sem parada é abonado. O que cada causa desconta fica em Medição › Equipamentos e glosa.</p>`, [], () => {}, { fechar: 'Fechar' });
         return;
       }
