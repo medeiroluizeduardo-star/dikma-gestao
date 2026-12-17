@@ -156,3 +156,12 @@ test('validação guarda o código do ponto e percebe quando ele muda depois', (
   assert.equal(pontoMudou({ lado: 'escala', cod: 'P' }, 'AT'), false, 'decisão antiga, sem pc, não sabe');
   assert.equal('pc' in novaValidacao(null, { lado: 'ponto', cod: 'FT' }, {}).rh, false);
 });
+
+test('linhasPeriodo: uma linha por pessoa e dia com ponto, em ordem de data e nome', async () => {
+  const { linhasPeriodo } = await import('../public/contas/ponto.js');
+  const docs = { '2026-12-02': { p: { 5: { s: '1:480;306:90', b: '07:00 17:30' } } }, '2026-12-01': { p: { 5: { s: '1:480' }, 6: { s: '1:480' } } }, '2026-12-03': { parcial: true, p: { 5: { s: '1:480' } } } };
+  const pessoas = [{ mat: '6', nome: 'BRUNO', area: 'RECEBIMENTO', c: {} }, { mat: '5', nome: 'ANA', area: 'RECEBIMENTO', c: { '2026-12-02': { v: 'P' } } }, { mat: '', nome: 'SEM MAT', c: {} }];
+  const l = linhasPeriodo({ dias: ['2026-12-01', '2026-12-02', '2026-12-03'], pessoas, docs });
+  assert.deepEqual(l.map(x => x.d + ' ' + x.nome), ['2026-12-01 ANA', '2026-12-01 BRUNO', '2026-12-02 ANA']);
+  assert.ok(l[2].he > 0); assert.equal(l[2].b, '07:00 17:30');
+});

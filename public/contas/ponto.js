@@ -386,3 +386,19 @@ export function textoValidacao(rh) {
   const quando = rh.em ? `${rh.em.slice(8, 10)}/${rh.em.slice(5, 7)} ${rh.em.slice(11, 16)}` : '';
   return [LADO_VAL[rh.lado], rh.mot, [rh.nome, quando].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 }
+
+// RH › Folha de ponto › "Por período" (17/12/2026): uma linha por pessoa e dia, com batidas, situações do Senior,
+// hora extra, falta e a escala do dia. pessoas = [{ mat, nome, area, conj, c: { dia: { v } } }]; docs = { dia: doc do ponto }.
+export function linhasPeriodo({ dias, pessoas, docs }) {
+  const out = [];
+  for (const d of dias) {
+    const doc = docs && docs[d]; if (!doc || doc.parcial) continue;
+    for (const p of pessoas) {
+      if (!p.mat) continue; const pd = (doc.p || {})[p.mat]; if (!pd) continue;
+      const r = resumoDia(pd); const e = extratoDia(pd);
+      out.push({ d, mat: p.mat, nome: p.nome, area: p.area || '', conj: p.conj || '', b: pd.b || '', sits: e.l.map(y => y.nome + (y.min ? ' ' + horasTexto(y.min) : '')).join('; '),
+        he: r.he || 0, falta: r.cod === 'FT', cod: r.cod || '', esc: nomeCod(p.c && p.c[d] && p.c[d].v), p });
+    }
+  }
+  return out.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : String(a.nome).localeCompare(String(b.nome))));
+}
