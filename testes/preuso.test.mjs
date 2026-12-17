@@ -78,3 +78,17 @@ test('histórico do crachá (16/12): o mais novo primeiro, no máximo 5, aprovei
   const h = PU.juntarHist({ hist: [1, 2, 3, 4, 5].map(i => ({ eq: 'E' + i })) }, { eq: 'N' });
   assert.equal(h.length, PU.PUB_HIST); assert.equal(h[0].eq, 'N'); assert.equal(h[4].eq, 'E4');
 });
+
+test('checklist do tipo do equipamento: itens só de caminhão ou só de máquina', () => {
+  assert.equal(PU.grupoTipo('Caminhão Alta Pressão'), 'caminhao');
+  assert.equal(PU.grupoTipo('Mini Pá Carregadeira'), 'maquina');
+  assert.equal(PU.grupoTipo('Gerador'), '');
+  const cam = PU.modeloDoTipo('Caminhão Média Pressão').itens.map(i => i.n);
+  const maq = PU.modeloDoTipo('Retroescavadeira').itens.map(i => i.n);
+  assert.ok(cam.includes(5) && cam.includes(18) && !cam.includes(19) && !cam.includes(22));
+  assert.ok(!maq.includes(5) && !maq.includes(18) && maq.includes(19) && maq.includes(22));
+  assert.equal(PU.modeloDoTipo('').itens.length, PU.MODELO_PADRAO.itens.length);
+  // o checklist da máquina fecha sem responder os itens de caminhão
+  const md = PU.modeloDoTipo('Mini Pá'); const r = Object.fromEntries(md.itens.map(i => [i.n, 'C']));
+  assert.equal(PU.conferirChecklist({ r, chave: true, turno: 'ADM' }, md).ok, true);
+});

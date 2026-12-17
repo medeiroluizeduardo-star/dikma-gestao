@@ -62,7 +62,7 @@ export const VIEWS = [
   // Pré-uso (telas/preuso.js, 16/12/2026): o operador faz o checklist no celular de campo (perfil Pré-uso, que só vê
   // esta aba) lendo o QR do crachá e do equipamento; quem é da Operação consulta, dá o visto e confirma a parada.
   { id: 'epreuso', nome: 'Pré-uso', ic: 'ok', grp: 'Equipamentos', mod: 'operacao', req: () => !!perfil('operacao'), tela: 'PU' },
-  { id: 'einsp', nome: 'Checklist do equipamento', ic: 'capacete', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
+  { id: 'einsp', nome: 'Inspeção 5S do equipamento', ic: 'capacete', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
   { id: 'esdia', nome: 'Escala do dia', ic: 'presenca', grp: 'Efetivo', mod: 'operacao', req: opSets, filtros: 'msa', conj: true },
   // Escala do mês na Operação (a mesma tela da Gestão): o Técnico de Processo e o coordenador da Operação aprovam ali
   // a escala enviada (aprovação dupla, contas/escala-mes.js).

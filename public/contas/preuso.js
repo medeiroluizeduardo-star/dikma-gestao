@@ -52,6 +52,23 @@ export const MODELO_PADRAO = {
     ['Vazamento de óleo', 'Paralisar o equipamento, providenciar a contenção, acionar o supervisor/líder e reportar à manutenção.']
   ]
 };
+// Checklist do tipo do equipamento (17/12/2026): o FO-RED-001 vale para caminhões e máquinas, mas alguns itens só
+// existem num grupo. Caminhões (média/alta pressão, hiper vácuo, caçamba): mangueiras e pistola (5), tubulações e
+// mangotes (18). Máquinas (mini pá, retro, mini retro): pinos e buchas (19), enxada/concha/bico de pato/garfo (22).
+// Tipo desconhecido: o formulário inteiro. Os números dos itens continuam os do papel.
+const semAcentoU = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+export function grupoTipo(tipo) {
+  const t = semAcentoU(tipo);
+  if (/CAMINH|PRESS|VACUO|CACAMBA|HIPER/.test(t)) return 'caminhao';
+  if (/MINI ?PA|CARREGADEIRA|RETRO|ESCAVADEIRA/.test(t)) return 'maquina';
+  return '';
+}
+export const SO_GRUPO = { 5: 'caminhao', 18: 'caminhao', 19: 'maquina', 22: 'maquina' };
+export const GRUPO_NOME = { caminhao: 'Caminhões (média/alta pressão, hiper vácuo, caçamba)', maquina: 'Máquinas (mini pá, retro, mini retro)' };
+export function modeloDoTipo(tipo, modelo = MODELO_PADRAO) {
+  const g = grupoTipo(tipo); if (!g) return modelo;
+  return { ...modelo, grupo: g, itens: modelo.itens.filter(i => !SO_GRUPO[i.n] || SO_GRUPO[i.n] === g) };
+}
 export const RESPOSTAS = { C: 'Conforme', N: 'Não conforme', X: 'Não aplicável' };
 export const ST = { ok: 'Liberado', ressalva: 'Liberado com ressalva', reprovado: 'Reprovado: não usar', pendente: 'Sem checklist' };
 export const ST_COR = { ok: 'ok', ressalva: 'atencao', reprovado: 'critico', pendente: 'info' };
