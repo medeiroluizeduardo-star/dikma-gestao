@@ -347,6 +347,30 @@ export function irEscala(rota) {
   UI.esSet = SK; UI.modulo = 'operacao'; UI.modOpen = false; aplicarSet(); UI.view = 'esdia'; UI.eRota = rota || '*'; UI.eQ = ''; UI.confirm = null;
   salvarUI(); trocarTela(UI.view);
 }
+// Efetivo consolidado do dia (17/12/2026): por área, do quadro ao realizado, com quem entrou e saiu de outra área
+// (movimentações aprovadas do dia e da Escala do mês), horas extras e a diferença para o necessário das rotas.
+// Tudo das mesmas fontes da Escala do dia (sitDia) e do Dimensionamento (escalaRota): nada é digitado aqui.
+function cardConsolidado(area, rows) {
+  const k = DAYS.findIndex((_, i) => add(UI.ini, i) === TODAY); const dt = k >= 0 ? TODAY : UI.ini; const ki = k >= 0 ? k : 0;
+  const areas = area === 'TODAS' ? AREAS.filter(a => colabsDa(a).length || rows.some(x => x.r.area === a)) : [area];
+  const movs = movDoDia(dt).filter(v => v.st === 'aprovado' && v.ao !== v.ap);
+  const ls = areas.map(a => {
+    const ct = contarDia(colabsDa(a), dt); const he = colabsDa(a).filter(c => sitDia(c, dt).v === 'HE').length;
+    const sai = movs.filter(v => v.ao === a).length, entra = movs.filter(v => v.ap === a).length;
+    const nec = rows.filter(x => x.r.area === a && x.r.rota !== 'GESTÃO').reduce((n, x) => n + ((x.e.days[ki] || {}).nec || 0), 0);
+    const real = ct.presentes - sai + entra;
+    return { a, quadro: ct.quadro, fora: ct.folga + ct.ferias, disp: ct.escalados, aus: ct.ausentes, sai, entra, he, real, nec, dif: nec ? real - nec : null };
+  }).filter(x => x.quadro || x.entra);
+  if (!ls.length) return '';
+  const tot = ls.reduce((t, x) => { for (const c of ['quadro', 'fora', 'disp', 'aus', 'sai', 'entra', 'he', 'real', 'nec']) t[c] += x[c]; return t; }, { quadro: 0, fora: 0, disp: 0, aus: 0, sai: 0, entra: 0, he: 0, real: 0, nec: 0 });
+  tot.dif = tot.nec ? tot.real - tot.nec : null;
+  const dif = v => (v == null ? '<span class="muted">—</span>' : `<b class="${v < 0 ? 'bad' : v > 0 ? 'ok' : ''}">${v > 0 ? '+' : ''}${v}</b>`);
+  const lin = (x, nome) => `<tr><td class="tc-t">${nome}</td><td class="r num" data-l="Quadro">${x.quadro}</td><td class="r num" data-l="Folga/férias">${x.fora}</td><td class="r num" data-l="Disponível">${x.disp}</td><td class="r num" data-l="Ausências">${x.aus}</td><td class="r num" data-l="Saíram · entraram">${x.sai} · ${x.entra}</td><td class="r num" data-l="Horas extras">${x.he}</td><td class="r num" data-l="Realizado"><b>${x.real}</b></td><td class="r num" data-l="Necessário">${x.nec || '—'}</td><td class="r num" data-l="Diferença">${dif(x.dif)}</td></tr>`;
+  return `<div class="card"><header><h2>Efetivo consolidado · ${ddmm(dt)}</h2><p>Previsto, disponível e realizado por área, com quem foi deslocado e as horas extras do dia</p></header>
+    <div class="tw"><table class="tcard"><thead><tr><th>Área</th><th class="r">Quadro</th><th class="r">Folga/férias</th><th class="r">Disponível</th><th class="r">Ausências</th><th class="r">Saíram · entraram</th><th class="r">Horas extras</th><th class="r">Realizado</th><th class="r">Necessário</th><th class="r">Diferença</th></tr></thead>
+    <tbody>${ls.map(x => lin(x, esc(AREA_S[x.a] || x.a))).join('')}${ls.length > 1 ? lin(tot, '<b>Total</b>') : ''}</tbody></table></div>
+    <div class="body pt0"><details class="calc"><summary>Como é calculado</summary><p>Quadro = pessoas da área (sem desligados). Disponível = quadro menos folga e férias. Realizado = presentes na Escala do dia, menos quem saiu para outra área e mais quem veio de outra área (movimentações aprovadas no dia ou pela Escala do mês). Necessário = soma das rotas no Dimensionamento. Diferença negativa = falta gente.</p></details></div></div>`;
+}
 export function vEsDim() {
   const area = areaScope(); const { rows, def } = dimRotas(area);
   const tk = DAYS.map((_, k) => add(UI.ini, k) === TODAY);
@@ -358,7 +382,7 @@ export function vEsDim() {
   // Celular: primeiro só as rotas com déficit (o que pede ação); as adequadas aparecem num toque.
   const curto = isMobile() && !UI.more, vis = curto ? rows.filter(x => x.dd) : rows, ocultas = rows.length - vis.length;
   const maisDim = ocultas ? `<div class="body"><button class="btn center" data-act="more" data-n="1">Mostrar ${vis.length ? 'também ' : ''}as ${ocultas} rotas sem déficit</button></div>` : '';
-  return band + `<div class="card"><header><h2>Dimensionamento por rota</h2><p>Disponíveis / necessários por dia · toque na rota para ver as pessoas</p></header><div class="body pt0 pb0"><details class="calc"><summary>Como é calculado</summary><p>Necessário = efetivo padrão × atividades do dia ÷ carga padrão (em rota de turno, só a parte do quadro que trabalha por dia).</p><p>Disponível já desconta a folga da escala. Em rota de turno, D e N mostram quantos estão de dia e de noite (em vermelho quando um dos turnos fica sem ninguém).</p></details></div><div class="tw"><table class="dimt tcard"><thead><tr><th>Rota</th>${area === 'TODAS' ? '<th>Área</th>' : ''}<th class="r">Ef. padrão</th><th class="r">Carga</th>${DAYS.map((d, k) => `<th class="c ${tk[k] ? 'today' : ''}">${d}<br><span class="thd">${ddmm(add(UI.ini, k))}</span></th>`).join('')}<th>Situação</th></tr></thead><tbody>
+  return band + cardConsolidado(area, rows) + `<div class="card"><header><h2>Dimensionamento por rota</h2><p>Disponíveis / necessários por dia · toque na rota para ver as pessoas</p></header><div class="body pt0 pb0"><details class="calc"><summary>Como é calculado</summary><p>Necessário = efetivo padrão × atividades do dia ÷ carga padrão (em rota de turno, só a parte do quadro que trabalha por dia).</p><p>Disponível já desconta a folga da escala. Em rota de turno, D e N mostram quantos estão de dia e de noite (em vermelho quando um dos turnos fica sem ninguém).</p></details></div><div class="tw"><table class="dimt tcard"><thead><tr><th>Rota</th>${area === 'TODAS' ? '<th>Área</th>' : ''}<th class="r">Ef. padrão</th><th class="r">Carga</th>${DAYS.map((d, k) => `<th class="c ${tk[k] ? 'today' : ''}">${d}<br><span class="thd">${ddmm(add(UI.ini, k))}</span></th>`).join('')}<th>Situação</th></tr></thead><tbody>
   ${vis.map(({ r, e, dd }) => `<tr><td class="tc-t"><button class="btn ghost link" data-goescala="${esc(r.area + '|' + r.rota)}">${esc(r.rota)}</button></td>${area === 'TODAS' ? `<td class="muted tc-s">${AREA_S[r.area]}</td>` : ''}<td class="r num dimn" data-l="Ef. padrão">${r.ef}</td><td class="r num dimn" data-l="Carga">${r.carga}</td>${e.days.map((d, k) => `<td class="c dimd ${tk[k] ? 'today' : ''}" data-l="${DL[k]} ${add(UI.ini, k).slice(8)}"><span class="cell num ${!d.prog && r.rota !== 'GESTÃO' ? 'neu' : d.disp < d.nec ? 'bad' : 'ok'}" title="${d.prog} atividades · ${d.aloc} alocados · ${d.aloc - d.disp} ausentes${d.dispD + d.dispN ? ` · turno: ${d.dispD} de dia e ${d.dispN} de noite` : ''}">${d.disp}/${d.nec}</span>${d.dispD + d.dispN ? `<small class="dnx${(d.dispD === 0 || d.dispN === 0) && d.prog ? ' bad' : ''}">D${d.dispD} · N${d.dispN}</small>` : ''}</td>`).join('')}<td class="dimsit">${r.rota === 'GESTÃO' ? '<span class="pill neu">Gestão</span>' : dd ? `<span class="pill bad" title="Faltam pessoas em ${dd} ${dd > 1 ? 'dias' : 'dia'} da semana">Déficit · ${dd} ${dd > 1 ? 'dias' : 'dia'}</span>` : '<span class="pill ok">Adequado</span>'}</td></tr>`).join('')}
   </tbody></table></div>${curto && !vis.length ? '<div class="body"><div class="empty ok">Nenhuma rota com déficit nesta semana.</div></div>' : ''}${maisDim}</div>`;
 }
