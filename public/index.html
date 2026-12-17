@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="vendor/fontes/fontes.css">
 <link rel="stylesheet" href="estilo.css">
 <link rel="stylesheet" href="ui/padrao.css">
+<link rel="stylesheet" href="ui/oc.css">
 <!-- Baixa os módulos da abertura em paralelo (sem esperar um pedir o outro). Operação (equip.js, eqcalc.js), fichas do Efetivo
      (gestao.js, importar.js) e Frequência (administrativo.js) ficam de fora: são baixados quando precisa (nucleo/modulos.js). -->
 <link rel="modulepreload" href="app.js"><link rel="modulepreload" href="nucleo/base.js"><link rel="modulepreload" href="nucleo/estado.js"><link rel="modulepreload" href="nucleo/acoes.js"><link rel="modulepreload" href="nucleo/modulos.js"><link rel="modulepreload" href="ui/icones.js"><link rel="modulepreload" href="ui/janelas.js"><link rel="modulepreload" href="ui/shell.js"><link rel="modulepreload" href="calc/atividades.js"><link rel="modulepreload" href="calc/presenca.js"><link rel="modulepreload" href="nucleo/navegacao.js"><link rel="modulepreload" href="telas/atividades.js"><link rel="modulepreload" href="ui/dobra.js"><link rel="modulepreload" href="telas/apontar.js"><link rel="modulepreload" href="telas/efetivo.js"><link rel="modulepreload" href="telas/horas-justificativas.js"><link rel="modulepreload" href="nucleo/eventos.js"><link rel="modulepreload" href="nucleo/inicio.js"><link rel="modulepreload" href="contas/cal.js"><link rel="modulepreload" href="contas/pessoas.js"><link rel="modulepreload" href="ui/movimento.js"><link rel="modulepreload" href="telas/avisos.js"><link rel="modulepreload" href="contas/hoje.js"><link rel="modulepreload" href="contas/permissoes.js"><link rel="modulepreload" href="ui/busca.js"><link rel="modulepreload" href="contas/escala.js"><link rel="modulepreload" href="contas/acessos.js"><link rel="modulepreload" href="contas/planilhas-adm.js"><link rel="modulepreload" href="ui/exportar.js"><link rel="modulepreload" href="ui/presenca.js"><link rel="modulepreload" href="contas/situacao.js"><link rel="modulepreload" href="contas/aprovacao.js"><link rel="modulepreload" href="nucleo/data.js"><link rel="modulepreload" href="vendor/firebase.js">
@@ -23,9 +24,10 @@
 <div id="gate"><div class="gatecard splash"><div class="gsimb" aria-hidden="true"><img src="img/dikma-simbolo.png" alt=""></div><p>Carregando…</p></div></div>
 <div class="app" id="shell" hidden>
   <aside class="rail" aria-label="Menu">
-    <div class="brand"><img class="logo" src="img/dikma-logo-branco.png" alt="Dikma" width="104" height="34"><div class="prod"><b>GESTÃO</b></div></div>
+    <div class="brand"><img class="logo" src="img/dikma-logo-branco.png" alt="Dikma" width="104" height="34"><div class="prod"><b>OPERATION CONTROL</b></div><button type="button" class="rail-mini" data-act="railMini" aria-label="Recolher ou expandir o menu" title="Recolher ou expandir o menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div>
     <nav class="nav" id="nav"></nav>
     <div class="who" id="who"></div>
+    <div class="rail-foot"><b>DIKMA</b><span>Coqueria · ArcelorMittal</span></div>
   </aside>
   <main>
     <div class="top" id="top"></div>
