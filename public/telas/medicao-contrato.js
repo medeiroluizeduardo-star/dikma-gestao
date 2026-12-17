@@ -11,7 +11,7 @@ import { medDia, validacaoDe, textoValidacao, compararDia, pontoMudou } from '..
 import { presente as presenteCod } from '../contas/situacao.js';
 import { fmtNum } from '../contas/contrato.js';
 import { today, add, foraDaCoqueria } from '../contas/cal.js';
-import { colabsDoSet, escala, regimeDe, sitDia, fichaDe } from '../calc/presenca.js';
+import { colabsDoSet, escala, regimeDe, sitDiaK, fichaDe } from '../calc/presenca.js';
 import { indicadores, vazio, carregando, recolhido } from '../ui/padrao.js';
 import { DB, esc } from '../nucleo/base.js';
 import { modulo } from '../nucleo/modulos.js';
@@ -83,10 +83,10 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     if (m && m.ps === ps.length && m.cf === cf && m.gc === glosaCfg && m.aj === (d.d && d.d.aj) && m.med === med && m.eq === eq && m.v === DB.cache.gVersao && m.sit === (DB.dados(k).sitByMonth || {})[ym] && m.efn === efTag(efv) && m.ptn === ptTag(k, ym)) return m.out;
     const dias = diasDe(ym);
     // antes da data de admissão (ficha) a pessoa não conta, nem pelo ponto
-    const antesAdm = (p, dt) => !!p.c && sitDia(p.c, dt).por === 'admissao';
+    const antesAdm = (p, dt) => !!p.c && sitDiaK(k, p.c, dt).por === 'admissao';
     const presente = fonte === 'ponto'
       ? (p, dt) => { if (antesAdm(p, dt)) return false; const x = p.mat && med[dt] ? med[dt].get(p.mat) : null; return !!x && ['P', 'ATR', 'SA'].includes(x.cod); }
-      : (p, dt) => { const v = sitDia(p.c, dt).v; return v !== 'HE' && presenteCod(v); };
+      : (p, dt) => { const v = sitDiaK(k, p.c, dt).v; return v !== 'HE' && presenteCod(v); };
     const pes = gradePessoas({ k, ym, cfgConj: cf, pessoas: ps, dias, util, turnoDe, presente, aj });
     const frota = eq.frota.filter(f => f.conj === k);
     // Mês fechado antes de 10/12/2026 (foto com as placas, sem vagas) continua no modelo antigo, para a foto não mudar.
@@ -94,7 +94,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const antigo = !!(snapEq && snapEq.length && !snapEq.some(id => id.includes('#')));
     const equ = (antigo ? gradeEquipFrota : gradeEquip)({ k, ym, cfgConj: cf, frota, lanc: eq.linhas, dias, util, statusHE: eq.statusHE, glosa: criarGlosa(glosaCfg || {}) });
     // Validação do RH (Efetivo do dia) de cada área com gente presente, o que o líder enviou × o que ficou, e Frequência × ponto.
-    const presEsc = (p, dt) => { const v = sitDia(p.c, dt).v; return v !== 'HE' && presenteCod(v); };
+    const presEsc = (p, dt) => { const v = sitDiaK(k, p.c, dt).v; return v !== 'HE' && presenteCod(v); };
     const areasDias = [], difsRH = [], difsPonto = [], val = {};
     for (const dt of dias) {
       const porArea = new Map();
@@ -103,7 +103,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
       for (const area of [...porArea.keys()].sort()) {
         const doc = DB.efDia ? DB.efDia(k, dt, area) : null; const e = estadoEf(doc, dt, TODAY); const st = e ? e.st : 'pendente';
         areasDias.push({ dt, area, st }); v.tot++; if (st === 'validado') v.ok++;
-        if (doc && doc.env && st === 'validado') for (const p of ps) if ((p.c.area || '—') === area && p.id in doc.env) { const agora = sitDia(p.c, dt).v || ''; if ((doc.env[p.id] || '') !== agora) difsRH.push({ dt, area, nome: p.nome, de: doc.env[p.id] || '', para: agora }); }
+        if (doc && doc.env && st === 'validado') for (const p of ps) if ((p.c.area || '—') === area && p.id in doc.env) { const agora = sitDiaK(k, p.c, dt).v || ''; if ((doc.env[p.id] || '') !== agora) difsRH.push({ dt, area, nome: p.nome, de: doc.env[p.id] || '', para: agora }); }
       }
       // Validação do RH na Folha de ponto (situacao.pt[...].rh): a diferença validada sai do alerta e ganha o selo
       const ptm = (((DB.dados(k).sitExtra || {})[dt.slice(0, 7)] || {}).pt) || {};
@@ -114,7 +114,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
         const mudou = pe !== pp && pontoMudou(vd0, x.cod) ? vd0.pc : ''; const vd = mudou ? null : vd0;
         if (pe !== pp || vd) {
           // Para a Conferência lado a lado: quem é (id/matrícula/área), o que o líder enviou e o tipo da diferença
-          const area = p.c.area || '—'; const ed = DB.efDia ? DB.efDia(k, dt, area) : null; const esc0 = sitDia(p.c, dt).v || '';
+          const area = p.c.area || '—'; const ed = DB.efDia ? DB.efDia(k, dt, area) : null; const esc0 = sitDiaK(k, p.c, dt).v || '';
           const dif = compararDia({ cod: x.cod }, { v: esc0 });
           difsPonto.push({ dt, nome: p.nome, escala: esc0, ponto: x.cod, val: vd ? textoValidacao(vd) : '', bate: pe === pp,
             id: p.id, mat: p.mat, area, lider: ed && ed.env && p.id in ed.env ? ed.env[p.id] || '' : null, tipo: dif ? dif.tipo : 'diferente', lado: vd ? vd.lado : '', mudou, antes: mudou ? textoValidacao(vd0) : '' });

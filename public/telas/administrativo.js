@@ -939,12 +939,7 @@ export function criarAdministrativo(X) {
         const grupos = [...doc.grupos, { nome, turno: $('agTurno').checked, pessoas: [] }]; doc.grupos = grupos; await DB.admSalvarGrupos(U.conj, U.comp, grupos); toast('Grupo criado'); render();
       });
     }
-    else if (a === 'abrirComp') {
-      const ant = A().comps[U.conj + '|' + compMais(U.comp, -1)]; if (!ant) return;
-      const datas = diasDaCompetencia(U.comp);
-      const grupos = ant.grupos.map(g => ({ ...g, pessoas: g.pessoas.filter(p => !p.desligado).map(p => ({ ...p, notas: [] })) }));
-      await DB.admSalvarComp(U.conj, U.comp, { ini: datas[0], fim: datas[datas.length - 1], grupos, d: {} }); toast(`Folha de ${periodoComp(U.comp)} aberta`); render();
-    }
+    else if (a === 'abrirComp') { if (await abrirFolha(U.conj, U.comp)) { toast(`Folha de ${periodoComp(U.comp)} aberta`); render(); } }
     else if (a === 'efDia') { if (v) { U.efD = v; render(); } }
     else if (a === 'efVal') { efAcaoRH(v, 'validado', '', 'Efetivo validado'); }
     else if (a === 'efVer') { U.efVer = !U.efVer; render(); }
@@ -987,8 +982,17 @@ export function criarAdministrativo(X) {
     if (e.target.id === 'aImpArq' && e.target.files[0]) impArquivo(e.target.files[0]);
   });
 
+  // Abre a folha da competência com os grupos da anterior (sem os desligados). Também usada pela Folha de ponto na virada.
+  async function abrirFolha(conj, comp) {
+    const ant = A().comps[conj + '|' + compMais(comp, -1)]; if (!ant || !pode()) return false;
+    const datas = diasDaCompetencia(comp);
+    const grupos = ant.grupos.map(g => ({ ...g, pessoas: g.pessoas.filter(p => !p.desligado).map(p => ({ ...p, notas: [] })) }));
+    await DB.admSalvarComp(conj, comp, { ini: datas[0], fim: datas[datas.length - 1], grupos, d: {} }); return true;
+  }
+  // Situação da folha da Frequência de uma competência: 'lendo', 'ok', 'abrir' (dá para abrir com a anterior) ou 'sem'.
+  const estadoFolha = (conj, comp) => { const d = compDoc(conj, comp); if (d === undefined) return 'lendo'; if (d) return 'ok'; return compDoc(conj, compMais(comp, -1)) ? 'abrir' : 'sem'; };
   // RH › Folha de ponto (telas/folha-ponto.js): o ponto do Senior conferido com a mesma conta da Frequência.
-  const PT = criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, lancarPessoa, validarDireto, pontoDaPessoa });
+  const PT = criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, lancarPessoa, validarDireto, pontoDaPessoa, estadoFolha, abrirFolha });
   function renderView(view) {
     if (view === 'afreq') return vFreq();
     if (view === 'aponto') return PT.render();

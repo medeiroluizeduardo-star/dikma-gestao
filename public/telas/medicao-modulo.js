@@ -9,7 +9,7 @@ import { fmtNum, mesMais } from '../contas/contrato.js';
 import { serieIndice, previsaoMes, evolucaoMeses, tomPct } from '../contas/medicao-visao.js';
 import { diaSemCurto, today } from '../contas/cal.js';
 const ws = d => `<i class="cf-ws${/^(sáb|dom)$/.test(diaSemCurto(d)) ? ' fds' : ''}">${diaSemCurto(d)}</i>`;
-import { desligadoDe, escala, regimeDe, sitDia } from '../calc/presenca.js';
+import { desligadoDe, escala, regimeDe, sitDiaK } from '../calc/presenca.js';
 import { nomeCod, MOTIVOS_PONTO, LADO_VAL, semValidacao } from '../contas/ponto.js';
 import { editaAdm } from '../contas/acessos.js';
 import { presente as presenteCod } from '../contas/situacao.js';
@@ -214,14 +214,14 @@ function porPessoa(xv, difs, dois, val) {
   let dir = '';
   if (p) {
     const porDia = new Map(sel.ds.map(d => [d.dt, d]));
-    const cel = dt => { const e = sitDia(p.c, dt).v || ''; const pt = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; const df = porDia.get(dt);
+    const cel = dt => { const e = sitDiaK(x.k, p.c, dt).v || ''; const pt = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; const df = porDia.get(dt);
       return `<div class="cf-mc${df ? (df.val ? ' val' : ' dif') : ''}"><b>${+dt.slice(8)} <small>${diaSemCurto(dt)}</small></b><span>${esc(e || '·')}</span><span>${esc(pt ? pt.cod || '·' : '—')}</span><i>${df ? (df.val ? (df.lado === 'ponto' ? 'ponto' : 'escala') : '?') : ''}</i></div>`; };
     const abertas = sel.ds.filter(d => !d.val).sort((a, b) => a.dt.localeCompare(b.dt));
     const dd = d => `data-k="${esc(sel.k)}" data-id="${esc(sel.id)}" data-mat="${esc(sel.mat || '')}" data-dt="${d.dt}" data-tipo="${esc(d.tipo || '')}" data-nome="${esc(sel.nome)}"`;
     const decidir = abertas.length ? (val ? `<p class="small m0">${abertas.length === 1 ? 'Falta decidir 1 dia' : `Faltam decidir ${abertas.length} dias`}:</p><div class="cf-dec">${abertas.map(d => `<div class="row-gap"><b class="cf-dd">${dBR(d.dt)}</b><button type="button" class="btn sm cf-ve" data-act="mmVal" data-lado="escala" ${dd(d)}>◀ Vale a escala (${esc(d.escala || '—')})</button><button type="button" class="btn sm cf-vp" data-act="mmVal" data-lado="ponto" ${dd(d)}>Vale o ponto (${esc(d.ponto || '—')}) ▶</button></div>`).join('')}</div>`
       : `<p class="small m0">${etiqueta(`${abertas.length} a decidir`, 'atencao')} Quem decide é o RH (Folha de ponto).</p>`) : `<p class="small m0">${etiqueta('Todos os dias decididos', 'ok')}</p>`;
     const i = lista.indexOf(sel); const prox = lista.slice(i + 1).find(g => g.ab) || lista.find((g, j) => j !== i && g.ab);
-    const dias = x.dias; const pe = dias.filter(dt => presenteCod(sitDia(p.c, dt).v)).length;
+    const dias = x.dias; const pe = dias.filter(dt => presenteCod(sitDiaK(x.k, p.c, dt).v)).length;
     const pp = dias.filter(dt => { const t = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; return t && ['P', 'ATR', 'SA', 'HE'].includes(t.cod); }).length;
     const ft = dias.filter(dt => { const t = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; return t && t.cod === 'FT'; }).length;
     dir = `<div class="card cf-pdet"><div class="body"><div class="row-gap"><b class="cf-pnome">${esc(sel.nome)}</b><span class="muted small">${[sel.mat ? 'Mat. ' + sel.mat : '', sel.area, dois ? NOME_CJ[sel.k] : ''].filter(Boolean).map(esc).join(' · ')}</span><span class="sp"></span>${sel.ab ? etiqueta(`${sel.ds.length} ${sel.ds.length === 1 ? 'dia não bate' : 'dias não batem'}`, 'atencao') : ''}</div>
@@ -296,7 +296,7 @@ function vConf() {
     const validado = cd.st !== 'rh' && cd.st !== 'sem'; const corrDia = valEf && validado && m.corr === dt;
     if (m.corr && m.corr !== dt) { m.corr = ''; m.corrMot = ''; }
     if (corrDia) m.todos = true;
-    const todos = m.todos ? xv.flatMap(x => x.ps.map(p => { const e = sitDia(p.c, dt).v || ''; const pt = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; return e || pt ? { k: x.k, id: p.id, mat: p.mat, nome: p.nome, area: p.c.area || '—', escala: e, ponto: pt ? pt.cod : '' } : null; }).filter(Boolean)) : [];
+    const todos = m.todos ? xv.flatMap(x => x.ps.map(p => { const e = sitDiaK(x.k, p.c, dt).v || ''; const pt = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; return e || pt ? { k: x.k, id: p.id, mat: p.mat, nome: p.nome, area: p.c.area || '—', escala: e, ponto: pt ? pt.cod : '' } : null; }).filter(Boolean)) : [];
     const ls = linhasDoDia(doDia, todos, { mostrarTodos: m.todos });
     const nTodos = m.todos ? ls.length : null;
     const st = cd.st === 'rh' ? etiqueta(`RH não validou ${areasSem.length} ${areasSem.length === 1 ? 'área' : 'áreas'}`, 'critico') : cd.st === 'sem' ? etiqueta('Ponto do dia ainda não importado', 'info') : etiqueta('RH validou o dia', 'ok');
@@ -555,7 +555,7 @@ acoes.mmTrocar = (t, d) => {
 acoes.mmPessoa = (t, d) => {
   const c = conferencia(U().mes); const x = c && c.xs.find(y => y.k === d.k); const p = x && x.ps.find(y => String(y.id) === d.id); if (!p) return;
   const difs = new Map(x.difsPonto.filter(y => String(y.id) === d.id).map(y => [y.dt, y]));
-  const cel = dt => { const e = sitDia(p.c, dt).v || ''; const pt = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; const df = difs.get(dt);
+  const cel = dt => { const e = sitDiaK(x.k, p.c, dt).v || ''; const pt = p.mat && x.med && x.med[dt] ? x.med[dt].get(p.mat) : null; const df = difs.get(dt);
     return `<div class="cf-mc${df ? (df.val ? ' val' : ' dif') : ''}"><b>${+dt.slice(8)} <small>${diaSemCurto(dt)}</small></b><span>${esc(e || '·')}</span><span>${esc(pt ? pt.cod || '·' : '—')}</span></div>`; };
   const nd0 = [...difs.values()]; const ab = nd0.filter(y => !y.val).length;
   formSheet(String(p.nome), `${esc(p.c.area || '')}${p.mat ? ` · matrícula ${esc(p.mat)}` : ''} · ${esc(nomeMes(U().mes))}`,
