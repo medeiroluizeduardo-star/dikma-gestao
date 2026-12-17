@@ -193,7 +193,9 @@ function vHist() {
   const linhas = meses.map(m => linhaHist(m, v));
   const cel = (i, val) => { const ok = naMeta(cfg(), i.k, val); return Number.isFinite(val) ? `<span class="ic-hv ${ok ? 'ok' : 'fora'}" title="${ok ? 'Dentro da meta' : 'Fora da meta'}">${fmtNum(val)}${unid(i)}</span>` : '<span class="p-falta">—</span>'; };
   const cols = [{ t: 'Mês' }, ...IND_CONTRATO.map(i => ({ t: `${i.nome} (${textoMeta(cfg(), i.k)})`, n: true })), { t: 'Na meta', n: true }];
-  const tb = tabela(cols, linhas.map(x => { const p = placar(cfg(), x.r.vals); return [`<button type="button" class="btn ghost link" data-act="icMes" data-mes="${x.ym}"><b>${esc(nomeMes(x.ym))}</b></button>`, ...IND_CONTRATO.map(i => cel(i, x.r.vals[i.k])), p.comValor ? `${p.dentro}/${p.comValor}` : '—']; }), { rotulo: 'Histórico de 12 meses' });
+  // Meses sem nenhum número ficam de fora da tabela (só contam no aviso abaixo), para a evolução ler direto.
+  const comDado = linhas.filter(x => x.tem);
+  const tb = !comDado.length ? vazio('Nenhum mês com números guardados', 'Abra os meses na Visão geral para calcular e guardar.') : tabela(cols, comDado.map(x => { const p = placar(cfg(), x.r.vals); return [`<button type="button" class="btn ghost link" data-act="icMes" data-mes="${x.ym}"><b>${esc(nomeMes(x.ym))}</b></button>`, ...IND_CONTRATO.map(i => cel(i, x.r.vals[i.k])), p.comValor ? `${p.dentro}/${p.comValor}` : '—']; }), { rotulo: 'Histórico de 12 meses' });
   const semDado = linhas.filter(x => !x.tem && x.ym <= MES_HOJE).length;
   let h = `<p class="muted small">${esc(nomeVista(v))} · verde = dentro da meta, vermelho = fora. Toque no mês para abrir a Visão geral dele.${semDado ? ` ${semDado} mês${semDado > 1 ? 'es' : ''} ainda sem números guardados: ${gravaHist() ? 'abra o mês na Visão geral para calcular e guardar.' : 'o Gestor dos Indicadores guarda ao abrir o mês na Visão geral.'}` : ''}</p>`;
   return h + tb;
