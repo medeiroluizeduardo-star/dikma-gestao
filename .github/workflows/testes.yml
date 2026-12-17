@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Economia de minutos: um envio novo na mesma proposta cancela o teste antigo, que já não vale.
+concurrency:
+  group: testes-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   testar:
     runs-on: ubuntu-latest
@@ -73,12 +78,26 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # Economia de minutos: numa proposta que não mexe nas telas (public/) nem nos testes, o passeio pelas telas não roda.
+      - name: Mexeu nas telas?
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- public testes/telas.test.mjs testes/package.json; then
+            echo "PULAR=1" >> "$GITHUB_ENV"; echo "::notice::Nada mudou nas telas: teste das telas dispensado."
+          fi
 
       - uses: actions/setup-node@v5
+        if: env.PULAR != '1'
         with:
           node-version: 22
 
       - name: Instalar o navegador (Chromium)
+        if: env.PULAR != '1'
         run: |
           # Só o Playwright, numa pasta à parte (sem as ferramentas do Firebase, que este teste não usa).
           V=$(jq -r .devDependencies.playwright testes/package.json)
@@ -87,11 +106,12 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
 
       - name: Todas as telas no modo demonstração (computador e celular)
+        if: env.PULAR != '1'
         working-directory: testes
         run: npm run telas
 
       - name: Resultado
-        if: always()
+        if: always() && env.PULAR != '1'
         working-directory: testes
         run: |
           if [ ! -f resultado.tap ]; then echo "::error title=Telas::O teste das telas não chegou a rodar."; exit 1; fi

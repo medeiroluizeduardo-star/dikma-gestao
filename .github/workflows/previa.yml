@@ -2,8 +2,10 @@ name: Prévia da proposta
 
 # Publica cada proposta (pull request) num endereço temporário do Firebase, que vale 7 dias.
 # A prévia abre sempre no modo demonstração (dados de exemplo): não lê nem grava os dados reais.
+# Economia de minutos (17/12/2026): só roda quando a proposta mexe nas telas (public/) ou no firebase.json.
 on:
   pull_request:
+    paths: ['public/**', 'firebase.json']
 
 permissions:
   contents: read
