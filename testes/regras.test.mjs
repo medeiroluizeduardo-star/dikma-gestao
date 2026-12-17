@@ -1945,6 +1945,13 @@ test('Gestão › Escala do mês (escmes): supervisor monta só nas áreas dele,
   await assertSucceeds(setDoc0(ref('tecPatio'), { ...env('tecPatio'), st: 'rascunho', devMot: 'Falta gente na rota 2', devNome: 'T', devEm: 'z' }), 'técnico devolve com o motivo');
   await assertFails(deleteDoc(ref('geCoordP')), 'coordenador não apaga');
   await assertSucceeds(deleteDoc(ref('admin')), 'o administrador apaga');
+  // movimentação para outra área por período (movs)
+  const mv = { C001: { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|ROTA 1', ap: 'FINAL DO PÁTIO', para: 'FINAL DO PÁTIO|ROTA 1', ini: '2027-01-10', fim: '2027-01-20', mot: 'reforço', nome: 'FULANO' } };
+  await assertFails(setDoc0(ref('opLiderGeSup'), plano('opLiderGeSup', { movs: mv })), 'supervisor não movimenta para outra área');
+  await assertSucceeds(setDoc0(ref('geCoordP'), plano('geCoordP', { movs: mv })), 'coordenador movimenta para outra área por período');
+  await assertSucceeds(setDoc0(ref('geCoordP'), plano('geCoordP', { movs: mv, st: 'enviado', envNome: 'C', envEm: 'x' })), 'envia com a movimentação');
+  await assertFails(setDoc0(ref('tecPatio'), plano('tecPatio', { movs: {}, st: 'enviado', envNome: 'C', envEm: 'x', apTec: 'tecPatio', apTecNome: 'T', apTecEm: 'x' })), 'quem aprova não tira a movimentação');
+  await assertSucceeds(setDoc0(ref('tecPatio'), plano('tecPatio', { movs: mv, st: 'enviado', envNome: 'C', envEm: 'x', apTec: 'tecPatio', apTecNome: 'T', apTecEm: 'x' })), 'técnico aprova com a movimentação');
 });
 test('Gestão › Reconhecimento (reconh): supervisor lança, líder indica, supervisor confirma, coordenador apaga', async () => {
   const ref = (u, id = 'rc1') => doc(db(u), 'reconh', id);

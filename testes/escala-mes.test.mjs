@@ -121,3 +121,19 @@ test('meses e férias no mês', () => {
   assert.equal(textoFerias(['2027-01-03', '2027-01-09']), '2 dias');
   assert.equal(textoFerias([]), '');
 });
+
+test('movimentação entre áreas por período: vale só aprovada e só nos dias do período', async () => {
+  const { movsDoMesEscala, erroMov } = await import('../public/contas/escala-mes.js');
+  const m = { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|ROTA 1', ap: 'FINAL DO PÁTIO', para: 'FINAL DO PÁTIO|ROTA 2', ini: '2026-12-30', fim: '2027-01-02', mot: 'reforço' };
+  const per = { ini: '2026-12-16', fim: '2027-01-15' };
+  assert.equal(erroMov(m, per), '');
+  assert.match(erroMov({ ...m, ap: 'RECEBIMENTO' }, per), /mesma área/);
+  assert.match(erroMov({ ...m, fim: '2027-02-01' }, per), /dentro do período/);
+  const doc = { set: 'patio', mes: '2026-12', st: 'enviado', movs: { C1: m } };
+  assert.deepEqual(movsDoMesEscala([doc], '2027-01'), {}, 'enviada ainda não vale');
+  const ap = { ...doc, st: 'aprovado' };
+  assert.deepEqual(Object.keys(movsDoMesEscala([ap], '2026-12')), ['C1|2026-12-30', 'C1|2026-12-31']);
+  const jan = movsDoMesEscala([ap], '2027-01');
+  assert.deepEqual(Object.keys(jan), ['C1|2027-01-01', 'C1|2027-01-02']);
+  assert.equal(jan['C1|2027-01-01'].st, 'aprovado'); assert.equal(jan['C1|2027-01-01'].para, 'FINAL DO PÁTIO|ROTA 2');
+});

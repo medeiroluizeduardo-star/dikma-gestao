@@ -501,6 +501,8 @@ service cloud.firestore {
 
     // Gestão › Escala do mês (escmes/{conjunto}_{AAAA-MM}; contas/escala-mes.js): em que rota cada pessoa trabalha no período.
     // rotas = { ÁREA: { pessoa: rota } } (só quem muda); ini/fim = período (o início no mês do documento).
+    // movs = { pessoa: { ao, de, ap, para, ini, fim, mot, nome } } movimentação para outra área por período (17/12/2026):
+    // só coordenador, gestor e quem administra (o supervisor não mexe); aprovada junto com o resto.
     // Lê quem lê as Atividades do conjunto e o RH · Administrativo (ajustes em RH › Colaboradores).
     // Rascunho e envio (st rascunho/enviado, sem aprovação): supervisor (só nas áreas dele), coordenador e gestor da Gestão
     // com o conjunto, enquanto não está aprovado. Aprovar/devolver a enviada: Técnico de Processo (apTec) e coordenador
@@ -513,7 +515,7 @@ service cloud.firestore {
     function emAreas(u) { return [u.get('area', ''), u.get('area2', '')].concat(u.get('areas', [])); }
     function emMudou(d) { return resource == null ? d.rotas.keys().toSet() : d.rotas.diff(resource.data.get('rotas', {})).affectedKeys(); }
     function emMonta(u, e, d) { let p = pmU(u, 'gestao');
-      return escU(u, e) && (p in ['coordenador', 'gestor'] || (p == 'supervisor' && emMudou(d).hasOnly(emAreas(u))))
+      return escU(u, e) && (p in ['coordenador', 'gestor'] || (p == 'supervisor' && emMudou(d).hasOnly(emAreas(u)) && d.get('movs', {}) == (resource == null ? {} : resource.data.get('movs', {}))))
         && d.st in ['rascunho', 'enviado'] && !d.keys().hasAny(['apTec', 'apCoord', 'conf'])
         && (resource == null || resource.data.get('st', '') in ['rascunho', 'enviado', 'aplicado'])
         && (resource == null || resource.data.get('st', '') != 'enviado' || d.st == 'rascunho'); }
@@ -523,7 +525,7 @@ service cloud.firestore {
       let tec = po == 'tecnico'; let coo = po == 'coordenador' || pg == 'coordenador';
       return resource != null && (tec || coo) && escU(u, e) && resource.data.get('st', '') == 'enviado' && emAprovaR(d, resource.data, tec, coo); }
     function emAprovaR(d, r, tec, coo) {
-      return d.rotas == r.rotas && emIgual(d, r, 'antes') && emIgual(d, r, 'ini') && emIgual(d, r, 'fim') && emIgual(d, r, 'envNome') && emIgual(d, r, 'envEm')
+      return d.rotas == r.rotas && emIgual(d, r, 'movs') && emIgual(d, r, 'antes') && emIgual(d, r, 'ini') && emIgual(d, r, 'fim') && emIgual(d, r, 'envNome') && emIgual(d, r, 'envEm')
         && emIgual(d, r, 'conf') && emIgual(d, r, 'aplEm')
         && ((d.st == 'rascunho' && !d.keys().hasAny(['apTec', 'apCoord']) && d.get('devMot', '') != '')
           || (d.st in ['enviado', 'aprovado'] && emIgual(d, r, 'devMot')
@@ -532,11 +534,11 @@ service cloud.firestore {
             && (d.st == 'enviado' || (d.get('apTec', '') != '' && d.get('apCoord', '') != '')))); }
     function emDia(d, k) { return !(k in d) || (d[k] is string && d[k].matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')); }
     function emOk(id, d) {
-      return d.keys().hasOnly(['set', 'mes', 'st', 'ini', 'fim', 'rotas', 'antes', 'envNome', 'envEm', 'apTec', 'apTecNome', 'apTecEm', 'apCoord', 'apCoordNome', 'apCoordEm',
+      return d.keys().hasOnly(['set', 'mes', 'st', 'ini', 'fim', 'rotas', 'movs', 'antes', 'envNome', 'envEm', 'apTec', 'apTecNome', 'apTecEm', 'apCoord', 'apCoordNome', 'apCoordEm',
           'devNome', 'devEm', 'devMot', 'conf', 'confNome', 'confEm', 'aplNome', 'aplEm', 'atualizadoNome', 'atualizadoPor', 'atualizadoEm'])
         && d.set in ['patio', 'bateria', 'sinter'] && d.mes is string && d.mes.matches('^20[0-9]{2}-[0-9]{2}$') && id == d.set + '_' + d.mes
         && d.st in ['rascunho', 'enviado', 'aprovado', 'confirmado', 'aplicado'] && d.rotas is map && d.rotas.size() <= 20
-        && d.get('antes', {}) is map && d.get('antes', {}).size() <= 20
+        && d.get('antes', {}) is map && d.get('antes', {}).size() <= 20 && d.get('movs', {}) is map && d.get('movs', {}).size() <= 60
         && emDia(d, 'ini') && emDia(d, 'fim') && (!('ini' in d) || d.ini.split('-')[0] + '-' + d.ini.split('-')[1] == d.mes)
         && (!('ini' in d) || !('fim' in d) || d.fim >= d.ini)
         && tTxt(d, 'envNome', 150) && tTxt(d, 'envEm', 40) && tTxt(d, 'apTec', 128) && tTxt(d, 'apTecNome', 150) && tTxt(d, 'apTecEm', 40)

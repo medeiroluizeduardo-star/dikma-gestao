@@ -10,6 +10,7 @@
 // (Antes ficava em Indicadores › Resumo das atividades › Escala das áreas; mudou para cá em 2026-12-02.)
 import { SETS, AREA_S, areasDoSet, today, monthLabel } from '../contas/cal.js';
 import { indiceFerias, areasDoCadastro } from '../contas/acessos.js';
+import { erroMov, MAX_MOVS } from '../contas/escala-mes.js';
 import { ST_NOME, rotaPlanejada, idEscMes, mesesEscolha, quadro, mudancas, moverNoPlano, podeMontar, podeConfirmar, podeAprovarTec, podeAprovarCoord, travada, aprovada, aprovar, LIMPA_APROV, itensPlano, periodo, erroPeriodo, textoPeriodo, dataBR, fimDoMes, feriasNoMes, textoFerias } from '../contas/escala-mes.js';
 import { vazio, carregando } from '../ui/padrao.js';
 import { DB, esc, title, framed, MARCA_PAPEL } from '../nucleo/base.js';
@@ -86,7 +87,7 @@ function vEscalaMes() {
   const enviado = st === 'enviado';
   const botoes = [
     st !== 'enviado' && !aprovada(d) && pode ? '<button type="button" class="btn sm" data-act="emPeriodo">Mudar período</button>' : '',
-    st !== 'enviado' && !aprovada(d) && pode && todas.length ? '<button type="button" class="btn sm pri" data-act="emEnviar">Enviar para aprovação</button>' : '',
+    st !== 'enviado' && !aprovada(d) && pode && (todas.length || Object.keys((d && d.movs) || {}).length) ? '<button type="button" class="btn sm pri" data-act="emEnviar">Enviar para aprovação</button>' : '',
     enviado && aTec && !d.apTec ? '<button type="button" class="btn sm pri" data-act="emAprovar" data-q="tec">Aprovar (Técnico de Processo)</button>' : '',
     enviado && aCoord && !d.apCoord ? '<button type="button" class="btn sm pri" data-act="emAprovar" data-q="coord">Aprovar (coordenador)</button>' : '',
     enviado && (aTec || aCoord) ? '<button type="button" class="btn sm" data-act="emDevolver">Devolver</button>' : '',
@@ -113,7 +114,7 @@ function vEscalaMes() {
     ${aprov}${aviso}${ajuda}</div></div>`;
 
   const grade = `<div class="em-grade">${cols.map(col => coluna(col, mes, pode, u.sel)).join('')}</div>`;
-  const barra = pode && u.sel.length ? `<div class="em-barra" role="region" aria-label="Pessoas marcadas"><b>${u.sel.length} marcada${u.sel.length > 1 ? 's' : ''}</b><button type="button" class="btn pri" data-act="emMover">Mover para…</button><button type="button" class="btn ghost" data-act="emLimparSel">Desmarcar</button></div>` : '';
+  const barra = pode && u.sel.length ? `<div class="em-barra" role="region" aria-label="Pessoas marcadas"><b>${u.sel.length} marcada${u.sel.length > 1 ? 's' : ''}</b><button type="button" class="btn pri" data-act="emMover">Mover para…</button><button type="button" class="btn" data-act="emMovArea">Outra área…</button><button type="button" class="btn ghost" data-act="emLimparSel">Desmarcar</button></div>` : '';
   // Aprovada: a lista mostra o que o RH já trocou no cadastro (Feito) e o que falta (Pendente no RH).
   const comSit = aprovada(d);
   const linhas = comSit ? areasComRota().flatMap(a => itensPlano(ativos(a, mes), plano[a] || {}, nomesRotas(a), ((d && d.antes) || {})[a] || {}).map(x => ({ ...x, area: a }))) : todas;
@@ -124,8 +125,12 @@ function vEscalaMes() {
   const lista = linhas.length ? `<div class="card"><header><h2>Quem muda de rota · ${esc(textoPeriodo(per))}</h2><p>${linhas.length} pessoa${linhas.length > 1 ? 's' : ''} · todas as áreas de ${esc(SETS[SK].nome)}${comSit ? ` · ${nPend ? `${nPend} pendente${nPend > 1 ? 's' : ''} no RH` : 'todas feitas no cadastro'}` : ''}</p></header><div class="tw"><table class="tcard"><thead><tr><th>Pessoa</th><th>Área</th><th>De</th><th>Para</th>${colExtra}</tr></thead><tbody>
     ${linhas.map(x => `<tr><td data-l="Pessoa">${esc(title(x.nome))}</td><td data-l="Área">${esc(AREA_S[x.area] || x.area)}</td><td data-l="De">${esc(x.de || '')}</td><td data-l="Para"><b>${esc(x.para)}</b></td>${celExtra(x)}</tr>`).join('')}</tbody></table></div></div>`
     : `<p class="muted small em-nada">Nenhuma mudança planejada para ${esc(textoPeriodo(per))}: todo mundo segue na rota de hoje.</p>`;
+  const movs = Object.entries((d && d.movs) || {});
+  const podeMov = pode && (q.perfilGestao !== 'supervisor' || isAdmin());
+  const listaMov = movs.length ? `<div class="card"><header><h2>Movimentações entre áreas</h2><p>${movs.length} pessoa${movs.length > 1 ? 's' : ''} · ${aprovada(d) ? 'valem sozinhas na Escala do dia no período, sem mudar o cadastro' : 'passam a valer quando a escala for aprovada'}</p></header><div class="tw"><table class="tcard"><thead><tr><th>Pessoa</th><th>De</th><th>Para</th><th>Período</th><th>Motivo</th>${podeMov ? '<th></th>' : ''}</tr></thead><tbody>
+    ${movs.map(([id, m]) => `<tr><td data-l="Pessoa">${esc(title(m.nome || id))}</td><td data-l="De">${esc(AREA_S[m.ao] || m.ao)} · ${esc(String(m.de || '').split('|')[1] || '')}</td><td data-l="Para"><b>${esc(AREA_S[m.ap] || m.ap)} · ${esc(String(m.para || '').split('|')[1] || '')}</b></td><td data-l="Período" class="nowrap">${esc(dataBR(m.ini))} a ${esc(dataBR(m.fim))}</td><td data-l="Motivo">${esc(m.mot || '')}</td>${podeMov ? `<td><button type="button" class="btn sm ghost" data-act="emTirarMov" data-id="${esc(id)}">Desfazer</button></td>` : ''}</tr>`).join('')}</tbody></table></div></div>` : '';
   const hist = d && d.st === 'aplicado' && d.aplEm ? `<p class="muted small m0">Última aplicação: ${esc(String(d.aplEm).slice(8, 10) + '/' + String(d.aplEm).slice(5, 7))}${d.aplNome ? ' por ' + esc(title(d.aplNome)) : ''}.</p>` : '';
-  return `<div class="stackcol em">${topo}${grade}${lista}${hist}${barra}</div>`;
+  return `<div class="stackcol em">${topo}${grade}${lista}${listaMov}${hist}${barra}</div>`;
 }
 
 /* ---------- imprimir ---------- */
@@ -164,7 +169,7 @@ function vImprimir(mes, d) {
 }
 
 /* ---------- gravar ---------- */
-const CAMPOS = ['st', 'ini', 'fim', 'rotas', 'antes', 'envNome', 'envEm', 'apTec', 'apTecNome', 'apTecEm', 'apCoord', 'apCoordNome', 'apCoordEm', 'devNome', 'devEm', 'devMot', 'conf', 'confNome', 'confEm', 'aplNome', 'aplEm'];
+const CAMPOS = ['st', 'ini', 'fim', 'rotas', 'movs', 'antes', 'envNome', 'envEm', 'apTec', 'apTecNome', 'apTecEm', 'apCoord', 'apCoordNome', 'apCoordEm', 'devNome', 'devEm', 'devMot', 'conf', 'confNome', 'confEm', 'aplNome', 'aplEm'];
 function salvar(mud) {
   const d = docMes().d || {}; const x = {};
   for (const k of CAMPOS) if (d[k] !== undefined) x[k] = d[k];
@@ -203,6 +208,37 @@ acoes.emMover = () => {
       render();
     });
 };
+// Movimentar para uma rota de outra área do conjunto, por um período dentro do da escala (não muda o cadastro).
+acoes.emMovArea = () => {
+  const u = U(), area = areaAtual(), cs = colabsDa(area); const ids = u.sel.slice(); if (!ids.length) return;
+  const q = quem(); if (q.perfilGestao === 'supervisor' && !isAdmin()) { toast('Movimentação entre áreas: coordenador, gestor ou administrador.'); return; }
+  const per = periodo(docMes().d, mesAtual());
+  const outras = areasComRota().filter(a => a !== area);
+  if (!outras.length) { toast('Não há outra área com rotas neste conjunto.'); return; }
+  formSheet('Movimentar para outra área', `${ids.length} pessoa${ids.length > 1 ? 's' : ''} · de ${esc(AREA_S[area] || area)}`,
+    `<label class="sel"><span>Para (área e rota)</span><select class="in" id="emMvPara">${outras.map(a => `<optgroup label="${esc(AREA_S[a] || a)}">${rotasDa(a).map(r => `<option value="${esc(a + '|' + r.rota)}">${esc(r.rota)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+     <div class="g2eq"><label class="sel"><span>De</span><input type="date" class="in" id="emMvIni" value="${per.ini}" min="${per.ini}" max="${per.fim}"></label><label class="sel"><span>Até</span><input type="date" class="in" id="emMvFim" value="${per.fim}" min="${per.ini}" max="${per.fim}"></label></div>
+     <label class="sel"><span>Motivo</span><input class="in" id="emMvMot" maxlength="150" placeholder="Ex.: reforço no Final do Pátio"></label>
+     <p class="muted small m0">Não muda o cadastro: com a escala aprovada, vale sozinha na Escala do dia, no Apontar e no Efetivo de cada dia do período. Depois a pessoa volta para a rota de origem.</p>`, 'Movimentar', async () => {
+      const para = /** @type {HTMLSelectElement} */ (document.getElementById('emMvPara')).value; const ap = para.split('|')[0];
+      const ini = /** @type {HTMLInputElement} */ (document.getElementById('emMvIni')).value, fim = /** @type {HTMLInputElement} */ (document.getElementById('emMvFim')).value;
+      const mot = String(/** @type {HTMLInputElement} */ (document.getElementById('emMvMot')).value || '').trim().slice(0, 150);
+      if (!mot) throw new Error('Informe o motivo.');
+      const movs = { ...((docMes().d && docMes().d.movs) || {}) };
+      for (const id of ids) {
+        const c = cs.find(x => x.id === id); if (!c) continue;
+        const m = { ao: area, de: area + '|' + (c.rota || ''), ap, para, ini, fim, mot, nome: c.nome };
+        const e = erroMov(m, per); if (e) throw new Error(e);
+        movs[id] = m;
+      }
+      if (Object.keys(movs).length > MAX_MOVS) throw new Error(`No máximo ${MAX_MOVS} movimentações por escala.`);
+      u.sel = [];
+      salvar({ movs, st: 'rascunho', ...LIMPA_APROV }).catch(falhou);
+      toast(`${ids.length} pessoa${ids.length > 1 ? 's' : ''} movimentada${ids.length > 1 ? 's' : ''} para ${AREA_S[ap] || ap}`);
+      render();
+    });
+};
+acoes.emTirarMov = (t, d) => { const movs = { ...((docMes().d && docMes().d.movs) || {}) }; delete movs[d.id]; salvar({ movs, st: 'rascunho', ...LIMPA_APROV }).catch(falhou); render(); };
 acoes.emTirar = (t, d) => { const pa = { ...(planoDoc()[d.area] || {}) }; delete pa[d.id]; gravarArea(d.area, pa).catch(falhou); render(); };
 acoes.emLimparArea = () => {
   const area = areaAtual();
