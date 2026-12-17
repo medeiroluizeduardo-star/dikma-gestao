@@ -105,6 +105,23 @@ function vConsulta(c) {
   </div></div>`;
 }
 
+// Checklists de quem é de fora da Dikma (sem login, coleção preusoExt): os 50 últimos, lidos uma vez ao abrir a aba.
+let EXT = null;
+function cardExternos() {
+  if (!EXT) { EXT = { l: null }; DB.puExternos().then(l => { EXT.l = l; }, () => { EXT.l = []; EXT.erro = true; }).finally(render); }
+  const l = (EXT.l || []).slice(0, 50); if (!l.length) return '';
+  const nv = l.filter(p => !p.visto).length;
+  return recolhido(`Checklists de quem é de fora · ${l.length}${nv ? ` (${nv} sem visto)` : ''}`, tabela([{ t: 'Equipamento' }, { t: 'Quem preencheu' }, { t: 'Quando' }, { t: 'Situação' }, { t: '' }], l.map(p => [
+    `<b class="mono">${esc(p.eq)}</b><div class="muted small">${esc(title(p.tipo || ''))}</div>`, `${esc(title(p.nome))}<div class="muted small">${esc(p.empresa)}${p.doc ? ' · ' + esc(p.doc) : ''}</div>`,
+    p.em ? `${dBR(new Date(p.em).toISOString().slice(0, 10))} ${new Date(p.em).toTimeString().slice(0, 5)}` : '', `${etq(p.st)}${p.visto ? ' ' + etiqueta('Visto', 'ok') : ''}`,
+    `<button class="btn sm" data-act="puExtVer" data-id="${esc(p.id)}">Abrir</button>`]), { rotulo: 'Checklists de quem é de fora' }));
+}
+acoes.puExtVer = (t, d) => {
+  const p = ((EXT && EXT.l) || []).find(x => x.id === d.id); if (!p) return;
+  formSheet(`Checklist externo · ${p.eq}`, `${esc(title(p.nome))} · ${esc(p.empresa)}`, `<div class="pu-banner pu-${p.st}"><b>${esc(PU.ST[p.st] || '')}</b><span>Preenchido sem login, por quem é de fora da Dikma (sem fotos)</span></div>${respostas(p)}`,
+    p.visto ? 'Fechar' : 'Dar o visto', async () => { if (!p.visto) { const v = eu(); await DB.puExtVisto(p.id, v); p.visto = v; render(); } });
+};
+
 function vHoje() {
   const u = U(); const q = PU.quadroDoDia(lista(), frota(), u.dia); const ab = PU.anomaliasAbertas(lista().filter(p => p.data >= add(TODAY, -7)));
   let h = indicadores([
@@ -114,6 +131,7 @@ function vHoje() {
     { rotulo: 'Sem checklist', valor: String(q.n.pendente) }
   ]);
   h += `<div class="card"><div class="body lbar"><label class="sel"><span>Dia</span><input class="in" type="date" id="puDia" value="${esc(u.dia)}" max="${TODAY}"></label><p class="muted small m0">${q.feitos} checklist${q.feitos === 1 ? '' : 's'} no dia · reprovados primeiro</p></div></div>`;
+  h += cardExternos();
   if (ab.length) h += `<div class="card"><header><h2>Anomalias abertas</h2><p>Não conformidades dos últimos 7 dias ainda sem tratativa</p></header><div class="tw">${tabela([{ t: 'Equipamento' }, { t: 'Item' }, { t: 'Anomalia' }, { t: 'Quando' }, { t: '' }],
     ab.slice(0, 60).map(a => [`<b class="mono">${esc(a.p.eq)}</b>`, `${a.n}${M.itens[a.n - 1] && M.itens[a.n - 1].imp ? ' ' + etiqueta('Impeditivo', 'critico') : ''}`, esc(a.desc), `${hora(a.p)}<div class="muted small">${esc(title(a.p.op))}</div>`, `<button class="btn sm" data-act="puVer" data-id="${esc(a.p.id)}">Abrir</button>`]), { rotulo: 'Anomalias abertas' })}</div></div>`;
   if (!q.linhas.length) return h + vazio('Nenhum equipamento aqui', 'Os checklists aparecem quando o operador conclui no celular de campo.');

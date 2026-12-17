@@ -1374,6 +1374,27 @@ service cloud.firestore {
         && request.resource.data.get('hist', []) is list && request.resource.data.get('hist', []).size() <= 5;
       allow delete: if admin();
     }
+    // Checklist do pré-uso preenchido por quem é de fora da Dikma, SEM login (17/12/2026, Eduardo aprovou no plano).
+    // Só cria, com campos e tamanhos limitados, marcado como externo; nunca lê de volta sem login. A equipe do pré-uso lê
+    // e marca o visto.
+    match /preusoExt/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['eq', 'tipo', 'nome', 'empresa', 'doc', 'turno', 'r', 'nc', 'st', 'nnc', 'orig', 'em'])
+        && request.resource.data.keys().hasAll(['eq', 'nome', 'empresa', 'r', 'st', 'nnc', 'orig', 'em'])
+        && request.resource.data.orig == 'externo' && request.resource.data.em == request.time
+        && request.resource.data.eq is string && request.resource.data.eq.size() > 0 && request.resource.data.eq.size() <= 30
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 3 && request.resource.data.nome.size() <= 60
+        && request.resource.data.empresa is string && request.resource.data.empresa.size() >= 2 && request.resource.data.empresa.size() <= 60
+        && request.resource.data.get('doc', '') is string && request.resource.data.get('doc', '').size() <= 20
+        && request.resource.data.get('tipo', '') is string && request.resource.data.get('tipo', '').size() <= 40
+        && request.resource.data.get('turno', '') in ['', 'ADM', 'Turno']
+        && request.resource.data.st in ['ok', 'ressalva', 'reprovado'] && request.resource.data.nnc is int
+        && request.resource.data.nnc >= 0 && request.resource.data.nnc <= 30
+        && request.resource.data.r is map && request.resource.data.r.size() <= 30
+        && request.resource.data.get('nc', {}) is map && request.resource.data.get('nc', {}).size() <= 30;
+      allow read: if puLe();
+      allow update: if puLe() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visto']);
+      allow delete: if admin();
+    }
     match /crachas/{cod} {
       allow get: if ativo();
       allow list: if admin() || eqSup();

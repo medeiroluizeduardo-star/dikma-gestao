@@ -173,3 +173,25 @@ export function juntarHist(ant, novo) {
 }
 export const situacaoPublica = (p, agora) => (p && p.data && agora - momento(p) <= JORNADA_H * 3600e3 ? p.st || 'ok' : 'pendente');
 export const turnoDe = op => (op && op.escala === '4x4' ? 'Turno' : 'ADM');
+
+// Checklist preenchido por quem é de fora da Dikma, sem login (17/12/2026, resposta P1 do plano: "Sim"). Vai para a
+// coleção preusoExt (só cria; quem tem login no pré-uso lê). Sem fotos: o impeditivo não conforme fica com o aviso
+// "sem foto (externo)" para a equipe conferir. x = { eq, tipo, nome, empresa, doc, turno, r, nc }.
+export const LIM_EXT = { nome: 60, empresa: 60, doc: 20 };
+export function conferirExterno(x, modelo = MODELO_PADRAO) {
+  const nome = limpa(x.nome).slice(0, LIM_EXT.nome), empresa = limpa(x.empresa).slice(0, LIM_EXT.empresa), docu = limpa(x.doc).slice(0, LIM_EXT.doc);
+  const eq = limpa(x.eq).toUpperCase().slice(0, 30);
+  if (!eq) return { ok: false, erro: 'Equipamento não identificado: leia o QR do equipamento de novo.' };
+  if (nome.length < 3) return { ok: false, erro: 'Informe o seu nome.' };
+  if (empresa.length < 2) return { ok: false, erro: 'Informe a sua empresa.' };
+  const r = x.r || {}; const faltam = modelo.itens.filter(i => !['C', 'N', 'X'].includes(r[i.n])).map(i => i.n);
+  if (faltam.length) return { ok: false, erro: `Responda todos os itens (falta${faltam.length > 1 ? 'm' : ''}: ${faltam.join(', ')}).`, faltam };
+  const av = avaliar(r, modelo); const nc = {};
+  for (const n of av.ncs) {
+    const d = limpa((x.nc || {})[n]).slice(0, LIM.desc);
+    if (d.length < 3) return { ok: false, erro: `Descreva o problema do item ${n}.`, faltam: [n] };
+    nc[n] = d;
+  }
+  const rr = {}; for (const i of modelo.itens) rr[i.n] = r[i.n];
+  return { ok: true, item: { eq, tipo: limpa(x.tipo).slice(0, 40), nome, empresa, doc: docu, turno: ['ADM', 'Turno'].includes(x.turno) ? x.turno : '', r: rr, nc, st: av.st, nnc: av.ncs.length, orig: 'externo' } };
+}

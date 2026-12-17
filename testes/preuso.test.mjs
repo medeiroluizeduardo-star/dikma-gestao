@@ -92,3 +92,13 @@ test('checklist do tipo do equipamento: itens só de caminhão ou só de máquin
   const md = PU.modeloDoTipo('Mini Pá'); const r = Object.fromEntries(md.itens.map(i => [i.n, 'C']));
   assert.equal(PU.conferirChecklist({ r, chave: true, turno: 'ADM' }, md).ok, true);
 });
+
+test('conferirExterno: pede nome, empresa, todas as respostas e a descrição do não conforme', async () => {
+  const PU = await import('../public/contas/preuso.js');
+  const M = PU.MODELO_PADRAO; const r = Object.fromEntries(M.itens.map(i => [i.n, 'C']));
+  assert.equal(PU.conferirExterno({ eq: 'mp-01', nome: 'Jo', empresa: 'X', r }).ok, false);
+  assert.match(PU.conferirExterno({ eq: 'mp-01', nome: 'João', empresa: 'Arcelor', r: { 1: 'C' } }).erro, /Responda/);
+  assert.match(PU.conferirExterno({ eq: 'mp-01', nome: 'João', empresa: 'Arcelor', r: { ...r, 2: 'N' } }).erro, /item 2/);
+  const ok = PU.conferirExterno({ eq: 'mp-01', nome: 'João', empresa: 'Arcelor', r: { ...r, 20: 'N' }, nc: { 20: 'pneu baixo' } });
+  assert.equal(ok.ok, true); assert.equal(ok.item.eq, 'MP-01'); assert.equal(ok.item.orig, 'externo'); assert.equal(ok.item.st, 'ressalva'); assert.equal(ok.item.nnc, 1);
+});
