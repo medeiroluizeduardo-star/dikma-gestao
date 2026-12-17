@@ -1,0 +1,55 @@
+name: Administrador do sistema
+
+# Cria o primeiro administrador ou recupera o acesso de um administrador (senha esquecida, conta apagada).
+# Também promove um usuário existente a administrador. A senha provisória aparece no resumo desta execução.
+# Pelo site isso não é possível: só quem tem acesso a este repositório consegue rodar.
+# Repositório público: o que for digitado nos campos abaixo fica visível na página da execução.
+on:
+  workflow_dispatch:
+    inputs:
+      usuario:
+        description: 'Usuário de login (ex.: nome.sobrenome)'
+        required: true
+      nome:
+        description: 'Nome completo (obrigatório só para criar um usuário novo)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  administrador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Criar ou recuperar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ADM_USUARIO: ${{ inputs.usuario }}
+          ADM_NOME: ${{ inputs.nome }}
+        run: |
+          npm install --no-audit --no-fund --prefix integracao/admin
+          node integracao/admin/administrador.mjs
+
+      - name: Cifrar os detalhes (repositório público)
+        if: always() && hashFiles('sigilo/**') != ''
+        env:
+          COPIA_SENHA: ${{ secrets.COPIA_SENHA }}
+        run: |
+          test -n "$COPIA_SENHA" || { echo "::error::Falta o segredo COPIA_SENHA (senha das cópias)."; exit 1; }
+          mkdir -p cifrado-detalhes
+          (cd sigilo && 7z a -bso0 -bsp0 -mhe=on -p"$COPIA_SENHA" "$GITHUB_WORKSPACE/cifrado-detalhes/detalhes.7z" .)
+
+      - name: Guardar os detalhes (abrir com 7-Zip e a senha das cópias)
+        if: always() && hashFiles('cifrado-detalhes/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: detalhes-${{ github.run_id }}
+          path: cifrado-detalhes/
+          retention-days: 30

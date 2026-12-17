@@ -1,0 +1,92 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "historico",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "mod",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "at",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "omaviso",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "para",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "em",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "preuso",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "cra",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "em",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "preuso",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "eq",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "em",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "evidencias",
+      "fieldPath": "thumb",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "b_evidencias",
+      "fieldPath": "thumb",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "evidenciasArquivo",
+      "fieldPath": "dados",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "b_evidenciasArquivo",
+      "fieldPath": "dados",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "s_evidencias",
+      "fieldPath": "thumb",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "s_evidenciasArquivo",
+      "fieldPath": "dados",
+      "indexes": []
+    }
+  ]
+}

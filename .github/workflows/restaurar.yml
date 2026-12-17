@@ -1,0 +1,98 @@
+name: Restaurar cópia de segurança
+
+# Volta dados de uma cópia. Por padrão só mostra o que mudaria (nada é gravado).
+# O número da execução aparece no resumo da cópia (Actions › Cópia de segurança › abrir a execução) e no endereço dela
+# (.../actions/runs/NÚMERO).
+on:
+  workflow_dispatch:
+    inputs:
+      execucao:
+        description: 'Número da execução da cópia (ex.: 12345678901)'
+        required: true
+      colecoes:
+        description: 'Coleções: "todas" ou nomes separados por vírgula (ex.: gestao,gocorr)'
+        required: true
+        default: todas
+      documentos:
+        description: 'Opcional: só estes documentos (ids separados por vírgula; informe uma coleção só)'
+        required: false
+        default: ''
+      apagar:
+        description: 'Apagar o que foi criado depois da cópia (nas coleções escolhidas)'
+        type: boolean
+        default: false
+      aplicar:
+        description: 'Aplicar de verdade (desmarcado = só conferir)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: banco
+  cancel-in-progress: false
+
+jobs:
+  restaurar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Baixar a cópia
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.execucao }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: baixado
+          merge-multiple: true
+
+      - name: Abrir a cópia cifrada
+        env:
+          COPIA_SENHA: ${{ secrets.COPIA_SENHA }}
+        run: |
+          if ls baixado/*.7z >/dev/null 2>&1; then 7z x -bso0 -bsp0 -p"$COPIA_SENHA" -ocopia baixado/*.7z; else mv baixado copia; fi
+
+      - name: Restaurar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          RESTAURAR_PASTA: copia
+          RESTAURAR_COLECOES: ${{ inputs.colecoes }}
+          RESTAURAR_DOCUMENTOS: ${{ inputs.documentos }}
+          RESTAURAR_APAGAR: ${{ inputs.apagar && '1' || '' }}
+          RESTAURAR_APLICAR: ${{ inputs.aplicar && '1' || '' }}
+        run: |
+          npm install --no-audit --no-fund --prefix integracao/admin
+          node integracao/admin/restaurar.mjs
+
+      # Cópias antigas (de antes de 20/10/2026) ainda têm a lista do Efetivo num documento só e o acesso
+      # "Administrativo". Esta rotina converte para o formato atual; com cópia nova, só confere e não faz nada.
+      - name: Converter formato antigo, se a cópia for antiga
+        if: ${{ inputs.aplicar }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node integracao/admin/migrar-areas.mjs
+
+      - name: Cifrar o estado de antes (repositório público)
+        if: inputs.aplicar && hashFiles('antes/**') != ''
+        env:
+          COPIA_SENHA: ${{ secrets.COPIA_SENHA }}
+        run: |
+          test -n "$COPIA_SENHA" || { echo "::error::Falta o segredo COPIA_SENHA (senha das cópias)."; exit 1; }
+          mkdir -p cifrado-antes
+          (cd antes && 7z a -bso0 -bsp0 -mx=1 -mhe=on -p"$COPIA_SENHA" "$GITHUB_WORKSPACE/cifrado-antes/antes.7z" .)
+
+      - name: Guardar o estado de antes (para desfazer)
+        if: ${{ inputs.aplicar }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: estado-antes-da-restauracao
+          path: cifrado-antes/
+          retention-days: 30
+          if-no-files-found: ignore

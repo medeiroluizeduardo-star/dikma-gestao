@@ -1,0 +1,263 @@
+// Dikma Gestão — RH › Férias: controle mensal e planejamento das férias (contas/ferias-plano.js).
+// Três abas: Mês (quem sai no mês, por área e turma, com etapa, aviso e substituto; PDF e Excel da programação),
+// Plano do ano (12 meses: saídas, pico no mesmo dia, planejadas sem data, limites e, por área, quantos saem) e
+// Pendências (limite vencido ou chegando sem férias marcadas, aviso de 30 dias, sem substituto, turma com gente demais).
+// O formulário das férias é o mesmo da ficha (administrativo.js › formFerias). O máximo de pessoas da mesma área e
+// turma de férias ao mesmo tempo fica em adm/feriasRegras { maxTurma } (RH Administrativo e administrador mudam).
+import { DB, esc, title, TODAY, framed } from '../nucleo/base.js';
+import { UI, meEm } from '../nucleo/estado.js';
+import { PES, carregarModulo } from '../nucleo/modulos.js';
+import { editaAdm } from '../contas/acessos.js';
+import { AREA_GERAL } from '../contas/pessoas.js';
+import { indiceFeriasPessoa } from '../contas/ferias.js';
+import { UNIDADES, unidadeDe } from '../contas/colab-rh.js';
+import { normNome } from '../contas/planilhas-adm.js';
+import { quadroDoMes, conflitosDoMes, pendenciasFerias, planoDoAno, periodosDaJanela, semanasDoPlano, segundaDe, somarDias, diasEntre, pessoaDoPeriodo, turmaCurta, nomeMes, mesCurto, somarMeses, mesSugerido, MAX_TURMA_PADRAO } from '../contas/ferias-plano.js';
+import { abas, etiqueta, tabela, vazio, carregando, indicadores, passo } from '../ui/padrao.js';
+import { acoes } from '../nucleo/acoes.js';
+import { I } from '../ui/icones.js';
+import { formSheet, toast } from '../ui/janelas.js';
+import { render, isMobile } from '../ui/shell.js';
+import { imprimirRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
+import { dBR, ddmm } from '../contas/formato.js';
+
+const F = UI.fp || (UI.fp = { aba: 'mes', mes: TODAY.slice(0, 7), fa: '', un: '', q: '' });
+if (F.q === undefined) F.q = '';
+const $ = id => document.getElementById(id);
+const lista = () => ((DB.cache.adm && DB.cache.adm.rhLoaded) ? DB.cache.adm.rh : []) || [];
+const ferias = () => ((DB.cache.adm && DB.cache.adm.ferias) || []).filter(f => !f.apagado);
+const pronto = () => !!(DB.cache.adm && DB.cache.adm.rhLoaded && DB.cache.adm.fLoaded);
+const edita = () => editaAdm(meEm('rh'));
+const maxTurma = () => { const r = DB.cache.adm && DB.cache.adm.regras; const n = r && +r.maxTurma; return n >= 1 ? n : MAX_TURMA_PADRAO; };
+const comForm = fn => carregarModulo('AD').then(m => { if (m) fn(m); });
+
+// Contexto das contas (refeito só quando o cadastro ou as férias mudam).
+let CX = null, CXk = [];
+function ctx() {
+  const L = lista(), FL = (DB.cache.adm && DB.cache.adm.ferias) || [];
+  if (CX && CXk[0] === L && CXk[1] === FL && CXk[2] === TODAY) return CX;
+  const lot = PES.lotacoes(L); const idx = indiceFeriasPessoa(FL, L); const achar = pessoaDoPeriodo(L);
+  const grupoDe = (p, f) => {
+    if (!p) return { area: '', areaNome: f && f.setor ? title(f.setor) : 'Sem cadastro', turma: '', un: unidadeDe({ setor: f && f.setor }) };
+    const l = lot.get(String(p.mat)) || {}; const area = l.area || p.area || AREA_GERAL;
+    const turma = turmaCurta(p.turma || (l.patio && l.patio.turma) || (l.op && l.op.turma) || '');
+    return { area, areaNome: PES.areaNome(area), turma, un: unidadeDe(p, area) };
+  };
+  CX = { L, achar, grupoDe, feriasDe: c => idx(c).filter(f => !f.apagado) }; CXk = [L, FL, TODAY];
+  return CX;
+}
+const daArea = g => (!F.fa || (g && g.area) === F.fa) && (!F.un || (g && g.un) === F.un);
+// Busca por nome (ou matrícula): sem acento, maiúsculas e minúsculas tanto faz.
+const temBusca = () => !!String(F.q || '').trim();
+const casaNome = (nome, mat) => { const q = normNome(F.q || ''); const n = String(F.q || '').replace(/\D/g, ''); return (!!q && normNome(nome).includes(q)) || (!!n && String(mat || '').includes(n)); };
+const doNome = (p, f) => !temBusca() || casaNome((p && p.nome) || (f && f.nome) || '', (p && p.mat) || (f && f.mat));
+const nomePessoa = (p, f) => title((p && p.nome) || f.nome || '');
+const linkFicha = (p, f) => (p ? `<button type="button" class="btn ghost link" data-act="fpFicha" data-mat="${esc(p.mat)}">${esc(nomePessoa(p, f))}</button>` : `<b>${esc(nomePessoa(p, f))}</b> <span class="muted small">sem cadastro</span>`);
+const turmaTxt = g => [g.areaNome, g.turma ? `turma ${g.turma}` : ''].filter(Boolean).join(' · ');
+
+function pendencias() {
+  const c = ctx();
+  return pendenciasFerias({ cadastro: c.L, ferias: ferias(), hoje: TODAY, feriasDe: c.feriasDe, grupoDe: c.grupoDe, achar: c.achar, max: maxTurma() })
+    .filter(x => (x.tipo === 'conflito' ? daArea(x.g) && (!temBusca() || x.nomes.some(n => casaNome(n))) : daArea(c.grupoDe(x.p, x.f)) && doNome(x.p, x.f)));
+}
+
+export function vFerias() {
+  if (!pronto()) return carregando();
+  const c = ctx();
+  const areas = [...new Set(c.L.filter(p => (!p.dem || p.dem > TODAY) && (!F.un || c.grupoDe(p).un === F.un)).map(p => c.grupoDe(p).area))].sort((a, b) => PES.areaNome(a).localeCompare(PES.areaNome(b)));
+  if (F.fa && !areas.includes(F.fa)) F.fa = '';
+  const P = pendencias();
+  const mesHoje = TODAY.slice(0, 7);
+  const doMesAtual = quadroDoMes({ ferias: ferias(), mes: mesHoje, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY }).filter(l => daArea(l.g) && doNome(l.p, l.f));
+  const agora = doMesAtual.filter(l => l.etapa.k === 'gozo').length;
+  const saem = doMesAtual.filter(l => l.f.inicio && l.f.inicio.slice(0, 7) === mesHoje).length;
+  const nLim = P.filter(x => ['vencido', 'lim30', 'lim60', 'depoisLimite'].includes(x.tipo)).length;
+  const nAviso = P.filter(x => x.tipo === 'aviso').length;
+  const topo = indicadores([
+    { rotulo: 'De férias hoje', valor: String(agora) },
+    { rotulo: `Saem em ${mesCurto(mesHoje)}`, valor: String(saem) },
+    { rotulo: 'Limite vencido ou em 60 dias', valor: String(nLim), situacao: nLim ? 'critico' : 'ok' },
+    { rotulo: 'Avisos a entregar', valor: String(nAviso), situacao: nAviso ? 'atencao' : 'ok' }]);
+  const filtro = `<div class="p-form co-filtros"><label class="p-campo co-busca"><span>Buscar</span><input type="search" id="fpQ" placeholder="Nome ou matrícula" value="${esc(F.q)}"></label><label class="p-campo"><span>Unidade</span><select id="fpUn"><option value="">Todas</option>${UNIDADES.map(u => `<option value="${u}" ${F.un === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label><label class="p-campo"><span>Área de atuação</span><select id="fpFa"><option value="">Todas as áreas</option>${areas.map(a => `<option value="${esc(a)}" ${F.fa === a ? 'selected' : ''}>${esc(PES.areaNome(a))}</option>`).join('')}</select></label>
+    <div class="fp-max"><p class="m0 small"><b>Máximo por turma:</b> ${maxTurma()} ${maxTurma() === 1 ? 'pessoa' : 'pessoas'} da mesma área e turma de férias ao mesmo tempo</p>${edita() ? '<button type="button" class="btn sm ghost" data-act="fpMax">Alterar</button>' : ''}</div></div>`;
+  const aba = ['mes', 'ano', 'pend'].includes(F.aba) ? F.aba : 'mes';
+  const corpo = aba === 'ano' ? vAno() : aba === 'pend' ? vPend(P) : vMes();
+  return `${topo}<div class="card"><div class="body stackcol">${filtro}
+    ${abas([['mes', 'Mês'], ['ano', 'Plano do ano'], ['pend', `Pendências (${P.length})`]], aba, 'fp-aba', 'Férias')}
+    ${corpo}</div></div>`;
+}
+
+// ---- Mês ----
+function linhasDoMes(mes, todos = false) { const c = ctx(); return quadroDoMes({ ferias: ferias(), mes, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY }).filter(l => daArea(l.g) && (todos || doNome(l.p, l.f))); }
+const avisoTxt = l => (!l.f.inicio ? '' : l.f.avisoEm ? `Entregue ${ddmm(l.f.avisoEm)}` : ['gozo', 'gozada'].includes(l.etapa.k) ? '' : `Até ${ddmm(l.aviso)}${l.aviso < TODAY ? ' (atrasado)' : ''}`);
+const periodoTxt = l => (l.f.inicio ? `<span class="nowrap">${ddmm(l.f.inicio)} a ${ddmm(l.termino)}</span>${l.f.dias ? `<span class="muted small fp-dias">${l.f.dias} dias</span>` : ''}` : '<span class="muted">Sem data</span>');
+
+function vMes() {
+  const mes = F.mes || TODAY.slice(0, 7); const ls = linhasDoMes(mes);
+  const conf = conflitosDoMes(linhasDoMes(mes, true), mes, maxTurma()).filter(x => !temBusca() || x.nomes.some(n => casaNome(n)));
+  const nav = `<div class="row-gap fp-nav">${passo({ texto: esc(nomeMes(mes)), ant: 'data-act="fpMes" data-d="-1"', prox: 'data-act="fpMes" data-d="1"', rotAnt: 'Mês anterior', rotProx: 'Próximo mês', extra: mes !== TODAY.slice(0, 7) ? '<button type="button" class="btn sm ghost" data-act="fpMes" data-d="0">Mês atual</button>' : '' })}
+    ${!framed ? `<span class="fp-acoes"><button type="button" class="btn sm" data-act="fpPdf">${I.dl} Programação do mês (PDF)</button><button type="button" class="btn sm ghost" data-act="fpXls">${I.dl} Excel</button><button type="button" class="btn sm ghost" data-act="fpExpTodos" title="Todos os períodos de férias de todos, num Excel">${I.dl} Todos os períodos</button></span>` : ''}</div>`;
+  let h = nav;
+  if (conf.length) h += `<div class="aviso"><b>Turma com gente demais de férias</b> (máximo ${maxTurma()}):<ul class="m0">${conf.map(x => `<li>${esc(turmaTxt(x.g))}: ${x.pico} ao mesmo tempo (${x.nomes.map(n => esc(title(n))).join(', ')})</li>`).join('')}</ul></div>`;
+  if (!ls.length) return h + (temBusca() ? vazio('Ninguém com esse nome de férias neste mês', 'Troque o mês ou apague a busca.') : vazio('Ninguém de férias neste mês', 'Troque o mês ou a área, ou planeje em Pendências.'));
+  const cel = isMobile();
+  const etq = l => etiqueta(l.etapa.t, l.etapa.s);
+  const ab = l => `<button type="button" class="btn ghost link" data-act="fpAbrir" data-id="${esc(l.f.id)}">${periodoTxt(l)}</button>`;
+  const colunas = cel ? [{ t: 'Colaborador' }, { t: 'Etapa' }] : [{ t: 'Colaborador' }, { t: 'Área · turma' }, { t: 'Período' }, { t: 'Retorno' }, { t: 'Aviso (30 dias)' }, { t: 'Substituto' }, { t: 'Etapa' }];
+  const linhas = ls.map(l => (cel
+    ? [`${linkFicha(l.p, l.f)}<div class="muted small">${esc(turmaTxt(l.g))}</div><div class="small">${ab(l)}</div>${avisoTxt(l) ? `<div class="muted small">Aviso: ${esc(avisoTxt(l))}</div>` : ''}${l.f.substituto ? `<div class="muted small">Substituto: ${esc(l.f.substituto)}</div>` : ''}`, etq(l)]
+    : [linkFicha(l.p, l.f), esc(turmaTxt(l.g)), ab(l), l.f.retorno ? ddmm(l.f.retorno) : '—', esc(avisoTxt(l)) || '—', l.f.substituto ? esc(l.f.substituto) : (l.f.inicio && !['gozada'].includes(l.etapa.k) ? '<span class="p-falta">sem substituto</span>' : '—'), etq(l)]));
+  return `${h}<p class="muted small m0">${ls.length} ${ls.length === 1 ? 'período' : 'períodos'} em ${esc(nomeMes(mes))}. Toque no período para mudar datas, aviso ou substituto.</p>${tabela(colunas, linhas, { rotulo: 'Férias de ' + nomeMes(mes) })}`;
+}
+
+// ---- Plano do ano (2026-12-01: calendário) ----
+// 1) Mapa de calor: área × semana (próximas 53 semanas), quantas pessoas de férias; vermelho = turma acima do máximo.
+// 2) Calendário: uma linha por pessoa com as barras das férias marcadas (cor da etapa); tocar abre o período.
+// 3) Resumo por mês (a tabela de antes), fechado. "+ Programar férias" escolhe a pessoa e abre o formulário da ficha.
+const NSEM = 53;
+function vAno() {
+  const c = ctx();
+  const ini = segundaDe(TODAY.slice(0, 7) + '-01'); const fim = somarDias(ini, NSEM * 7 - 1); const total = diasEntre(ini, fim) + 1;
+  const fer = ferias().filter(f => daArea(c.grupoDe(c.achar(f), f)) && doNome(c.achar(f), f));
+  const per = periodosDaJanela({ ferias: fer, ini, fim, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY });
+  const sems = semanasDoPlano(per, ini, NSEM, maxTurma());
+  const cel = isMobile();
+  // Réguas dos meses (posição em % da janela).
+  const meses = []; for (let m = ini.slice(0, 7); m <= fim.slice(0, 7); m = somarMeses(m, 1)) { if (m + '-01' < ini) continue; meses.push({ m, x: diasEntre(ini, m + '-01') / total * 100 }); }
+  const regua = `<div class="fpc-regua" aria-hidden="true">${meses.map((x, i) => `<span style="left:${x.x}%"${i && cel && i % 2 ? ' class="fpc-imp"' : ''}>${esc(mesCurto(x.m))}</span>`).join('')}<i class="fpc-hoje" style="left:${diasEntre(ini, TODAY) / total * 100}%"></i></div>`;
+  let h = `<div class="row-between fp-anotopo"><p class="muted small m0">Próximas ${NSEM} semanas a partir de ${esc(nomeMes(TODAY.slice(0, 7)))}. ${per.length} período${per.length === 1 ? '' : 's'} marcado${per.length === 1 ? '' : 's'}${fer.some(f => !f.inicio && f.mesPlanejado) ? ` · ${fer.filter(f => !f.inicio && f.mesPlanejado).length} planejado(s) sem data (veja em Mês e Pendências)` : ''}.</p>${edita() ? `<button type="button" class="btn sm pri" data-act="fpProgramar">${I.plus} Programar férias</button>` : ''}</div>`;
+  // Mapa de calor
+  const areas = [...new Map(per.map(x => [x.g.area || '', x.g.areaNome || 'Sem área'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const mx = Math.max(1, ...sems.map(w => w.total));
+  const celula = (w, n, conf) => `<button type="button" class="fpc-q${conf ? ' conf' : ''}${n / mx > 0.55 ? ' esc' : ''}" style="--a:${n ? (0.18 + 0.82 * n / mx).toFixed(2) : 0}" data-act="fpIrMes" data-m="${somarDias(w.ini, 3).slice(0, 7)}" title="Semana de ${ddmm(w.ini)}: ${n} de férias${conf ? ' · turma acima do máximo' : ''}" aria-label="Semana de ${ddmm(w.ini)}: ${n} de férias${conf ? ', turma acima do máximo' : ''}">${n || ''}</button>`;
+  const linhaMapa = (nome, fn, conf) => `<div class="fpc-l"><span class="fpc-n">${esc(nome)}</span><div class="fpc-qs">${sems.map(w => celula(w, fn(w), conf(w))).join('')}</div></div>`;
+  const pico = sems.reduce((a, w) => (w.total > a.total ? w : a), sems[0]);
+  const nConf = sems.filter(w => w.conflitos.length).length;
+  h += `<section class="fpc-sec" aria-label="Concentração de férias por semana"><h3 class="p-t3 m0">Concentração por semana</h3>
+    <p class="muted small m0">Quanto mais escuro, mais gente de férias. ${pico && pico.total ? `Semana mais cheia: ${ddmm(pico.ini)} (${pico.total} pessoas).` : ''} ${nConf ? `<b class="fpc-alerta">${nConf} semana${nConf > 1 ? 's' : ''} com turma acima do máximo (${maxTurma()})</b>, em vermelho.` : 'Nenhuma turma acima do máximo.'} Toque na semana para ver o mês.</p>
+    <div class="fpc-rol"><div class="fpc-in">${regua.replace('fpc-regua', 'fpc-regua fpc-rq')}
+    ${linhaMapa('Todas as áreas', w => w.total, w => w.conflitos.length > 0)}
+    ${areas.length > 1 ? areas.map(([k, n]) => linhaMapa(n, w => w.porArea[k] || 0, w => w.conflitos.some(x => x.area === k))).join('') : ''}</div></div></section>`;
+  // Calendário por pessoa
+  if (!per.length) return h + vazio(temBusca() ? 'Ninguém com esse nome com férias marcadas' : 'Nenhuma férias marcada nos próximos meses', 'Programe pelo botão acima ou pelas Pendências.');
+  const conflitoDe = x => sems.some(w => w.ini <= x.fim && somarDias(w.ini, 6) >= x.ini && w.conflitos.some(k => k.area === x.g.area && k.turma === x.g.turma));
+  const porPessoa = new Map();
+  for (const x of per) { const k = (x.p && x.p.mat) || x.f.mat || x.f.nome; if (!porPessoa.has(k)) porPessoa.set(k, { x, l: [] }); porPessoa.get(k).l.push(x); }
+  const grupos = new Map();
+  for (const v of porPessoa.values()) { const a = v.x.g.areaNome || 'Sem área'; if (!grupos.has(a)) grupos.set(a, []); grupos.get(a).push(v); }
+  const LIM = 400; let n = 0;
+  const barra = x => { const l = diasEntre(ini, x.ini) / total * 100; const w = Math.max(0.6, (diasEntre(x.ini, x.fim) + 1) / total * 100); const conf = conflitoDe(x);
+    return `<button type="button" class="fpc-b et-${esc(x.etapa.k)}${conf ? ' conf' : ''}" style="left:${l}%;width:${w}%" data-act="fpAbrir" data-id="${esc(x.f.id)}" title="${esc(nomePessoa(x.p, x.f))}: ${ddmm(x.f.inicio)} a ${ddmm(x.termino)} · ${esc(x.etapa.t)}${conf ? ' · turma acima do máximo' : ''}" aria-label="${esc(nomePessoa(x.p, x.f))}: férias de ${ddmm(x.f.inicio)} a ${ddmm(x.termino)}, ${esc(x.etapa.t)}"></button>`; };
+  h += `<section class="fpc-sec" aria-label="Calendário de férias"><h3 class="p-t3 m0">Calendário</h3>
+    <p class="fpc-leg muted small m0"><i class="et-marcada"></i>Marcada <i class="et-avisada"></i>Aviso entregue <i class="et-gozo"></i>Em gozo <i class="et-gozada"></i>Gozada <i class="conf"></i>Turma acima do máximo · toque na barra para mudar</p>
+    <div class="fpc-rol"><div class="fpc-in">${regua}`;
+  for (const [a, ps] of grupos) {
+    h += `<p class="fpc-area">${esc(a)} <span>${ps.length}</span></p>`;
+    for (const { x, l } of ps) { if (n++ >= LIM) break; const nm = x.p ? `<button type="button" class="btn ghost link" data-act="fpFicha" data-mat="${esc(x.p.mat)}">${esc(nomePessoa(x.p, x.f))}</button>` : `<span>${esc(nomePessoa(x.p, x.f))}</span>`;
+      h += `<div class="fpc-l"><span class="fpc-n" title="${esc(nomePessoa(x.p, x.f))}${x.g.turma ? ' · turma ' + esc(x.g.turma) : ''}">${nm}${x.g.turma ? `<small> · ${esc(x.g.turma)}</small>` : ''}</span><div class="fpc-t">${l.map(barra).join('')}</div></div>`; }
+  }
+  h += `</div></div>${n > LIM ? `<p class="muted small">Mostrando ${LIM} pessoas. Use a busca ou a área para ver as outras.</p>` : ''}</section>`;
+  // Resumo por mês (o quadro de antes)
+  const pl = planoDoAno({ cadastro: c.L.filter(p => daArea(c.grupoDe(p)) && doNome(p)), ferias: fer, hoje: TODAY, feriasDe: c.feriasDe, grupoDe: c.grupoDe, achar: c.achar, max: maxTurma() });
+  const mesBtn = m => `<button type="button" class="btn ghost link" data-act="fpIrMes" data-m="${m.mes}">${esc(nomeMes(m.mes))}</button>`;
+  const alerta = m => [m.conflitos ? etiqueta(`${m.conflitos} turma${m.conflitos > 1 ? 's' : ''} acima do máximo`, 'atencao') : '', m.limites ? etiqueta(`${m.limites} limite${m.limites > 1 ? 's' : ''} sem férias`, 'critico') : ''].filter(Boolean).join(' ') || '<span class="muted">—</span>';
+  const colunas = cel ? [{ t: 'Mês' }, { t: 'Férias', n: true }, { t: 'Alertas' }] : [{ t: 'Mês' }, { t: 'Saem', n: true }, { t: 'De férias no mês', n: true }, { t: 'Máx. no mesmo dia', n: true }, { t: 'Planejadas sem data', n: true }, { t: 'Alertas' }];
+  const linhas = pl.meses.map(m => (cel ? [mesBtn(m), String(m.ferias + m.planejadas), alerta(m)] : [mesBtn(m), String(m.saem), String(m.ferias), String(m.pico), String(m.planejadas), alerta(m)]));
+  h += `<details class="fpc-res"><summary>Resumo por mês (12 meses)</summary>${tabela(colunas, linhas, { rotulo: 'Plano de férias por mês' })}</details>`;
+  return h;
+}
+// Programar férias de alguém (escolhe a pessoa; o formulário é o mesmo da ficha, com o mês sugerido pela data limite).
+acoes.fpProgramar = () => {
+  if (!edita()) return;
+  const c = ctx(); const ativos = c.L.filter(p => (!p.dem || p.dem > TODAY) && daArea(c.grupoDe(p))).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  formSheet('Programar férias', 'Escolha o colaborador. Depois abre o formulário das férias (o mesmo da ficha).',
+    `<label class="sel"><span>Colaborador</span><input class="in" id="fpPessoa" list="fpPessoas" placeholder="Nome ou matrícula" autocomplete="off"></label><datalist id="fpPessoas">${ativos.map(p => `<option value="${esc(title(p.nome))} · ${esc(p.mat)}"></option>`).join('')}</datalist>`,
+    'Continuar', async () => {
+      const v = String($('fpPessoa').value || ''); const mat = (v.match(/·\s*(\S+)\s*$/) || [])[1] || v.replace(/\D/g, '');
+      const p = ativos.find(x => String(x.mat) === String(mat)) || ativos.find(x => normNome(x.nome) === normNome(v));
+      if (!p) throw new Error('Escolha um colaborador da lista.');
+      setTimeout(() => acoes.fpPlanejar(null, { mat: p.mat }), 0);
+    });
+};
+
+// ---- Pendências ----
+const ACAO = { vencido: 'Planejar', lim30: 'Planejar', lim60: 'Planejar', lim90: 'Planejar', depoisLimite: 'Abrir', aviso: 'Registrar aviso', semSub: 'Definir', conflito: 'Ver o mês' };
+function vPend(P) {
+  if (!P.length) return vazio('Nada pendente', 'Ninguém com limite vencendo sem férias, avisos em dia e turmas dentro do máximo.');
+  const c = ctx();
+  const botao = x => {
+    if (x.tipo === 'conflito') return `<button type="button" class="btn sm" data-act="fpIrMes" data-m="${x.mes}">${ACAO.conflito}</button>`;
+    if (!edita()) return x.f ? `<button type="button" class="btn sm ghost" data-act="fpAbrir" data-id="${esc(x.f.id)}">Ver</button>` : '';
+    if (x.f) return `<button type="button" class="btn sm" data-act="fpAbrir" data-id="${esc(x.f.id)}">${ACAO[x.tipo]}</button>`;
+    if (x.plan) return `<button type="button" class="btn sm" data-act="fpAbrir" data-id="${esc(x.plan.id)}">Marcar as datas</button>`;
+    return x.p ? `<button type="button" class="btn sm" data-act="fpPlanejar" data-mat="${esc(x.p.mat)}">${ACAO[x.tipo]}</button>` : '';
+  };
+  const quem = x => (x.tipo === 'conflito' ? `<b>${esc(turmaTxt(x.g))}</b><div class="muted small">${x.nomes.map(n => esc(title(n))).join(', ')}</div>` : `${linkFicha(x.p, x.f || {})}<div class="muted small">${esc(turmaTxt(c.grupoDe(x.p, x.f)))}</div>`);
+  const det = x => `${esc(x.t)}${x.f && x.f.inicio ? `<div class="muted small">Férias de ${ddmm(x.f.inicio)} a ${ddmm(x.f.termino)}</div>` : ''}${['vencido', 'lim30', 'lim60', 'lim90'].includes(x.tipo) ? `<div class="muted small">Data limite ${dBR(x.data)}</div>` : ''}`;
+  const cel = isMobile();
+  const colunas = cel ? [{ t: 'Pendência' }, { t: '' }] : [{ t: 'Gravidade' }, { t: 'Colaborador' }, { t: 'O que falta' }, { t: '' }];
+  const GRAV = { critico: 'Urgente', atencao: 'Atenção', info: 'Planejar' };
+  const linhas = P.slice(0, 300).map(x => (cel ? [`<div>${etiqueta(GRAV[x.s], x.s)}</div>${quem(x)}<div class="small">${det(x)}</div>`, botao(x)] : [etiqueta(GRAV[x.s], x.s), quem(x), det(x), botao(x)]));
+  return `<p class="muted small m0">Da mais urgente para a mais leve. O aviso de férias vai ao colaborador pelo menos 30 dias antes do início; férias depois da data limite são pagas em dobro.</p>${tabela(colunas, linhas, { rotulo: 'Pendências das férias' })}${P.length > 300 ? `<p class="muted small">Mostrando 300 de ${P.length}.</p>` : ''}`;
+}
+
+// ---- Programação do mês (PDF e Excel), no padrão dos resumos ----
+function relatorioMes(mes) {
+  const ls = linhasDoMes(mes); const conf = conflitosDoMes(ls, mes, maxTurma());
+  const area = [F.un, F.fa ? PES.areaNome(F.fa) : ''].filter(Boolean).join(' · ') || 'Todas as áreas';
+  const porArea = new Map(); for (const l of ls) { const k = l.g.areaNome || 'Sem área'; porArea.set(k, (porArea.get(k) || 0) + 1); }
+  const semAviso = ls.filter(l => l.f.inicio && !l.f.avisoEm && !['gozo', 'gozada'].includes(l.etapa.k)).length;
+  const semSub = ls.filter(l => l.f.inicio && !String(l.f.substituto || '').trim()).length;
+  return {
+    titulo: `Programação de férias · ${nomeMes(mes)}`, papel: 'PROGRAMAÇÃO DE FÉRIAS DO MÊS', arquivo: [nomeMes(mes).replace('/', '-'), F.fa || F.un ? area : ''].filter(Boolean),
+    meta: ['ArcelorMittal · Coqueria', `Mês: ${nomeMes(mes)}`, `Área: ${area}`, ...(temBusca() ? [`Busca: ${F.q.trim()}`] : []), `Gerado em: ${agoraTxt()}`],
+    kpis: [
+      { rot: 'Períodos no mês', v: ls.length, fmt: 'int', det: `${ls.filter(l => !l.f.inicio).length} planejados sem data` },
+      { rot: 'Saem no mês', v: ls.filter(l => l.f.inicio && l.f.inicio.slice(0, 7) === mes).length, fmt: 'int', det: 'começam neste mês' },
+      { rot: 'Sem aviso entregue', v: semAviso, fmt: 'int', det: 'aviso 30 dias antes' },
+      { rot: 'Sem substituto', v: semSub, fmt: 'int', det: conf.length ? `${conf.length} turma(s) acima do máximo` : 'turmas dentro do máximo' }],
+    tabelas: [
+      { id: 'area', titulo: 'Por área', sub: 'Pessoas com férias no mês', meia: true, cols: [{ t: 'Área' }, { t: 'Pessoas', fmt: 'int' }], linhas: [...porArea.entries()].sort((a, b) => a[0].localeCompare(b[0])), vazio: 'Ninguém de férias.' },
+      { id: 'lista', titulo: 'Programação', sub: 'Por data de início', aba: 'Programação', lista: true, filtro: true,
+        cols: ['Colaborador', 'Matrícula', 'Área', 'Turma', 'Início', 'Término', 'Dias', 'Retorno', 'Aviso entregue', 'Substituto', 'Etapa'].map(t => ({ t, fmt: t === 'Dias' ? 'int' : 'txt' })),
+        linhas: ls.map(l => [nomePessoa(l.p, l.f), (l.p && l.p.mat) || l.f.mat || '', l.g.areaNome || '', l.g.turma || '', dBR(l.f.inicio) || 'Sem data', dBR(l.termino), l.f.inicio ? +l.f.dias || null : null, dBR(l.f.retorno), dBR(l.f.avisoEm), l.f.substituto || '', l.etapa.t]),
+        vazio: 'Ninguém de férias neste mês.' }],
+    graficos: [],
+    assinaturas: ['RH Administrativo (Dikma)', 'Gestor do contrato (Dikma)']
+  };
+}
+
+acoes.fpMes = (t, d) => { const n = +d.d; F.mes = n === 0 ? TODAY.slice(0, 7) : somarMeses(F.mes || TODAY.slice(0, 7), n); render(); };
+acoes.fpIrMes = (t, d) => { F.mes = d.m; F.aba = 'mes'; render(); scrollTo(0, 0); };
+acoes.fpFicha = (t, d) => { Object.assign(UI.co, { mat: d.mat, aba: 'fer' }); UI.view = 'rcolab'; render(); scrollTo(0, 0); };
+acoes.fpAbrir = (t, d) => comForm(m => m.formFerias(d.id));
+acoes.fpPlanejar = (t, d) => {
+  const c = lista().find(x => String(x.mat) === String(d.mat)); if (!c) return;
+  const r = ctx().feriasDe(c).map(f => f.limite).filter(Boolean).sort().find(l => l >= TODAY) || ctx().feriasDe(c).map(f => f.limite).filter(Boolean).sort().pop();
+  comForm(m => m.formFerias(null, { nome: c.nome, mat: c.mat, setor: c.setor || '', mes: mesSugerido(r, TODAY), limite: r || null }));
+};
+acoes.fpPdf = () => { const v = $('view'); if (v) imprimirRelatorio(v, relatorioMes(F.mes || TODAY.slice(0, 7))); };
+acoes.fpXls = async () => {
+  try {
+    const rel = relatorioMes(F.mes || TODAY.slice(0, 7)); const { baixarRelatorioExcel } = await import('../ui/excel-relatorio.js');
+    baixarRelatorioExcel(['Programacao de ferias', ...rel.arquivo].join(' - ').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\\/:*?"<>|]/g, '-').slice(0, 120), rel);
+    toast('Planilha baixada');
+  } catch (e) { toast('Não foi possível exportar: ' + (e.message || e)); }
+};
+acoes.fpMax = () => {
+  if (!edita()) return;
+  formSheet('Máximo por turma', 'Pessoas da mesma área e turma de férias ao mesmo tempo', `<label class="sel"><span>Máximo de pessoas</span><input class="in" type="number" id="fpMaxN" min="1" max="20" value="${maxTurma()}"></label><p class="muted small m0">Acima disso, o mês e a turma aparecem em Pendências. Vale para todas as áreas.</p>`, 'Salvar', async () => {
+    const n = Math.round(+$('fpMaxN').value); if (!(n >= 1 && n <= 20)) throw new Error('Informe um número de 1 a 20.');
+    await DB.feriasRegrasSalvar({ maxTurma: n }); DB.log(`RH: máximo de férias por turma mudou para ${n}`, 'rh'); toast('Máximo salvo'); render();
+  });
+};
+document.addEventListener('click', e => { const t = e.target.closest('[data-fp-aba]'); if (!t || UI.view !== 'rferias') return; F.aba = t.dataset.fpAba; render(); });
+document.addEventListener('input', e => {
+  if (e.target.id !== 'fpQ') return;
+  F.q = e.target.value; clearTimeout(window._fpq);
+  window._fpq = setTimeout(() => { const pos = e.target.selectionStart; render(); const n = $('fpQ'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 250);
+});
+document.addEventListener('change', e => { if (e.target.id === 'fpFa') { F.fa = e.target.value; render(); } if (e.target.id === 'fpUn') { F.un = e.target.value; F.fa = ''; render(); } });
+
+// Lista completa dos períodos (era o "Exportar férias" de RH › Colaboradores; ficou só aqui em 08/12/2026).
+acoes.fpExpTodos = () => carregarModulo('AD').then(m => { if (m) m.exportarFerias(); });

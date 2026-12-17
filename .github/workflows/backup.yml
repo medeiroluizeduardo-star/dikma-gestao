@@ -1,0 +1,106 @@
+name: Cópia de segurança
+
+# Todo dia logo depois que a cota grátis do Firestore zera (meia-noite do Pacífico = 5h de Brasília; 6h no horário de
+# verão de lá): cópia diária (tudo, menos o histórico e as fotos), guardada 30 dias.
+# Domingo: cópia semanal (inclui o histórico e a lista de fotos), guardada 90 dias.
+# O GitHub costuma atrasar (e às vezes pular) os horários agendados em várias horas: por isso há 4 horários. O primeiro
+# que der certo faz a cópia do dia da cota; os outros veem que já tem e param sem ler nada do banco.
+# Antes (cron às 3h, ou seja, no FIM do dia da cota) a cópia chegava a rodar às 14h e falhava por cota (23 e 24/11/2026).
+# Disparo de fora (docs/backup-disparo-externo.md): o cron-job.org chama o Run workflow com automatico=true às 5h40,
+# na hora certa, porque o GitHub atrasa o agendado e a cópia chegava à noite com a cota já gasta (07 a 14/12/2026).
+# Manual (Run workflow): escolha o tipo. "completa" inclui as fotos em tamanho cheio e fica 7 dias. Sempre copia.
+on:
+  schedule:
+    - cron: '37 8 * * *'
+    - cron: '37 9 * * *'
+    - cron: '37 10 * * *'
+    - cron: '37 12 * * *'
+  workflow_dispatch:
+    inputs:
+      tipo:
+        description: 'Tipo da cópia'
+        type: choice
+        options: [diaria, semanal, completa]
+        default: diaria
+      automatico:
+        description: 'Disparo automático de fora (cron-job.org): age como o horário agendado (pula se já tem cópia hoje e escolhe o tipo sozinho)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: write   # só para cancelar a execução quando já tem cópia do dia
+
+concurrency:
+  group: banco
+  cancel-in-progress: false
+
+jobs:
+  copia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Só nos horários agendados: já tem cópia boa neste dia da cota? Então cancela esta execução (fica "cancelada", não
+      # "deu certo", para o alarme e o ensaio de restauração só contarem as cópias de verdade) sem ler nada do banco.
+      - name: Já tem cópia de hoje?
+        if: github.event_name == 'schedule' || inputs.automatico
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          D=$(TZ=America/Los_Angeles date +%Y-%m-%d)
+          DESDE=$(date -u -d "TZ=\"America/Los_Angeles\" $D 00:00" +%Y-%m-%dT%H:%M:%SZ)
+          N=$(gh api "repos/${{ github.repository }}/actions/workflows/backup.yml/runs?status=success&created=%3E%3D$DESDE&per_page=5" --jq '.total_count')
+          echo "Dia da cota desde $DESDE (UTC): $N cópia(s) boa(s)."
+          if [ "${N:-0}" -gt 0 ]; then
+            echo "PULAR=1" >> "$GITHUB_ENV"; echo "::notice::Já tem cópia boa hoje. Nada a fazer."
+            gh run cancel ${{ github.run_id }} -R ${{ github.repository }} && sleep 60
+          fi
+
+      - uses: actions/checkout@v5
+        if: env.PULAR != '1'
+
+      - uses: actions/setup-node@v5
+        if: env.PULAR != '1'
+        with:
+          node-version: 22
+
+      - name: Escolher o tipo
+        if: env.PULAR != '1'
+        run: |
+          T="${{ inputs.tipo }}"
+          if [ "${{ inputs.automatico }}" = "true" ]; then T=""; fi
+          if [ -z "$T" ]; then
+            if [ "$(TZ=America/Sao_Paulo date +%u)" = "7" ]; then T=semanal; else T=diaria; fi
+          fi
+          case "$T" in diaria) D=30;; semanal) D=90;; *) D=7;; esac
+          echo "BACKUP_TIPO=$T" >> "$GITHUB_ENV"
+          echo "DIAS=$D" >> "$GITHUB_ENV"
+          echo "NOME=copia-$T-$(TZ=America/Sao_Paulo date +%Y-%m-%d_%Hh%M)" >> "$GITHUB_ENV"
+
+      - name: Copiar o banco
+        if: env.PULAR != '1'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BACKUP_PASTA: copia
+        run: |
+          npm install --no-audit --no-fund --prefix integracao/admin
+          node integracao/admin/backup.mjs
+
+      - name: Cifrar a cópia (repositório público)
+        if: env.PULAR != '1'
+        env:
+          COPIA_SENHA: ${{ secrets.COPIA_SENHA }}
+        run: |
+          test -n "$COPIA_SENHA" || { echo "::error::Falta o segredo COPIA_SENHA (senha das cópias)."; exit 1; }
+          mkdir -p cifrado
+          (cd copia && 7z a -bso0 -bsp0 -mx=1 -mhe=on -p"$COPIA_SENHA" "$GITHUB_WORKSPACE/cifrado/${NOME}.7z" .)
+
+      - name: Guardar no GitHub
+        if: env.PULAR != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NOME }}
+          path: cifrado/
+          retention-days: ${{ env.DIAS }}
+          compression-level: 0
+          if-no-files-found: error

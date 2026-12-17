@@ -1,0 +1,20 @@
+node_modules/
+package-lock.json
+*-debug.log
+integracao/avisos/lib/
+copia/
+antes/
+backup/
+resultado.tap
+integracao/admin/lib/
+
+# planilhas com dados pessoais: nunca no repositório (ficam só no banco, em seeds/)
+dados-importacao/*
+!dados-importacao/LEIA-ME.md
+*.xlsx
+*.xlsm
+*.xls
+public/sw-marcas.json
+
+# lista de resumos dos nomes reais: no GitHub fica no segredo NOMES_PROTEGIDOS (repositório público)
+ferramentas/nomes-protegidos.json

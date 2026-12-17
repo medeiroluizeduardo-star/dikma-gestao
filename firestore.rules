@@ -1,0 +1,1479 @@
+rules_version = '2';
+// Regras de segurança — Dikma Gestão (Coqueria)
+// ACESSO POR MÓDULO (usuarios/{uid}.acesso, a partir da fase 2 da divisão em 5 módulos):
+//   acesso  = { operacao, gestao, seguranca, rh: perfil no módulo; administracao: 'admin' | 'modulo' }
+//   escopos = parte de ['patio', 'bateria', 'sinter', 'equipamentos']; as Fichas de acompanhamento = 'gestao' em modulos.
+//   Cada regra confere o perfil DO MÓDULO certo:
+//   - Pátio/Bateria/Sinter (semanas, aprov, plano, colaboradores, situacao; uma regra só por tipo): ler = Operação ou Gestão + escopo;
+//     apontar e lançar a presença = Operação (líder a gestor) na área; aprovar = Operação · Supervisor na área,
+//     Operação · Técnico de Processo em todas as áreas do escopo, e o administrador; ações das causas = Operação ou Gestão (supervisor para cima) na área.
+//   - Plano, rotas, gerador = Administração: administrador, ou 'Dos módulos' com Gestão · Gestor no escopo.
+//   - Equipamentos (eq*) = escopo Equipamentos: Operação grava; Gestão lê (e lança a Avaliação mensal).
+//   - Fichas (gestao, gcolab, gocorr, gassin) = Gestão com as Fichas. O cadastro (gcolab) também é gravado pelo
+//     RH · Administrativo (RH › Colaboradores).
+//   - RH (freqcomp, ferias, adm) = RH: Administrativo grava, Somente leitura lê.
+//   - Atestados (atestados, atestadosFoto) = dado de saúde: só o RH · Administrativo, o administrador e quem lançou leem.
+//   - Indicadores (acesso.indicadores = 've' | 'gestor'): SÓ LEITURA do que está por trás dos painéis, nos conjuntos do
+//     escopo (Pátio, Bateria, Equipamentos): atividades, presença, equipamentos, frequência e férias, cadastro do RH,
+//     registros da Segurança do conjunto e treinamentos. Nenhuma gravação passa por este perfil. Veja indE.
+//   - Usuários, config/permissoes = Administração completa (administrador).
+//   - Limpeza de dados (Administração, só o administrador): apagar semanas, aprovações e histórico é só do
+//     administrador; Segurança (seginter, seganom, segcartao, seginsp, segfotos) também. Equipamentos (eqlanc, eqpar, eqinsp): o autor,
+//     o supervisor para cima e o administrador apagam um a um (veja o bloco de equipamentos).
+//   - Fotos das atividades (evidencias, evidenciasArquivo e b_): cria quem aponta na área, em nome próprio; lê quem lê
+//     as semanas; o autor só ajusta refs (24 h); exportação/lixeira/remoção e apagar = administrador; config/fotos =
+//     administrador. Parte 2 (Relatórios e arquivo de fotos): lixeira só da foto exportada; a foto completa só sai do
+//     banco junto da marca removidaEm (e só da que está na lixeira). Veja o bloco "Fotos das atividades" abaixo e
+//     docs/fotos-atividades.md.
+//   - Segurança (seginter, seganom, seginsp, segfotos, config/seguranca) = perfil da Segurança (registra, trata, gestor, leitor)
+//     e o supervisor da área (Operação · Supervisor numa área do conjunto da anomalia). Veja o bloco Segurança abaixo.
+// Só vale o acesso por módulo: cadastro sem o campo acesso não tem acesso a nenhum módulo. Do cadastro antigo ficam
+// só papel (qualquer perfil = ativo; 'bloqueado' = sem acesso nenhum) e 'gestao' em modulos (= com as Fichas).
+// Áreas: area (líder e supervisor); area2 e a lista areas (só supervisor, quantas áreas precisar), conforme o perfil do módulo.
+// A Bateria usa as mesmas coleções do Pátio com o prefixo b_, e a Sinter com o prefixo s_.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function uref() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
+    function hasProfile() { return signed() && exists(uref()); }
+    function perfil() { return get(uref()).data; }
+    function ativo() { return hasProfile() && perfil().papel in ['admin', 'gestor', 'coordenador', 'supervisor', 'lider', 'administrativo', 'leitor']; }
+    // ---- Acesso por módulo ----
+    function pmU(u, m) { return u.get('acesso', {}).get(m, ''); }                    // perfil no módulo ('' = sem acesso)
+    function escU(u, e) { return e in u.get('escopos', []); }
+    function adminU(u) { return u.papel != 'bloqueado' && pmU(u, 'administracao') == 'admin'; }
+    function fichasU(u) { return 'gestao' in u.get('modulos', []); }                // Gestão com as Fichas de acompanhamento
+    function pEm(m) { return pmU(perfil(), m); }
+    function esc(e) { return escU(perfil(), e); }
+    function admin() { return hasProfile() && adminU(perfil()); }
+    // Área no perfil de um módulo: líder 1 área; supervisor também a 2ª e as da lista areas; gestor e coordenador todas.
+    function supAreaU(u, area) { return u.get('area2', '') == area || area in u.get('areas', []); }
+    function areaEm(p, area) { return p in ['gestor', 'coordenador'] || (p in ['supervisor', 'lider'] && (perfil().get('area', '') == area || (p == 'supervisor' && supAreaU(perfil(), area)))); }
+    // Administração dos módulos: administrador; ou 'Dos módulos' sendo Gestor (Gestão) no escopo — Equipamentos aceita
+    // também o Gestor da Operação; as Fichas pedem a Gestão com as Fichas.
+    function admModNovo(m) {
+      return pEm('administracao') == 'modulo' && (
+        (m == 'operacao' && pEm('gestao') == 'gestor' && esc('patio'))
+        || (m == 'bateria' && pEm('gestao') == 'gestor' && esc('bateria'))
+        || (m == 'sinter' && pEm('gestao') == 'gestor' && esc('sinter'))
+        || (m == 'equipamentos' && (pEm('gestao') == 'gestor' || pEm('operacao') == 'gestor') && esc('equipamentos'))
+        || (m == 'gestao' && pEm('gestao') == 'gestor' && fichasU(perfil())));
+    }
+    function admMod(m) { return admin() || (ativo() && admModNovo(m)); }   // administração do módulo
+    // RH: Frequência e férias (ler) e quem grava (Administrativo).
+    function acAdm() { return ativo() && (admin() || pEm('rh') != ''); }
+    function admEdita() { return acAdm() && (admin() || pEm('rh') == 'administrativo'); }
+    // Lê as Atividades de um conjunto (e = patio | bateria | sinter): Operação ou Gestão com o escopo.
+    function lePB(e) { return ativo() && (admin() || ((pEm('operacao') != '' || pEm('gestao') != '') && esc(e))); }
+    // Indicadores: lê os dados do escopo e (e = patio | bateria | equipamentos). Só aparece em regras de leitura.
+    function indE(e) { return ativo() && pEm('indicadores') != '' && esc(e); }
+    function indAlgum() { return indE('patio') || indE('bateria') || indE('sinter'); }
+    function eqmI() { return eqm() || indE('equipamentos'); }
+    function ge() { return hasProfile() && geU(perfil()); }          // Fichas (Gestão)
+    // Equipamentos: ler = escopo Equipamentos com Operação ou Gestão; gravar = Operação (líder a gestor).
+    function eqm() { return ativo() && (admin() || ((pEm('operacao') != '' || pEm('gestao') != '') && esc('equipamentos'))); }
+    function eqEdita() { return eqm() && (admin() || pEm('operacao') in ['gestor', 'coordenador', 'supervisor', 'lider']); }
+    // Avaliação mensal (fica na Gestão): também quem lança pela Gestão.
+    function eqAvalEdita() { return eqEdita() || (eqm() && pEm('gestao') in ['gestor', 'coordenador', 'supervisor', 'lider']); }
+    function geEdita() { return hasProfile() && geEditaU(perfil()); }
+    // Aponta e lança a presença na área (Operação · líder a gestor, com o escopo).
+    function apontaDa(area, e) { return ativo() && esc(e) && pEm('operacao') in ['gestor', 'coordenador', 'supervisor', 'lider'] && areaEm(pEm('operacao'), area); }
+    // Técnico de Processo (Operação): aprova e devolve em todas as áreas do escopo; não aponta. Ao devolver, a célula
+    // volta a pendente na semana (só s e m mudam).
+    function tecnicoEm(e) { return ativo() && esc(e) && pEm('operacao') == 'tecnico'; }
+    // Atividade fora da programação (campo fp da semana): coordenador, supervisor e líder da área (e o administrador).
+    // Líder desde 01/12/2026 (pedido do Eduardo): ele registra a atividade que fez fora da programação.
+    function criaFora(area, e) { return apontaDa(area, e) && pEm('operacao') in ['coordenador', 'supervisor', 'lider']; }
+    // Presença do dia (situacao): quem aponta no conjunto (Operação), o RH (Administrativo) e o administrador.
+    function lancaSit(e) { return admin() || admEdita() || (ativo() && esc(e) && pEm('operacao') in ['gestor', 'coordenador', 'supervisor', 'lider']); }
+    // Efetivo por área: administrador, gestor, coordenador, administrativo e somente leitura veem todas as áreas;
+    // supervisor, as 2 dele; líder, a dele; quem tem o escopo Equipamentos, também os operadores.
+    function todasFichas() { return hasProfile() && todasFichasU(perfil()); }
+    function minhaFicha(area) { return hasProfile() && minhaFichaU(perfil(), area); }
+    // As mesmas contas, recebendo o perfil já lido (u): cada regra lê o perfil uma vez só e fica dentro do limite
+    // de expressões do Firestore. Vale o perfil da Gestão e as Fichas (gestao em modulos).
+    function pgU(u) { return adminU(u) ? 'admin' : pmU(u, 'gestao'); }   // perfil nas fichas
+    function geU(u) { return u.papel in ['admin', 'gestor', 'coordenador', 'supervisor', 'lider', 'administrativo', 'leitor']
+      && (adminU(u) || (pmU(u, 'gestao') != '' && fichasU(u))); }
+    function geEditaU(u) { return geU(u) && pgU(u) in ['admin', 'gestor', 'coordenador', 'supervisor', 'lider', 'administrativo']; }
+    function todasFichasU(u) { return geU(u) && pgU(u) in ['admin', 'gestor', 'coordenador', 'administrativo', 'leitor']; }
+    function minhaAreaU(u, area) { return u.get('area', '') == area || (pgU(u) == 'supervisor' && supAreaU(u, area)); }
+    function minhaFichaU(u, area) { return geU(u) && (minhaAreaU(u, area) || (area == 'OPERAÇÃO DE EQUIPAMENTOS' && escU(u, 'equipamentos'))); }
+    function admGestaoU(u) { return adminU(u) || (pmU(u, 'administracao') == 'modulo' && pmU(u, 'gestao') == 'gestor' && fichasU(u)); }
+    function veOcorrU(u, o) { return todasFichasU(u) || (geU(u) && (minhaFichaU(u, o.area) || o.criadoPor == request.auth.uid || o.recolhe == u.get('nomeUp', '#'))); }
+    // Perfil no módulo (para Segurança e para os testes): null/'' = sem acesso.
+    function perfilEm(mod) { return pEm(mod); }
+    function temMod(mod) { return hasProfile() && perfil().papel != 'bloqueado' && pEm(mod) != ''; }
+    function soAltera(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
+    // Quem gravou e quando: nas coleções principais (semanas, presença, cadastro das Atividades, fichas e ocorrências)
+    // cada gravação do site traz atualizadoPor = quem está logado e atualizadoEm = hora do servidor. As rotinas do
+    // GitHub usam a chave de serviço e não passam por aqui.
+    function marcaOk() { return request.resource.data.get('atualizadoPor', '') == request.auth.uid && request.resource.data.get('atualizadoEm', null) == request.time; }
+
+    // ---------- Formato dos dados (limites de campos e tamanhos) ----------
+    // Cada gravação só passa com os campos no tipo e no tamanho esperados. ch = campos conferidos: na criação, todos
+    // (novos()); na alteração, só os que mudaram (mudados()). Assim um registro antigo, de antes destes limites, continua
+    // podendo ser alterado nos outros campos. Campo ausente ou vazio (null) sempre passa.
+    function novos() { return request.resource.data.keys(); }
+    function mudados() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function fTxt(d, ch, k, max) { return !(k in ch) || !(k in d) || d[k] == null || (d[k] is string && d[k].size() <= max); }
+    function fTxtNum(d, ch, k, max) { return fTxt(d, ch, k, max) || d[k] is number; }   // matrícula: texto ou número
+    function fNum(d, ch, k, min, max) { return !(k in ch) || !(k in d) || d[k] == null || (d[k] is number && d[k] >= min && d[k] <= max); }
+    function fMapa(d, ch, k, max) { return !(k in ch) || !(k in d) || (d[k] is map && d[k].size() <= max); }
+    function fLista(d, ch, k, max) { return !(k in ch) || !(k in d) || (d[k] is list && d[k].size() <= max); }
+    function fDia(d, ch, k) { return !(k in ch) || !(k in d) || d[k] == null || (d[k] is string && d[k].matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')); }
+    function fHora(d, ch, k) { return !(k in ch) || !(k in d) || d[k] == null || (d[k] is string && d[k].matches('[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?')); }
+    function fSim(d, ch, k) { return !(k in ch) || !(k in d) || d[k] == null || d[k] is bool; }
+    // Campos de cima permitidos (só os que mudam; os que já existem no banco não atrapalham).
+    function soCampos(ch, lista) { return ch.hasOnly(lista); }
+
+    // Marca que o sistema já tem administrador (a tela de login lê para saber o que mostrar).
+    // Ninguém grava pelo site: o administrador é criado ou recuperado pela rotina do GitHub
+    // "Administrador do sistema", que usa a chave de serviço (não passa por estas regras).
+    match /config/bootstrap {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // Dados das planilhas originais para a importação (não ficam no repositório; entram no backup).
+    // Gravados com a chave de serviço (integracao/admin/enviar-dados.mjs); só a administração do módulo correspondente lê.
+    match /seeds/{nome} {
+      allow get: if (nome == 'seed' && admMod('operacao'))
+        || (nome == 'seed-bateria' && admMod('bateria'))
+        || (nome == 'seed-sinter' && admMod('sinter'))
+        || (nome == 'seed-equip' && admMod('equipamentos'))
+        || (nome in ['seed-gestao', 'seed-efetivo'] && admMod('gestao'))
+        || (nome in ['seed-freq-patio', 'seed-freq-bateria', 'seed-freq-sinter', 'seed-ferias'] && admin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Leitura também para o RH · Administrativo: o formulário completo de RH › Colaboradores mostra as áreas e rotas.
+    // O RH · Administrativo também ajusta as horas extras (he: horas por dia e limite; RH › Banco de horas extras).
+    function heRH() { let k = request.resource.data.diff(resource.data).affectedKeys(); return admEdita() && k.hasOnly(['he']) && k.hasAll(['he']); }
+
+    // Liga o usuário digitado na tela de login à conta interna. Leitura pública só de um item por vez.
+    match /logins/{login} {
+      allow get: if true;
+      allow list: if admin();
+      allow create, update, delete: if admin();
+    }
+
+    // Só o administrador cadastra pessoas. A própria pessoa só grava trocarSenha e ultimoAcesso: papel, áreas, módulos,
+    // abas e o acesso por módulo (acesso, escopos) ficam só com o administrador.
+    match /usuarios/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || admin());
+      allow create: if admin();
+      allow update: if admin()
+        || (request.auth.uid == uid && soAltera(['trocarSenha', 'ultimoAcesso'])
+            && request.resource.data.get('trocarSenha', false) == false);
+      allow delete: if admin();
+    }
+
+    // Cadastro das Atividades (colaboradores e b_colaboradores): { itens[], maiorId } + a marca de quem gravou. Gravam a
+    // administração do conjunto ou da Gestão e o RH · Administrativo (área de atuação e rota, RH › Colaboradores).
+    function colabsOk(ch) { let d = request.resource.data;
+      return soCampos(ch, ['itens', 'maiorId', 'atualizadoPor', 'atualizadoEm']) && fLista(d, ch, 'itens', 2000) && fNum(d, ch, 'maiorId', 0, 100000); }
+    // Presença do mês (situacao e b_situacao): v = código do dia; cob, he, hed, jus, ck = cobertura, horas extras,
+    // justificativas e conferência; pt = resposta do líder à Folha de ponto; qm = quem mudou o código do dia e quando. Cada um é um mapa 'PESSOA|AAAA-MM-DD' → valor (até 40 mil por mês).
+    function sitOk(ch) { let d = request.resource.data;
+      return soCampos(ch, ['v', 'cob', 'he', 'hed', 'jus', 'ck', 'pt', 'qm', 'mov', 'movK', 'trv', 'sitK', 'atualizadoPor', 'atualizadoEm'])
+        && fMapa(d, ch, 'v', 40000) && fMapa(d, ch, 'cob', 40000) && fMapa(d, ch, 'he', 40000) && fMapa(d, ch, 'hed', 40000)
+        && fMapa(d, ch, 'jus', 40000) && fMapa(d, ch, 'ck', 40000) && fMapa(d, ch, 'pt', 40000) && fMapa(d, ch, 'mov', 5000) && fMapa(d, ch, 'trv', 40000)
+        && (!('sitK' in ch) || (d.sitK is string && d.sitK.size() <= 200)); }
+    // Dia validado pelo RH travado no banco (trv; contas/efetivo-dia.js › travaEf). Ao validar, o RH grava em trv, junto
+    // com o Efetivo do dia, a chave 'PESSOA|DATA' de cada pessoa da área e 'ck|DATA|ÁREA' (check-in), com a área; ao
+    // reabrir, o administrador apaga essas chaves. Só o RH · Administrativo e o administrador mexem em trv e mudam um dia
+    // travado. Quem lança pela Operação muda uma chave por gravação, dita em sitK (como movK), e ela não pode estar em trv.
+    function sitAnt(f) { return resource == null ? {} : resource.data.get(f, {}); }
+    function sitSo(ch, d, f, k) { return !(f in ch) || (d.get(f, {}) is map && d.get(f, {}).diff(sitAnt(f)).affectedKeys().hasOnly([k])); }
+    function travaDe(k) { let p = k.split('[|]'); return p[0] == 'ck' && p.size() > 2 ? 'ck|' + p[1] + '|' + p[2] : k; }
+    function sitLivre(ch, d) { let k = d.get('sitK', '');
+      return !ch.hasAny(['v', 'cob', 'he', 'hed', 'jus', 'ck', 'pt', 'qm']) || (k is string && sitSo(ch, d, 'v', k) && sitSo(ch, d, 'cob', k)
+        && sitSo(ch, d, 'he', k) && sitSo(ch, d, 'hed', k) && sitSo(ch, d, 'jus', k) && sitSo(ch, d, 'ck', k) && sitSo(ch, d, 'pt', k) && sitSo(ch, d, 'qm', k)
+        && !(travaDe(k) in sitAnt('trv'))); }
+    function sitTrava(ch) { return (!('trv' in ch) && sitLivre(ch, request.resource.data)) || admin() || admEdita(); }
+    // Mover de rota no dia (mov; contas/mover-rota.js). Cada gravação muda uma chave só, dita em movK ('PESSOA|DATA').
+    // Pedir (pendente): na mesma área, quem lança a presença da área; para outra área, do supervisor para cima da
+    // área de origem. Aprovar (ou já gravar aprovado) e recusar: na mesma área, supervisor, coordenador ou gestor
+    // da área; para outra área, só o administrador. Cancelar: quem pediu (pendente) ou quem aprova. Sem mudanças
+    // depois que o RH valida o dia (efetivoDia da área de origem ou de destino).
+    // Mesmas contas de apontaDa e admin, com o perfil já lido (u): fica dentro do limite de expressões do Firestore.
+    function movArea(u, area) { let p = pmU(u, 'operacao'); return p in ['gestor', 'coordenador'] || u.get('area', '') == area || (p == 'supervisor' && supAreaU(u, area)); }
+    function movAcima(u, area, e) { return escU(u, e) && pmU(u, 'operacao') in ['supervisor', 'coordenador', 'gestor'] && movArea(u, area); }
+    function movPede(u, v, e) { return adminU(u) || (v.ao == v.ap ? escU(u, e) && pmU(u, 'operacao') in ['lider', 'supervisor', 'coordenador', 'gestor'] && movArea(u, v.ao) : movAcima(u, v.ao, e)); }
+    function movAprova(u, v, e) { return adminU(u) || (v.ao == v.ap && movAcima(u, v.ap, e)); }
+    function movValidado(c, id) { return exists(/databases/$(database)/documents/$(c)/$(id)) && get(/databases/$(database)/documents/$(c)/$(id)).data.get('st', '') == 'validado'; }
+    function movLivre(v, e) { let c = e == 'bateria' ? 'b_efetivoDia' : e == 'sinter' ? 's_efetivoDia' : 'efetivoDia';
+      return !movValidado(c, v.dt + '_' + v.ao) && (v.ap == v.ao || !movValidado(c, v.dt + '_' + v.ap)); }
+    function movForma(v, k) {
+      return v is map && v.keys().hasOnly(['id', 'dt', 'de', 'para', 'ao', 'ap', 'st', 'por', 'nome', 'em', 'ok', 'okNome', 'okEm', 'mot'])
+        && v.id is string && v.dt is string && v.dt.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && k == v.id + '|' + v.dt
+        && v.de is string && v.para is string && v.de.size() <= 120 && v.para.size() <= 120 && v.de != v.para
+        && v.ao is string && v.ap is string && v.de.split('[|]')[0] == v.ao && v.para.split('[|]')[0] == v.ap
+        && v.st in ['pendente', 'aprovado', 'recusado', 'cancelado'] && v.por is string && v.nome is string && v.nome.size() <= 80
+        && v.get('mot', '') is string && v.get('mot', '').size() <= 200; }
+    function movIgual(a, v) { return a != null && a.st == 'pendente' && a.de == v.de && a.para == v.para && a.por == v.por; }
+    function movOk(e) { let d = request.resource.data; let k = d.get('movK', ''); let ant = resource == null ? {} : resource.data.get('mov', {});
+      let v = d.mov.get(k, null); let a = ant.get(k, null); let me = request.auth.uid; let u = perfil();
+      return d.mov.diff(ant).affectedKeys().hasOnly([k]) && movForma(v, k) && movRegra(u, e, v, a, me) && movLivre(v, e); }
+    function movRegra(u, e, v, a, me) {
+      return (v.st == 'pendente' && v.por == me && movPede(u, v, e) && (a == null || a.st != 'aprovado' || movAprova(u, a, e)))
+          || (v.st == 'aprovado' && v.get('ok', '') == me && movAprova(u, v, e) && (v.por == me || movIgual(a, v)))
+          || (v.st == 'recusado' && v.get('ok', '') == me && movAprova(u, v, e) && movIgual(a, v) && v.get('mot', '').size() > 0)
+          || (v.st == 'cancelado' && a != null && a.st in ['pendente', 'aprovado'] && v.get('ok', '') == me
+              && a.de == v.de && a.para == v.para && (movAprova(u, a, e) || (a.st == 'pendente' && a.por == me))); }
+    function movSit(ch, e) { return !('mov' in ch) || movOk(e); }
+
+    // Presença do dia: a mesma para a Operação (Efetivo diário) e o Administrativo (Frequência).
+
+    // Efetivo do dia (efetivoDia e b_efetivoDia/{AAAA-MM-DD}_{ÁREA}; contas/efetivo-dia.js): status do envio da presença
+    // de cada área. Lê quem lê a presença. Enviar: quem aponta na área (líder e supervisor só nas áreas deles), enquanto
+    // o dia não está validado. Validar e devolver (com motivo): o RH · Administrativo e o administrador, só o enviado.
+    // Reabrir o validado: o RH · Administrativo e o administrador. Cada ação vai em nome de quem grava, com a hora do servidor.
+    function efOk(id) { let d = request.resource.data;
+      return d.keys().hasOnly(['area', 'data', 'mes', 'st', 'por', 'nome', 'em', 'mot', 'hist', 'env'])
+        && (!('env' in d) || (d.env is map && d.env.size() <= 400))
+        && d.area is string && d.data is string && d.data.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && d.mes == d.data.split('-')[0] + '-' + d.data.split('-')[1] && id == d.data + '_' + d.area
+        && d.por == request.auth.uid && d.em == request.time && d.nome is string && d.nome.size() <= 80
+        && d.mot is string && d.mot.size() <= 300 && d.hist is list && d.hist.size() <= 60
+        && d.st in ['enviado', 'validado', 'devolvido', 'aberto']
+        && (d.st != 'devolvido' || d.mot.size() > 0); }
+    function efPode(e) { let para = request.resource.data.st; let de = resource == null ? '' : resource.data.st;
+      return (para == 'enviado' && de != 'validado' && (admin() || apontaDa(request.resource.data.area, e)))
+        || (para in ['validado', 'devolvido'] && de == 'enviado' && admEdita())
+        || (para == 'aberto' && de == 'validado' && admEdita()); }
+
+    // Apagar semanas e aprovações (Limpeza de dados) e o histórico: só o administrador. A dispensa das pendências
+    // antigas (célula volta a '_' e a marca vai em dx) é uma alteração: o administrador já altera a semana inteira.
+    // O mesmo vale para o feriado sem operação (célula volta a '_' e a marca vai em fe; public/feriados.js): grava o
+    // administrador (Escalas e turnos) ou a rotina do GitHub (chave de serviço, que não passa por estas regras).
+    // ft = quantas fotos cada célula tem (sobe no mesmo lote que grava a foto; veja Fotos das atividades abaixo).
+    // qz = queda zero (opcional, material recolhido) de cada célula: grava quem aponta na área (contas/queda-zero.js).
+    // ml = melhorias da área (Apontar › Melhorias, contas/melhorias.js): grava quem aponta na área, como a queda zero.
+
+    // Aprovação dos apontamentos: o supervisor da área, o técnico de processo (todas as áreas do escopo) e o
+    // administrador aprovam ou devolvem o que foi apontado.
+    function aprova(area, e) { return (apontaDa(area, e) && pEm('operacao') == 'supervisor') || tecnicoEm(e) || admin(); }
+
+    // ---------- Fotos das atividades (evidencias/evidenciasArquivo; Bateria com o prefixo b_) ----------
+    // Um documento leve por foto (miniatura e dados da atividade; refs = as atividades que a foto comprova) e o arquivo
+    // completo com o mesmo id, gravados no mesmo lote do apontamento (data.js › apontarComFotos). Modelo completo em
+    // docs/fotos-atividades.md.
+    // - Criar: quem aponta na área (a mesma regra do apontamento) ou o administrador, em nome próprio, com os campos
+    //   obrigatórios (fase opcional: 'antes' ou 'depois', escolhida por quem tira a foto), miniatura até 40 mil caracteres e arquivo até 900 mil; a área tem de ser a da semana; o arquivo só
+    //   entra junto do documento leve (getAfter), e os campos de exportação/lixeira/remoção nascem vazios.
+    // - Ler: quem lê as semanas do conjunto (Operação ou Gestão com o escopo).
+    // - Alterar: o autor só ajusta refs, até 24 h depois da foto e se ainda aponta na área; o administrador ajusta refs
+    //   e os campos de exportação, lixeira e remoção (Parte 2). Nada mais muda.
+    // - Parte 2 (Administração › Relatórios e arquivo de fotos), só o administrador:
+    //   exportadoEm (hora) + exportLote (até 60 caracteres) + exportConf (conferência do SHA-256: ok, divergente,
+    //   sem-sha) ao confirmar o .zip salvo; lixeiraEm (hora) só na foto já exportada (restaurar = lixeiraEm null);
+    //   removidaEm (hora) só na foto que está na lixeira, no MESMO lote que apaga a foto completa (evidenciasArquivo).
+    //   Depois de removida, a foto não volta: removidaEm, lixeiraEm e exportadoEm ficam como estão.
+    // - Apagar o documento leve: o administrador; quem aponta na área (líder, supervisor, coordenador ou gestor da
+    //   Operação; Apontar › fotos da atividade/do local) só a foto que ainda não foi exportada. Apagar a foto completa
+    //   (evidenciasArquivo): o administrador junto da marca removidaEm numa foto exportada ou junto com o documento leve;
+    //   quem aponta na área só junto com o documento leve.
+    function fotoCampos() { return ['refs', 'semana', 'area', 'conj', 'pid', 'k', 'dia', 'mes', 'rota', 'sit', 'local', 'ativ', 'nome', 'tipo', 'tamanho',
+      'bytes', 'w', 'h', 'sha', 'thumb', 'fase', 'por', 'porNome', 'at', 'exportadoEm', 'exportLote', 'exportConf', 'lixeiraEm', 'removidaEm']; }
+    function fotoOk(d, col) {
+      return d.keys().hasOnly(fotoCampos()) && d.keys().hasAll(['refs', 'semana', 'area', 'k', 'dia', 'mes', 'thumb', 'por', 'at', 'bytes', 'w', 'h', 'sha'])
+        && d.por == request.auth.uid && d.at == request.time
+        && d.refs is list && d.refs.size() >= 1 && d.refs.size() <= 100
+        && d.semana is string && d.area is string && d.k is int && d.k >= 0 && d.k <= 6
+        && d.dia is string && d.dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && d.mes == d.dia.split('-')[0] + '-' + d.dia.split('-')[1]
+        && d.thumb is string && d.thumb.size() <= 40000
+        && d.bytes is int && d.bytes > 0 && d.bytes <= 700000 && d.w is int && d.h is int
+        && d.sha is string && (d.sha == '' || d.sha.matches('[0-9a-f]{64}')) && d.get('fase', '') in ['', 'antes', 'depois']
+        && d.get('ativ', '') is string && d.get('ativ', '').size() <= 600 && d.get('local', '') is string && d.get('local', '').size() <= 400
+        && d.get('exportadoEm', null) == null && d.get('exportLote', null) == null && d.get('exportConf', null) == null && d.get('lixeiraEm', null) == null && d.get('removidaEm', null) == null
+        && get(/databases/$(database)/documents/$(col)/$(d.semana)).data.area == d.area;
+    }
+    function arqOk(d, col, id) {
+      let leve = getAfter(/databases/$(database)/documents/$(col)/$(id)).data;
+      return d.keys().hasOnly(['area', 'semana', 'dia', 'sha', 'por', 'dados']) && d.por == request.auth.uid
+        && d.dados is string && d.dados.size() <= 900000 && d.area is string
+        && leve.por == request.auth.uid && leve.area == d.area;
+    }
+    function fotoAutor(e) {
+      return resource.data.por == request.auth.uid && apontaDa(resource.data.area, e) && soAltera(['refs', 'atualizadoEm', 'atualizadoPor'])
+        && request.time < resource.data.at + duration.value(24, 'h');
+    }
+    function fotoAdmin() {
+      let d = request.resource.data;
+      let antes = resource.data;
+      return admin() && soAltera(['refs', 'exportadoEm', 'exportLote', 'exportConf', 'lixeiraEm', 'removidaEm', 'atualizadoEm', 'atualizadoPor'])
+        && (d.get('exportadoEm', null) == null || d.get('exportadoEm', null) is timestamp)
+        && (d.get('exportLote', null) == null || (d.get('exportLote', null) is string && d.get('exportLote', null).size() <= 60))
+        && d.get('exportConf', null) in [null, 'ok', 'divergente', 'sem-sha']
+        && (d.get('lixeiraEm', null) == null || (d.get('lixeiraEm', null) is timestamp && d.get('exportadoEm', null) != null))
+        && (d.get('removidaEm', null) == null || (d.get('removidaEm', null) is timestamp && d.get('lixeiraEm', null) != null))
+        && (antes.get('removidaEm', null) == null || (d.get('removidaEm', null) == antes.get('removidaEm', null)
+          && d.get('lixeiraEm', null) == antes.get('lixeiraEm', null) && d.get('exportadoEm', null) == antes.get('exportadoEm', null)));
+    }
+    function refsOk(d) { return d.refs is list && d.refs.size() >= 1 && d.refs.size() <= 100; }
+    // Foto do código antigo (só o campo ref, sem refs): o administrador marca exportação/lixeira sem criar refs.
+    function refsOuAntiga(d) { return refsOk(d) || (!('refs' in d) && !('refs' in resource.data)); }
+    // A foto completa só sai junto da marca removidaEm (foto exportada) ou junto com o documento leve.
+    // Cada foto custa uma leitura (getAfter do leve): o lote de "apagar de vez" tem até 15 fotos, porque o Firestore
+    // aceita no máximo 20 documentos lidos pelas regras num lote (fotos-arquivo.js › LOTE).
+    function arqApagavel(col, id, e) {
+      return (admin() && (!existsAfter(/databases/$(database)/documents/$(col)/$(id))
+        || (getAfter(/databases/$(database)/documents/$(col)/$(id)).data.get('removidaEm', null) != null
+          && getAfter(/databases/$(database)/documents/$(col)/$(id)).data.get('exportadoEm', null) != null)))
+        || (apontaDa(resource.data.area, e) && !existsAfter(/databases/$(database)/documents/$(col)/$(id)));
+    }
+    // Quem aponta na área (Operação · líder, supervisor, coordenador ou gestor, na área e no escopo): apaga a foto ainda
+    // não exportada (Apontar).
+    function fotoApontaApaga(e) { return apontaDa(resource.data.area, e) && resource.data.get('exportadoEm', null) == null; }
+    // ---------- Atividades por conjunto (escritas uma vez só; 08/12/2026, lote 8 da análise) ----------
+    // A mesma regra vale para o Pátio (coleção sem prefixo), a Bateria (prefixo b_) e a Sinter (prefixo s_):
+    function modCj(e) { return e == 'patio' ? 'operacao' : e; }   // módulo que administra o conjunto
+    function leCj(e) { return lePB(e) || indE(e); }                 // leitura (Operação, Gestão ou Indicadores)
+    function preCj(e) { return e == 'bateria' ? 'b_' : e == 'sinter' ? 's_' : ''; }
+    // Cada tipo tem a regra numa função (e = patio | bateria | sinter) e uma linha por conjunto. Não use match com a
+    // coleção curinga ({col}): todas as regras que casam com o caminho entram no limite de 1000 expressões do banco.
+    function sisLe(e) { return leCj(e) || admEdita(); }
+    function sisGrava(e) { return admMod(modCj(e)); }
+    function colabGrava(e, ch) { return (admMod(modCj(e)) || admMod('gestao') || admEdita()) && marcaOk() && colabsOk(ch); }
+    function sitGrava(e, ch) { return lancaSit(e) && marcaOk() && sitOk(ch) && movSit(ch, e) && sitTrava(ch); }
+    function semAltera(e) {
+      return marcaOk() && (admMod(modCj(e)) || (apontaDa(resource.data.area, e) && soAltera(['s', 'm', 'ev', 'ft', 'qz', 'ml', 'atualizadoEm', 'atualizadoPor']))
+        || (tecnicoEm(e) && soAltera(['s', 'm', 'atualizadoEm', 'atualizadoPor']))
+        || (criaFora(resource.data.area, e) && soAltera(['s', 'm', 'ev', 'ft', 'fp', 'qz', 'ml', 'atualizadoEm', 'atualizadoPor'])));
+    }
+    // vf = validação das fotos: só o Técnico de Processo (ou o administrador) mexe; o supervisor aprova as atividades (v).
+    function vfIgual() { return resource == null ? !('vf' in request.resource.data) : request.resource.data.get('vf', null) == resource.data.get('vf', null); }
+    function aprovGrava(e) { return aprova(request.resource.data.area, e) && (resource == null || resource.data.area == request.resource.data.area) && (tecnicoEm(e) || admin() || vfIgual()); }
+    function fotoCria(e) { return (admin() || apontaDa(request.resource.data.area, e)) && fotoOk(request.resource.data, preCj(e) + 'semanas'); }
+    function fotoAltera(e) { return (fotoAutor(e) && refsOk(request.resource.data)) || (fotoAdmin() && refsOuAntiga(request.resource.data)); }
+    function arqCria(e, id) { return (admin() || apontaDa(request.resource.data.area, e)) && arqOk(request.resource.data, preCj(e) + 'evidencias', id); }
+
+    // config/sistema (rotas, tipos; he = horas extras, que o RH · Administrativo ajusta)
+    match /config/sistema { allow read: if sisLe('patio'); allow write: if sisGrava('patio'); allow update: if heRH(); }
+    match /b_config/sistema { allow read: if sisLe('bateria'); allow write: if sisGrava('bateria'); allow update: if heRH(); }
+    match /s_config/sistema { allow read: if sisLe('sinter'); allow write: if sisGrava('sinter'); allow update: if heRH(); }
+    match /plano/{area} { allow read: if leCj('patio'); allow write: if sisGrava('patio'); }
+    match /b_plano/{area} { allow read: if leCj('bateria'); allow write: if sisGrava('bateria'); }
+    match /s_plano/{area} { allow read: if leCj('sinter'); allow write: if sisGrava('sinter'); }
+    match /colaboradores/{area} { allow read: if leCj('patio') || acAdm(); allow create: if colabGrava('patio', novos()); allow update: if colabGrava('patio', mudados()); allow delete: if admMod('operacao') || admMod('gestao'); }
+    match /b_colaboradores/{area} { allow read: if leCj('bateria') || acAdm(); allow create: if colabGrava('bateria', novos()); allow update: if colabGrava('bateria', mudados()); allow delete: if admMod('bateria') || admMod('gestao'); }
+    match /s_colaboradores/{area} { allow read: if leCj('sinter') || acAdm(); allow create: if colabGrava('sinter', novos()); allow update: if colabGrava('sinter', mudados()); allow delete: if admMod('sinter') || admMod('gestao'); }
+    // Presença do mês (Equipe e frota usa a mesma). Apagar o mês inteiro passaria por cima da trava: só admin/RH.
+    match /situacao/{mes} { allow read: if leCj('patio') || acAdm() || eqmI(); allow create: if sitGrava('patio', novos()); allow update: if sitGrava('patio', mudados()); allow delete: if admin() || admEdita(); }
+    match /b_situacao/{mes} { allow read: if leCj('bateria') || acAdm() || eqmI(); allow create: if sitGrava('bateria', novos()); allow update: if sitGrava('bateria', mudados()); allow delete: if admin() || admEdita(); }
+    match /s_situacao/{mes} { allow read: if leCj('sinter') || acAdm() || eqmI(); allow create: if sitGrava('sinter', novos()); allow update: if sitGrava('sinter', mudados()); allow delete: if admin() || admEdita(); }
+    match /efetivoDia/{id} { allow read: if leCj('patio') || acAdm(); allow create, update: if efOk(id) && efPode('patio'); allow delete: if admin(); }
+    match /b_efetivoDia/{id} { allow read: if leCj('bateria') || acAdm(); allow create, update: if efOk(id) && efPode('bateria'); allow delete: if admin(); }
+    match /s_efetivoDia/{id} { allow read: if leCj('sinter') || acAdm(); allow create, update: if efOk(id) && efPode('sinter'); allow delete: if admin(); }
+    // Semanas: ft = fotos por célula; qz = queda zero; ml = melhorias; fp = fora da programação. Apagar: só o administrador.
+    match /semanas/{id} { allow read: if leCj('patio'); allow create: if sisGrava('patio') && marcaOk(); allow update: if semAltera('patio'); allow delete: if admin(); }
+    match /b_semanas/{id} { allow read: if leCj('bateria'); allow create: if sisGrava('bateria') && marcaOk(); allow update: if semAltera('bateria'); allow delete: if admin(); }
+    match /s_semanas/{id} { allow read: if leCj('sinter'); allow create: if sisGrava('sinter') && marcaOk(); allow update: if semAltera('sinter'); allow delete: if admin(); }
+    match /aprov/{id} { allow read: if leCj('patio'); allow create, update: if aprovGrava('patio'); allow delete: if admin(); }
+    match /b_aprov/{id} { allow read: if leCj('bateria'); allow create, update: if aprovGrava('bateria'); allow delete: if admin(); }
+    match /s_aprov/{id} { allow read: if leCj('sinter'); allow create, update: if aprovGrava('sinter'); allow delete: if admin(); }
+    match /evidencias/{id} { allow read: if lePB('patio'); allow create: if fotoCria('patio'); allow update: if fotoAltera('patio'); allow delete: if admin() || fotoApontaApaga('patio'); }
+    match /b_evidencias/{id} { allow read: if lePB('bateria'); allow create: if fotoCria('bateria'); allow update: if fotoAltera('bateria'); allow delete: if admin() || fotoApontaApaga('bateria'); }
+    match /s_evidencias/{id} { allow read: if lePB('sinter'); allow create: if fotoCria('sinter'); allow update: if fotoAltera('sinter'); allow delete: if admin() || fotoApontaApaga('sinter'); }
+    match /evidenciasArquivo/{id} { allow read: if lePB('patio'); allow create: if arqCria('patio', id); allow update: if false; allow delete: if arqApagavel('evidencias', id, 'patio'); }
+    match /b_evidenciasArquivo/{id} { allow read: if lePB('bateria'); allow create: if arqCria('bateria', id); allow update: if false; allow delete: if arqApagavel('b_evidencias', id, 'bateria'); }
+    match /s_evidenciasArquivo/{id} { allow read: if lePB('sinter'); allow create: if arqCria('sinter', id); allow update: if false; allow delete: if arqApagavel('s_evidencias', id, 'sinter'); }
+    // Configuração das fotos: todos os ativos leem; só o administrador grava (com os limites conferidos).
+    match /config/fotos {
+      allow read: if ativo();
+      // max = Atividades; maxQZ = Queda zero; maxOM = OMs (opcionais, de 1 a 10).
+      allow write: if admin() && request.resource.data.keys().hasOnly(['obrig', 'min', 'max', 'maxQZ', 'maxOM', 'situacoes', 'desde', 'atualizadoEm', 'por'])
+        && (request.resource.data.get('maxQZ', 1) is int && request.resource.data.get('maxQZ', 1) >= 1 && request.resource.data.get('maxQZ', 1) <= 10)
+        && (request.resource.data.get('maxOM', 1) is int && request.resource.data.get('maxOM', 1) >= 1 && request.resource.data.get('maxOM', 1) <= 10)
+        && request.resource.data.obrig is bool && request.resource.data.min is int && request.resource.data.max is int
+        && request.resource.data.min >= 0 && (request.resource.data.obrig == false || request.resource.data.min >= 1) && request.resource.data.max >= request.resource.data.min
+        && request.resource.data.max >= 1 && request.resource.data.max <= 10
+        && request.resource.data.situacoes is list && request.resource.data.situacoes.hasOnly(['R', 'E', 'N'])
+        && (!request.resource.data.obrig || request.resource.data.situacoes.size() >= 1);
+    }
+
+    // Áreas criadas pela tela (Administração › Rotas e configurações › + Nova área): nomes por conjunto e o nome curto.
+    // Todos que entram leem (as telas montam os filtros de área com elas); só o administrador grava.
+    match /config/areas {
+      allow read: if signed();
+      allow create, update: if admin()
+        && request.resource.data.keys().hasOnly(['patio', 'bateria', 'sinter', 'nomes', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.get('patio', []) is list && request.resource.data.get('patio', []).size() <= 30
+        && request.resource.data.get('bateria', []) is list && request.resource.data.get('bateria', []).size() <= 30
+        && request.resource.data.get('sinter', []) is list && request.resource.data.get('sinter', []).size() <= 30
+        && request.resource.data.get('nomes', {}) is map;
+      allow delete: if false;
+    }
+
+    // Queda zero: locais e motivos cadastrados pelo pessoal (as listas padrão ficam no código). Todos leem; quem aponta
+    // (líder para cima) ou o administrador acrescenta.
+    match /config/quedazero {
+      allow read: if ativo();
+      allow create, update: if (admin() || (ativo() && pEm('operacao') in ['gestor', 'coordenador', 'supervisor', 'lider']))
+        && request.resource.data.keys().hasOnly(['locais', 'motivos', 'atualizadoEm', 'por'])
+        && request.resource.data.get('locais', []) is list && request.resource.data.get('locais', []).size() <= 500
+        && request.resource.data.get('motivos', []) is list && request.resource.data.get('motivos', []).size() <= 200;
+    }
+
+    // Gestão › Medição (medicao/{AAAA-MM}): l = lançados, oc = ocultos, man = registros digitados (contas/medicao.js).
+    // Lê: administrador, o módulo Medição (qualquer perfil) e Gestão (Gestor, Coordenador, Administrativo, de antes do
+    // módulo próprio). Grava: administrador, Gestor e Confere da Medição e Gestor e Coordenador da Gestão, sempre em nome de
+    // quem grava e com a hora do servidor (marcaOk). Só estes campos, mapas com limite.
+    function medLe() { return ativo() && (admin() || pEm('medicao') != '' || pEm('gestao') in ['gestor', 'coordenador', 'administrativo']); }
+    function medEdita() { return ativo() && (admin() || pEm('medicao') in ['gestor', 'confere'] || pEm('gestao') in ['gestor', 'coordenador']); }
+    // Fecha o mês: administrador e Gestor da Medição.
+    function medFecha() { return ativo() && (admin() || pEm('medicao') == 'gestor'); }
+    // Situação do fechamento do mês (medFech/{mês}): 'aberto' quando ainda não existe.
+    function medSt(m) { let p = /databases/$(database)/documents/medFech/$(m); return exists(p) ? get(p).data.get('st', 'aberto') : 'aberto'; }
+    // Medição do contrato (config/medicao): contratado por função, de-para de cargos e equipamentos, por conjunto.
+    match /config/medicao {
+      allow read: if medLe();
+      allow create, update: if medEdita() && marcaOk()
+        && request.resource.data.keys().hasOnly(['patio', 'bateria', 'glosa', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.get('patio', {}) is map && request.resource.data.get('bateria', {}) is map
+        && request.resource.data.get('glosa', {}) is map && request.resource.data.get('glosa', {}).size() <= 300;
+    }
+    match /medicao/{mes} {
+      allow read: if medLe();
+      // Mês fechado (medFech): nada muda até o administrador reabrir.
+      allow create, update: if medEdita() && mes.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && marcaOk() && medSt(mes) != 'fechado'
+        && request.resource.data.keys().hasOnly(['l', 'oc', 'man', 'aj', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.get('aj', {}) is map && request.resource.data.get('aj', {}).size() <= 3000
+        && request.resource.data.get('l', {}) is map && request.resource.data.get('l', {}).size() <= 5000
+        && request.resource.data.get('oc', {}) is map && request.resource.data.get('oc', {}).size() <= 5000
+        && request.resource.data.get('man', {}) is map && request.resource.data.get('man', {}).size() <= 1500;
+      allow delete: if admin();
+    }
+    // Fechamento da medição (contas/medicao-fechamento.js): aberto → conferido (quem edita, Gestor ou Confere) → fechado (só
+    // administrador ou Gestor da Medição, com a foto dos números) → reaberto só pelo administrador. A foto (snap) e a versão
+    // (ver) só mudam no fechamento. Fechado, nada mais muda (nem justificativas) até reabrir. dias = dias conferidos um a um
+    // na Conferência ({ 'conjunto|AAAA-MM-DD': { por, nome, em } }), no máximo 31 por conjunto.
+    match /medFech/{mes} {
+      allow read: if medLe();
+      allow create, update: if medEdita() && mes.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && marcaOk() && medFechOk(mes);
+      allow delete: if false;
+    }
+    function medFechOk(mes) {
+      let d = request.resource.data; let para = d.get('st', 'aberto');
+      let de = resource == null ? 'aberto' : resource.data.get('st', 'aberto');
+      let snapAntes = resource == null ? null : resource.data.get('snap', null);
+      let verAntes = resource == null ? 0 : resource.data.get('ver', 0);
+      return d.keys().hasOnly(['st', 'ver', 'conf', 'fech', 'snap', 'just', 'ref', 'hist', 'dias', 'atualizadoEm', 'atualizadoPor'])
+        && d.get('dias', {}) is map && d.get('dias', {}).size() <= 93
+        && para in ['aberto', 'conferido', 'fechado']
+        && d.get('hist', []) is list && d.get('hist', []).size() <= 100
+        && d.get('just', {}) is map && d.get('just', {}).size() <= 500 && d.get('ref', {}) is map
+        && (de != 'fechado' || (admin() && para == 'aberto'))
+        && (para != 'fechado' || de == 'fechado' || (de == 'conferido' && medFecha() && d.get('snap', null) is map && d.get('ver', 0) == verAntes + 1))
+        && ((para == 'fechado' && de != 'fechado') || (d.get('snap', null) == snapAntes && d.get('ver', 0) == verAntes));
+    }
+
+    function tTxt(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
+
+    // Gestão › Minha agenda (agenda/{id}, contas/agenda.js): cada pessoa lê e grava SÓ os itens dela (campo uid = dono).
+    // Uma ANOTAÇÃO pode ser compartilhada só para leitura (comp = uids de quem lê, até 20); nenhum outro tipo pode.
+    // Ninguém mais lê, nem o administrador. Gravar: dono ativo com a Gestão (ou administrador), sem trocar o dono, sempre
+    // com a marca de quem gravou (marcaOk). A tela consulta com where('uid', '==', eu) e where('comp', 'array-contains', eu).
+    function agDono(d) { return d.get('uid', '') == request.auth.uid; }
+    function agLe(d) { return agDono(d) || request.auth.uid in d.get('comp', []); }
+    function agOk(d) {
+      return d.keys().hasOnly(['uid', 'donoNome', 'tipo', 'titulo', 'texto', 'data', 'hora', 'rep', 'prio', 'etq', 'passos', 'feito', 'fixa', 'compL', 'comp', 'link', 'apagadoEm', 'criadoEm', 'atualizadoEm', 'atualizadoPor'])
+        && d.tipo in ['compromisso', 'tarefa', 'nota']
+        && d.titulo is string && d.titulo.size() >= 1 && d.titulo.size() <= 200
+        && tTxt(d, 'texto', 5000) && tTxt(d, 'criadoEm', 40) && tTxt(d, 'apagadoEm', 40) && tTxt(d, 'donoNome', 150) && tTxt(d, 'etq', 30)
+        && (!('data' in d) || d.data == '' || (d.data is string && d.data.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')))
+        && (!('hora' in d) || d.hora == '' || (d.hora is string && d.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && d.get('rep', '') in ['', 'dia', 'util', 'semana', 'mes'] && d.get('prio', 'normal') in ['alta', 'normal', 'baixa']
+        && d.get('feito', false) is bool && d.get('fixa', false) is bool
+        && d.get('passos', []) is list && d.get('passos', []).size() <= 30
+        && d.get('compL', []) is list && d.get('compL', []).size() <= 20
+        && d.get('comp', []) is list && d.get('comp', []).size() <= 20 && (d.tipo == 'nota' || d.get('comp', []).size() == 0)
+        && (!('link' in d) || d.link == null || (d.link is map && d.link.size() <= 7 && d.link.keys().hasOnly(['m', 'v', 'act', 'id', 'col', 'mat', 'r'])));
+    }
+    match /agenda/{id} {
+      allow read: if signed() && agLe(resource.data);
+      allow create: if ativo() && (admin() || temMod('gestao')) && agDono(request.resource.data) && agOk(request.resource.data) && marcaOk();
+      allow update: if ativo() && (admin() || temMod('gestao')) && agDono(resource.data) && agDono(request.resource.data) && agOk(request.resource.data) && marcaOk();
+      allow delete: if signed() && agDono(resource.data);
+    }
+
+    // Gestão › Escala do mês (escmes/{conjunto}_{AAAA-MM}; contas/escala-mes.js): em que rota cada pessoa trabalha no período.
+    // rotas = { ÁREA: { pessoa: rota } } (só quem muda); ini/fim = período (o início no mês do documento).
+    // Lê quem lê as Atividades do conjunto e o RH · Administrativo (ajustes em RH › Colaboradores).
+    // Rascunho e envio (st rascunho/enviado, sem aprovação): supervisor (só nas áreas dele), coordenador e gestor da Gestão
+    // com o conjunto, enquanto não está aprovado. Aprovar/devolver a enviada: Técnico de Processo (apTec) e coordenador
+    // da Operação ou da Gestão (apCoord), cada um só o seu campo e com o próprio uid; aprovada = os dois.
+    // Reabrir, apagar e tudo o mais: quem administra o cadastro das Atividades do conjunto. Sempre com a marca.
+    function emSet(id) { return id.split('_')[0]; }
+    function emAdm(e) { return admMod(e == 'patio' ? 'operacao' : e) || admMod('gestao'); }
+    // Mesma conta de emAdm com o perfil já lido (gasta menos do limite de 1000 contas por gravação).
+    function emAdmU(u, e) { return u.papel != 'bloqueado' && (adminU(u) || (pmU(u, 'administracao') == 'modulo' && pmU(u, 'gestao') == 'gestor' && (escU(u, e) || fichasU(u)))); }
+    function emAreas(u) { return [u.get('area', ''), u.get('area2', '')].concat(u.get('areas', [])); }
+    function emMudou(d) { return resource == null ? d.rotas.keys().toSet() : d.rotas.diff(resource.data.get('rotas', {})).affectedKeys(); }
+    function emMonta(u, e, d) { let p = pmU(u, 'gestao');
+      return escU(u, e) && (p in ['coordenador', 'gestor'] || (p == 'supervisor' && emMudou(d).hasOnly(emAreas(u))))
+        && d.st in ['rascunho', 'enviado'] && !d.keys().hasAny(['apTec', 'apCoord', 'conf'])
+        && (resource == null || resource.data.get('st', '') in ['rascunho', 'enviado', 'aplicado'])
+        && (resource == null || resource.data.get('st', '') != 'enviado' || d.st == 'rascunho'); }
+    // Sem diff do documento inteiro (o plano pode ser grande): confere campo a campo o que não pode mudar.
+    function emIgual(d, r, k) { return d.get(k, null) == r.get(k, null); }
+    function emAprova(u, e, d) { let po = pmU(u, 'operacao'); let pg = pmU(u, 'gestao');
+      let tec = po == 'tecnico'; let coo = po == 'coordenador' || pg == 'coordenador';
+      return resource != null && (tec || coo) && escU(u, e) && resource.data.get('st', '') == 'enviado' && emAprovaR(d, resource.data, tec, coo); }
+    function emAprovaR(d, r, tec, coo) {
+      return d.rotas == r.rotas && emIgual(d, r, 'antes') && emIgual(d, r, 'ini') && emIgual(d, r, 'fim') && emIgual(d, r, 'envNome') && emIgual(d, r, 'envEm')
+        && emIgual(d, r, 'conf') && emIgual(d, r, 'aplEm')
+        && ((d.st == 'rascunho' && !d.keys().hasAny(['apTec', 'apCoord']) && d.get('devMot', '') != '')
+          || (d.st in ['enviado', 'aprovado'] && emIgual(d, r, 'devMot')
+            && (emIgual(d, r, 'apTec') || (tec && d.get('apTec', '') == request.auth.uid))
+            && (emIgual(d, r, 'apCoord') || (coo && d.get('apCoord', '') == request.auth.uid))
+            && (d.st == 'enviado' || (d.get('apTec', '') != '' && d.get('apCoord', '') != '')))); }
+    function emDia(d, k) { return !(k in d) || (d[k] is string && d[k].matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')); }
+    function emOk(id, d) {
+      return d.keys().hasOnly(['set', 'mes', 'st', 'ini', 'fim', 'rotas', 'antes', 'envNome', 'envEm', 'apTec', 'apTecNome', 'apTecEm', 'apCoord', 'apCoordNome', 'apCoordEm',
+          'devNome', 'devEm', 'devMot', 'conf', 'confNome', 'confEm', 'aplNome', 'aplEm', 'atualizadoNome', 'atualizadoPor', 'atualizadoEm'])
+        && d.set in ['patio', 'bateria', 'sinter'] && d.mes is string && d.mes.matches('^20[0-9]{2}-[0-9]{2}$') && id == d.set + '_' + d.mes
+        && d.st in ['rascunho', 'enviado', 'aprovado', 'confirmado', 'aplicado'] && d.rotas is map && d.rotas.size() <= 20
+        && d.get('antes', {}) is map && d.get('antes', {}).size() <= 20
+        && emDia(d, 'ini') && emDia(d, 'fim') && (!('ini' in d) || d.ini.split('-')[0] + '-' + d.ini.split('-')[1] == d.mes)
+        && (!('ini' in d) || !('fim' in d) || d.fim >= d.ini)
+        && tTxt(d, 'envNome', 150) && tTxt(d, 'envEm', 40) && tTxt(d, 'apTec', 128) && tTxt(d, 'apTecNome', 150) && tTxt(d, 'apTecEm', 40)
+        && tTxt(d, 'apCoord', 128) && tTxt(d, 'apCoordNome', 150) && tTxt(d, 'apCoordEm', 40) && tTxt(d, 'devNome', 150) && tTxt(d, 'devEm', 40) && tTxt(d, 'devMot', 300)
+        && tTxt(d, 'conf', 128) && tTxt(d, 'confNome', 150) && tTxt(d, 'confEm', 40) && tTxt(d, 'aplNome', 150) && tTxt(d, 'aplEm', 40) && tTxt(d, 'atualizadoNome', 150);
+    }
+    function emGrava(u, id, d) { let e = emSet(id);
+      return u.papel in ['admin', 'gestor', 'coordenador', 'supervisor', 'lider', 'administrativo', 'leitor'] && marcaOk() && emOk(id, d)
+        && (emAdmU(u, e) || emMonta(u, e, d) || emAprova(u, e, d)); }
+    match /escmes/{id} {
+      allow read: if lePB(emSet(id)) || (ativo() && pEm('rh') == 'administrativo');
+      allow create, update: if emGrava(perfil(), id, request.resource.data);
+      allow delete: if emAdm(emSet(id));
+    }
+
+    // Gestão › Reconhecimento (reconh/{id}; contas/reconhecimento.js): destaques dos colaboradores na competência da folha.
+    // Lê quem tem a Gestão no conjunto (a tela consulta comp + conj). Lança: Gestão Gestor, Coordenador e Supervisor
+    // (já confirmado, st ok) e o Líder (indicado, espera o supervisor). Confirma, recusa e corrige: Gestor, Coordenador,
+    // Supervisor e administrador; o autor corrige o próprio enquanto indicado. Apaga: administrador, Gestor e Coordenador,
+    // ou o autor enquanto não confirmado. Sempre com a marca de quem gravou (marcaOk) e sem trocar o autor.
+    function recP() { return admin() ? 'admin' : pEm('gestao'); }
+    function recConf() { return ativo() && recP() in ['admin', 'gestor', 'coordenador', 'supervisor']; }
+    function recOk(d) {
+      return d.keys().hasOnly(['comp', 'conj', 'area', 'cid', 'mat', 'nome', 'tipo', 'desc', 'pts', 'st', 'mot', 'criadoPor', 'criadoNome', 'criadoEm', 'confPor', 'confNome', 'confEm', 'atualizadoEm', 'atualizadoPor'])
+        && d.comp is string && d.comp.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && d.conj in ['patio', 'bateria', 'sinter']
+        && tTxt(d, 'area', 80) && d.cid is string && d.cid.size() >= 1 && d.cid.size() <= 60 && tTxt(d, 'mat', 30) && tTxt(d, 'nome', 150)
+        && d.tipo is string && d.tipo.size() >= 1 && d.tipo.size() <= 60 && d.desc is string && d.desc.size() >= 5 && d.desc.size() <= 300
+        && d.pts is number && d.pts >= 0 && d.pts <= 50 && d.st in ['indicado', 'ok', 'recusado'] && tTxt(d, 'mot', 300)
+        && tTxt(d, 'criadoNome', 150) && tTxt(d, 'criadoEm', 40) && tTxt(d, 'confNome', 150) && tTxt(d, 'confEm', 40) && tTxt(d, 'confPor', 60);
+    }
+    // Folha fechada (reconhf/{conjunto}_{competência}): com ela, os destaques daquele mês não mudam mais.
+    function recFechado(conj, comp) { return exists(/databases/$(database)/documents/reconhf/$(conj + '_' + comp)); }
+    match /reconh/{id} {
+      allow read: if ativo() && (admin() || (pEm('gestao') != '' && esc(resource.data.conj)));
+      allow create: if ativo() && recOk(request.resource.data) && marcaOk() && request.resource.data.criadoPor == request.auth.uid
+        && (admin() || esc(request.resource.data.conj))
+        && !recFechado(request.resource.data.conj, request.resource.data.comp)
+        && ((recConf() && request.resource.data.st in ['indicado', 'ok']) || (pEm('gestao') == 'lider' && request.resource.data.st == 'indicado'));
+      allow update: if ativo() && recOk(request.resource.data) && marcaOk() && request.resource.data.criadoPor == resource.data.criadoPor
+        && request.resource.data.comp == resource.data.comp && request.resource.data.conj == resource.data.conj
+        && (admin() || esc(resource.data.conj)) && !recFechado(resource.data.conj, resource.data.comp)
+        && (recConf() || (resource.data.criadoPor == request.auth.uid && resource.data.st == 'indicado' && request.resource.data.st == 'indicado'));
+      allow delete: if ativo() && !recFechado(resource.data.conj, resource.data.comp)
+        && (recP() in ['admin', 'gestor', 'coordenador'] || (resource.data.criadoPor == request.auth.uid && resource.data.st != 'ok'));
+    }
+    // Fecha: Gestor, Coordenador da Gestão (no conjunto) e administrador, depois do dia 15 (a tela confere), em nome de
+    // quem fecha. Não se altera: para corrigir, reabre (apaga) e fecha de novo. Reabre quem fecha.
+    function recFechOk(id, d) {
+      return d.keys().hasOnly(['comp', 'conj', 'rk', 'areas', 'n', 'fechPor', 'fechNome', 'fechEm', 'atualizadoEm', 'atualizadoPor'])
+        && d.comp is string && d.comp.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && d.conj in ['patio', 'bateria', 'sinter'] && id == d.conj + '_' + d.comp
+        && d.rk is list && d.rk.size() <= 600 && d.areas is map && d.areas.size() <= 40 && d.n is number
+        && d.fechPor == request.auth.uid && tTxt(d, 'fechNome', 150) && tTxt(d, 'fechEm', 40);
+    }
+    // Regulamento do programa (editável): quem é da Gestão lê; coordenador, gestor e administrador gravam.
+    // reg = [{ t: título, l: [regras] }] (até 20 seções); regNome/regEm = quem editou por último.
+    match /config/reconhecimento {
+      allow read: if ativo() && (admin() || pEm('gestao') != '');
+      allow write: if ativo() && recP() in ['admin', 'gestor', 'coordenador'] && marcaOk()
+        && request.resource.data.keys().hasOnly(['reg', 'regNome', 'regEm', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.reg is list && request.resource.data.reg.size() <= 20
+        && tTxt(request.resource.data, 'regNome', 150) && tTxt(request.resource.data, 'regEm', 40);
+    }
+    match /reconhf/{id} {
+      allow read: if ativo() && (admin() || (pEm('gestao') != '' && esc(resource.data.conj)));
+      allow create: if ativo() && recP() in ['admin', 'gestor', 'coordenador'] && (admin() || esc(request.resource.data.conj))
+        && recFechOk(id, request.resource.data) && marcaOk();
+      allow delete: if ativo() && recP() in ['admin', 'gestor', 'coordenador'] && (admin() || esc(resource.data.conj));
+    }
+
+    // Administração › Processos e rotina (contas/processos.js): só o administrador lê e grava, sempre com a marca de quem
+    // gravou. processos/config = os processos (itens, até 30) e desde quando a rotina conta; rotina/{pid}_{data} = o que
+    // foi marcado em cada tarefa (situação, passos e observação).
+    match /processos/config {
+      allow read: if admin();
+      allow create, update: if admin() && marcaOk()
+        && request.resource.data.keys().hasOnly(['itens', 'desde', 'dono', 'donoNome', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.get('itens', {}) is map && request.resource.data.get('itens', {}).size() <= 30
+        && tTxt(request.resource.data, 'desde', 10) && tTxt(request.resource.data, 'dono', 128) && tTxt(request.resource.data, 'donoNome', 150);
+      allow delete: if admin();
+    }
+    match /rotina/{id} {
+      allow read: if admin();
+      allow create, update: if admin() && marcaOk()
+        && request.resource.data.keys().hasOnly(['pid', 'data', 'status', 'passos', 'obs', 'feitaEm', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.pid is string && request.resource.data.pid.matches('^P[0-9]{2}$')
+        && request.resource.data.data is string && request.resource.data.data.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+        && id == request.resource.data.pid + '_' + request.resource.data.data
+        && request.resource.data.status in ['aberta', 'andamento', 'feita', 'nfeita']
+        && request.resource.data.get('passos', []) is list && request.resource.data.get('passos', []).size() <= 20
+        && tTxt(request.resource.data, 'obs', 600) && tTxt(request.resource.data, 'feitaEm', 40);
+      allow delete: if admin();
+    }
+
+    // Operação › Solicitações de OM (contas/oms.js): quem tem a Operação no conjunto lê. Abre: líder e supervisor (nas
+    // áreas deles), coordenador, gestor e administrador. Trata (aprova, devolve, envia ao cliente, libera, cancela): Técnico de
+    // Processo, coordenador e gestor da Operação no conjunto, e o administrador. Quem abriu corrige ou cancela enquanto está
+    // planejada, com o técnico ou devolvida; o líder da área finaliza a OM liberada. Conjunto e quem abriu não mudam.
+    // OM planejada (com a data prevista dPrev): cadastrada por quem abre ou por quem trata; no dia, quem cadastrou, quem trata
+    // ou o líder da área a transforma em solicitação (só a situação, a hora e o histórico).
+    // Documentação (docs: PT, APR, bloqueio, isolamento, acompanhamento; cada uma pend/ok/na, não obrigatória): quem trata e
+    // o líder da área marcam enquanto a OM está aberta. Cliente (clienteUid, quem recebeu a OM): com a OM enviada, toca em
+    // Ciente (só a hora e o nome) e em Liberar (vira liberada, marcada libCli), Recusar (vira recusada) ou Cancelar (também
+    // com a OM já liberada); recusa e cancelamento pelo cliente levam o motivo, a hora (hCanc) e cancCli. Observações de cada
+    // passo ficam no histórico (hist), que não é conferido linha a linha.
+    // Processo do bloqueio (2026-11-19): o "Ciente" virou "OM gerada" (hCiente, com o número da OM); ao liberar, o cliente
+    // grava também as horas que a sala de controle passou (hSala: passou ao eletricista; hEletr: eletricista liberou). O líder
+    // da área grava a hora do desbloqueio pela sala (hDesb) ao finalizar ou depois, com a OM já finalizada.
+    // 2026-11-24: o cliente só passa a Liberada com a OM já gerada (hCiente) e com a hora em que o eletricista liberou (hEletr).
+    function omTrata(e) { return admin() || (ativo() && esc(e) && pEm('operacao') in ['tecnico', 'coordenador', 'gestor']); }
+    function omAbre(e, area) { return admin() || (ativo() && esc(e) && pEm('operacao') in ['lider', 'supervisor', 'coordenador', 'gestor'] && areaEm(pEm('operacao'), area)); }
+    // Campos da OM. Na criação, confere todos; na alteração, só os que mudam (bem mais barato: a regra das OMs está perto do
+    // limite de 1000 expressões do Firestore).
+    function omCampos() { return ['conj', 'area', 'local', 'equip', 'titulo', 'desc', 'tipo', 'prio', 'status', 'numero', 'motivo', 'obsFim', 'hSol', 'dPrev', 'hAprov', 'hEnvio', 'hLib', 'hFim', 'aprovPor', 'aprovNome', 'solPor', 'solNome', 'cliente', 'clienteUid', 'contato', 'hist', 'criadoEm', 'atualizadoEm', 'atualizadoPor', 'docs', 'hCiente', 'cienteNome', 'libNome', 'libCli', 'hCanc', 'cancNome', 'cancCli', 'hSala', 'hEletr', 'hDesb']; }
+    // Na criação, só os campos de quem abre ou planeja (os da parte 2 e 3 nascem depois, nos passos seguintes).
+    function omCamposNovo() { return ['conj', 'area', 'local', 'equip', 'titulo', 'desc', 'tipo', 'prio', 'status', 'hSol', 'dPrev', 'solPor', 'solNome', 'hist', 'criadoEm', 'atualizadoEm', 'atualizadoPor', 'docs']; }
+    function omOk(d) {
+      return d.conj in ['patio', 'bateria', 'sinter'] && d.status in ['planejada', 'solicitada', 'devolvida', 'aprovada', 'enviada', 'recusada', 'liberada', 'finalizada', 'cancelada']
+        && d.titulo is string && d.titulo.size() >= 5 && d.titulo.size() <= 200 && d.area is string && d.area.size() <= 40
+        && d.get('tipo', 'corretiva') in ['corretiva', 'preventiva', 'melhoria', 'seguranca'] && d.get('prio', 'media') in ['baixa', 'media', 'alta', 'emergencia']
+        && d.get('hist', []) is list && d.get('hist', []).size() <= 60;
+    }
+    // Tamanho dos textos: na criação e nos caminhos que mudam qualquer campo (quem trata, quem abriu). Os caminhos estreitos
+    // (finalizar, documentação/observação, cliente) conferem só os campos que podem mudar: a regra das OMs está no limite
+    // de 1000 expressões do Firestore.
+    function omTxtOk(d) {
+      return tTxt(d, 'local', 120) && tTxt(d, 'equip', 80) && tTxt(d, 'desc', 1000) && tTxt(d, 'numero', 40) && tTxt(d, 'motivo', 400) && tTxt(d, 'obsFim', 600)
+        && tTxt(d, 'hSol', 16) && tTxt(d, 'dPrev', 10) && tTxt(d, 'hAprov', 16) && tTxt(d, 'hEnvio', 16) && tTxt(d, 'hLib', 16) && tTxt(d, 'hFim', 16)
+        && tTxt(d, 'solNome', 150) && tTxt(d, 'aprovNome', 150) && tTxt(d, 'criadoEm', 40) && tTxt(d, 'cliente', 120) && tTxt(d, 'clienteUid', 128) && tTxt(d, 'contato', 120);
+    }
+    // Campos da parte 2 (documentação, ciente, quem liberou): conferidos só quando mudam, para a regra não passar do
+    // limite de 1000 expressões do Firestore.
+    function omExtraOk(d) {
+      return tTxt(d, 'hCiente', 16) && tTxt(d, 'cienteNome', 150) && tTxt(d, 'libNome', 150) && d.get('libCli', false) is bool
+        && tTxt(d, 'hCanc', 16) && tTxt(d, 'cancNome', 150) && d.get('cancCli', false) is bool && omDocsOk(d.get('docs', {}))
+        && tTxt(d, 'hSala', 16) && tTxt(d, 'hEletr', 16) && tTxt(d, 'hDesb', 16);
+    }
+    // Quem abriu, ao corrigir ou cancelar: só os campos do formulário, a documentação e o cancelamento (nunca em nome do
+    // cliente); ciente, liberação e envio ficam como estão.
+    function omSoDocs() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['area', 'local', 'equip', 'titulo', 'desc', 'tipo', 'prio', 'status', 'hSol', 'dPrev', 'motivo', 'docs', 'hist', 'hCanc', 'cancNome', 'cancCli', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.get('cancCli', false) == false && omDocsOk(request.resource.data.get('docs', {}))
+        && tTxt(request.resource.data, 'local', 120) && tTxt(request.resource.data, 'equip', 80) && tTxt(request.resource.data, 'desc', 1000)
+        && tTxt(request.resource.data, 'motivo', 400) && tTxt(request.resource.data, 'hSol', 16) && tTxt(request.resource.data, 'dPrev', 10);
+    }
+    function omDocsOk(m) { return m is map && m.keys().hasOnly(['pt', 'apr', 'bloq', 'isol', 'acomp']) && m.values().hasOnly(['pend', 'ok', 'na']); }
+    // Prazo de resposta do cliente por prioridade, em horas inteiras de 0 (sem prazo) a 720.
+    function omPzV(m, k) { return !(k in m) || (m[k] is int && m[k] >= 0 && m[k] <= 720); }
+    function omPrazosOk(m) {
+      return m is map && m.keys().hasOnly(['emergencia', 'alta', 'media', 'baixa'])
+        && omPzV(m, 'emergencia') && omPzV(m, 'alta') && omPzV(m, 'media') && omPzV(m, 'baixa');
+    }
+    // Cliente de cada conjunto (usuário do sistema que recebe as OMs enviadas) e prazos de resposta: quem está ativo lê,
+    // o administrador escolhe.
+    match /config/oms {
+      allow read: if ativo();
+      allow write: if admin() && request.resource.data.keys().hasOnly(['clientes', 'prazos', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.get('clientes', {}) is map && request.resource.data.get('clientes', {}).keys().hasOnly(['patio', 'bateria', 'sinter'])
+        && omPrazosOk(request.resource.data.get('prazos', {}));
+    }
+    match /oms/{id} {
+      allow read: if admin() || (ativo() && pEm('operacao') != '' && esc(resource.data.conj)) || indE(resource.data.conj);   // Indicadores › OMs: só leitura no escopo
+      // Começa pelo barato (documento novo, situação e autor): a gravação com merge confere a criação e a alteração na mesma
+      // conta de 1000 expressões.
+      allow create: if resource == null && request.resource.data.status in ['solicitada', 'planejada'] && request.resource.data.solPor == request.auth.uid && marcaOk()
+        && request.resource.data.keys().hasOnly(omCamposNovo()) && omOk(request.resource.data) && omTxtOk(request.resource.data) && omDocsOk(request.resource.data.get('docs', {}))
+        && ((request.resource.data.status == 'solicitada' && omAbre(request.resource.data.conj, request.resource.data.area))
+          || (request.resource.data.status == 'planejada' && (omAbre(request.resource.data.conj, request.resource.data.area) || omTrata(request.resource.data.conj))));
+      // As duas primeiras opções (documentação e cliente) vêm antes e começam pelo que é barato de conferir: a regra das OMs
+      // está perto do limite de 1000 expressões do Firestore.
+      // Os campos da parte 2 (documentação, ciente, quem liberou) são conferidos só no caminho que os grava: a regra das OMs
+      // está perto do limite de 1000 expressões do Firestore.
+      allow update: if marcaOk() && request.resource.data.keys().hasOnly(omCampos()) && omOk(request.resource.data)
+        && request.resource.data.conj == resource.data.conj && request.resource.data.solPor == resource.data.solPor
+        && ((omTrata(resource.data.conj) && omTxtOk(request.resource.data) && omExtraOk(request.resource.data))
+          || (resource.data.get('clienteUid', '') == request.auth.uid && resource.data.status in ['enviada', 'liberada'] && ativo() && omExtraOk(request.resource.data)
+              && tTxt(request.resource.data, 'motivo', 400) && tTxt(request.resource.data, 'hLib', 16) && tTxt(request.resource.data, 'numero', 40)
+              && ((request.resource.data.status == resource.data.status
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hCiente', 'cienteNome', 'numero', 'hist', 'atualizadoEm', 'atualizadoPor']))
+                || (resource.data.status == 'enviada' && request.resource.data.status == 'liberada' && request.resource.data.get('libCli', false) == true
+                    && resource.data.get('hCiente', '') != '' && request.resource.data.get('hEletr', '') != ''
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'hLib', 'numero', 'hCiente', 'cienteNome', 'libNome', 'libCli', 'hSala', 'hEletr', 'hist', 'atualizadoEm', 'atualizadoPor']))
+                || (((resource.data.status == 'enviada' && request.resource.data.status == 'recusada') || request.resource.data.status == 'cancelada')
+                    && request.resource.data.get('cancCli', false) == true && request.resource.data.get('motivo', '').size() >= 5
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'motivo', 'hCanc', 'cancNome', 'cancCli', 'hist', 'atualizadoEm', 'atualizadoPor']))))
+          || (resource.data.solPor == request.auth.uid && ativo() && resource.data.status in ['planejada', 'solicitada', 'devolvida']
+              && (request.resource.data.status in ['solicitada', 'cancelada'] || (resource.data.status == 'planejada' && request.resource.data.status == 'planejada'))
+              && omAbre(resource.data.conj, request.resource.data.area) && omSoDocs())
+          || (resource.data.status == 'planejada' && request.resource.data.status == 'solicitada' && omAbre(resource.data.conj, resource.data.area)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'hSol', 'hist', 'atualizadoEm', 'atualizadoPor']) && tTxt(request.resource.data, 'hSol', 16))
+          || (resource.data.status == 'liberada' && request.resource.data.status == 'finalizada' && omAbre(resource.data.conj, resource.data.area)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'hFim', 'obsFim', 'hDesb', 'hist', 'atualizadoEm', 'atualizadoPor'])
+              && tTxt(request.resource.data, 'hFim', 16) && tTxt(request.resource.data, 'obsFim', 600) && tTxt(request.resource.data, 'hDesb', 16))
+          || (resource.data.status == 'finalizada' && request.resource.data.status == 'finalizada' && resource.data.get('hDesb', '') == '' && omAbre(resource.data.conj, resource.data.area)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hDesb', 'hist', 'atualizadoEm', 'atualizadoPor']) && tTxt(request.resource.data, 'hDesb', 16))
+          || (request.resource.data.status == resource.data.status && resource.data.status in ['planejada', 'solicitada', 'devolvida', 'aprovada', 'enviada', 'recusada', 'liberada']
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['docs', 'hist', 'atualizadoEm', 'atualizadoPor']) && omAbre(resource.data.conj, resource.data.area)
+              && omDocsOk(request.resource.data.get('docs', {}))));
+      allow delete: if omTrata(resource.data.conj);
+    }
+    // Preventivas que se repetem (contas/oms-recorrentes.js): quem trata as OMs no conjunto cadastra, muda e apaga; quem lê
+    // as OMs lê. As OMs planejadas de cada data são criadas pela tela com as regras de oms/{id} (status planejada).
+    match /omsrec/{id} {
+      allow read: if admin() || (ativo() && pEm('operacao') != '' && esc(resource.data.conj));
+      allow create, update: if marcaOk() && omTrata(request.resource.data.conj) && (resource == null || resource.data.conj == request.resource.data.conj)
+        && request.resource.data.keys().hasOnly(['conj', 'area', 'local', 'equip', 'titulo', 'desc', 'prio', 'freq', 'dias', 'dia', 'inicio', 'ativa', 'ate', 'criadoPor', 'criadoNome', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.conj in ['patio', 'bateria', 'sinter'] && request.resource.data.titulo is string && request.resource.data.titulo.size() >= 5 && request.resource.data.titulo.size() <= 200
+        && request.resource.data.area is string && request.resource.data.area.size() <= 40 && tTxt(request.resource.data, 'local', 120) && tTxt(request.resource.data, 'equip', 80)
+        && tTxt(request.resource.data, 'desc', 1000) && request.resource.data.get('prio', 'media') in ['baixa', 'media', 'alta', 'emergencia']
+        && request.resource.data.freq in ['semana', 'quinzena', 'mes'] && request.resource.data.get('dias', []) is list && request.resource.data.get('dias', []).size() <= 7
+        && request.resource.data.get('dia', 0) is int && request.resource.data.get('ativa', true) is bool
+        && tTxt(request.resource.data, 'inicio', 10) && tTxt(request.resource.data, 'ate', 10) && tTxt(request.resource.data, 'criadoNome', 150) && tTxt(request.resource.data, 'criadoPor', 128);
+      allow delete: if omTrata(resource.data.conj);
+    }
+
+    // Alertas das OMs na tela (contas/oms-avisos.js, 15/12/2026): quem pede a OM avisa o Técnico de Processo do conjunto
+    // (para = 'tec:<conjunto>'); quem trata as OMs avisa o cliente (para = uid dele). Lê: quem recebe (o técnico do conjunto,
+    // quem trata ou o próprio destinatário), quem mandou e o administrador. Quem lê só marca que viu (vistos.<seu uid>).
+    function omAvTec(d) { return (d.para == 'tec:patio' && omTrata('patio')) || (d.para == 'tec:bateria' && omTrata('bateria')) || (d.para == 'tec:sinter' && omTrata('sinter')); }
+    match /omaviso/{id} {
+      allow read: if admin() || (ativo() && (resource.data.para == request.auth.uid || resource.data.de == request.auth.uid || omAvTec(resource.data)));
+      allow create: if ativo() && request.resource.data.de == request.auth.uid && request.resource.data.em == request.time
+        && request.resource.data.keys().hasOnly(['conj', 'omId', 'titulo', 'para', 'msg', 'de', 'deNome', 'em', 'hEm'])
+        && request.resource.data.conj in ['patio', 'bateria', 'sinter'] && request.resource.data.omId is string && request.resource.data.omId.size() > 0 && request.resource.data.omId.size() <= 60
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 200 && tTxt(request.resource.data, 'msg', 600)
+        && tTxt(request.resource.data, 'deNome', 150) && tTxt(request.resource.data, 'hEm', 16) && request.resource.data.para is string
+        && ((request.resource.data.para == 'tec:' + request.resource.data.conj
+              && (admin() || (esc(request.resource.data.conj) && pEm('operacao') in ['lider', 'supervisor', 'coordenador', 'gestor', 'tecnico'])))
+          || (request.resource.data.para.size() > 0 && request.resource.data.para.size() <= 128 && !request.resource.data.para.matches('tec:.*')
+              && omTrata(request.resource.data.conj)));
+      allow update: if ativo() && (resource.data.para == request.auth.uid || omAvTec(resource.data))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vistos'])
+        && request.resource.data.vistos is map && request.resource.data.vistos.diff(resource.data.get('vistos', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.vistos[request.auth.uid] is string && request.resource.data.vistos[request.auth.uid].size() <= 200;
+      allow delete: if admin() || (ativo() && resource.data.de == request.auth.uid);
+    }
+
+    // ---------- Coleções de telas que saíram ----------
+    // Causas e ações (acoes, b_acoes, s_acoes), Tratativas, Apresentação semanal (apres, b_apres, s_apres, apub, aresp),
+    // DDS antigos (segdds) e o antigo Meu painel (painel/{uid}/...): nenhuma tela lê ou grava mais (fechado em 08/12/2026,
+    // lote 8 da análise). Os dados ficam guardados no banco e na cópia de segurança; só o administrador lê e apaga.
+    match /acoes/{id} { allow read, delete: if admin(); }
+    match /b_acoes/{id} { allow read, delete: if admin(); }
+    match /s_acoes/{id} { allow read, delete: if admin(); }
+    match /tratativas/{id} { allow read, delete: if admin(); }
+    match /apres/{id} { allow read, delete: if admin(); }
+    match /b_apres/{id} { allow read, delete: if admin(); }
+    match /s_apres/{id} { allow read, delete: if admin(); }
+    match /segdds/{id} { allow read, delete: if admin(); }
+    match /apub/{t}/{doc=**} { allow read, delete: if admin(); }
+    match /aresp/{t} { allow read, delete: if admin(); }
+    match /painel/{uid}/{doc=**} { allow read, delete: if admin(); }
+
+    // A coleção antiga documentos (Administração › Documentos e OMs, que saiu em 17/11/2026) não tem regra: ninguém lê
+    // nem grava pelo sistema (conferida em 22/11/2026: já estava vazia no banco).
+
+    // Indicadores do contrato (Indicadores › Visão geral e Histórico): metas, ICCC/ICCP do mês e o histórico dos meses.
+    // Quem tem o módulo Indicadores lê; o Gestor dos Indicadores e o administrador gravam (só estes campos, mapas pequenos).
+    match /config/indicadores {
+      allow read: if admin() || (ativo() && pEm('indicadores') != '');
+      allow create, update: if (admin() || (ativo() && pEm('indicadores') == 'gestor'))
+        && request.resource.data.keys().hasOnly(['metas', 'valores', 'hist', 'atualizadoEm', 'por'])
+        && request.resource.data.get('metas', {}) is map && request.resource.data.get('metas', {}).keys().hasOnly(['abs', 'he', 'hp', 'iccc', 'iccp', 'efic', 'queda', 's5'])
+        && request.resource.data.get('valores', {}) is map && request.resource.data.get('valores', {}).size() <= 240
+        && request.resource.data.get('hist', {}) is map && request.resource.data.get('hist', {}).size() <= 480
+        && request.resource.data.get('por', '') is string && request.resource.data.get('por', '').size() <= 150;
+      allow delete: if admin();
+    }
+
+    // ---------- Módulo Operação: controle de equipamentos ----------
+    // eq/cadastro = { operadores[], frota[] }; eq/config = turnos, causas, metas, pesos, feriados (administração).
+    function eqCadOk(ch) { let d = request.resource.data; return fLista(d, ch, 'operadores', 2000) && fLista(d, ch, 'frota', 1000); }
+    // RH · Administrativo: lê config e cadastro e grava só a lista dos operadores (formulário completo de Colaboradores).
+    function eqRH(docId) { return docId == 'cadastro' && admEdita(); }
+    match /eq/{docId} {
+      allow read: if eqmI() || ((docId == 'config' || docId == 'cadastro') && admEdita());
+      allow create: if (admMod('equipamentos') || (docId == 'cadastro' && (eqEdita() || admMod('gestao'))) || (eqRH(docId) && novos().hasOnly(['operadores']))) && eqCadOk(novos());
+      allow update: if (admMod('equipamentos') || (docId == 'cadastro' && (eqEdita() || admMod('gestao'))) || (eqRH(docId) && mudados().hasOnly(['operadores']))) && eqCadOk(mudados());
+      allow delete: if admMod('equipamentos');
+    }
+    // Lançamentos, paradas e inspeções (S5): cada registro guarda quem lançou (por) e quando (em, hora do servidor), que
+    // não mudam depois. Alterar e apagar: o autor, o supervisor para cima (Operação · Gestor, Coordenador ou Supervisor) e
+    // o administrador. Os outros líderes só fazem o que a operação do dia pede no registro de outra pessoa: mudar o
+    // status e fechar o horário/troca do lançamento (status, fim, trocaPara) e liberar ou substituir a parada (fim,
+    // subst, lancSub). Inspeção de outra pessoa: o líder não altera nem apaga.
+    function eqSup() { return eqm() && (admin() || pEm('operacao') in ['gestor', 'coordenador', 'supervisor']); }
+    function eqAutor() { return resource.data.get('por', '') == request.auth.uid; }
+    function eqDataOk(d, ch) { return !ch.hasAny(['data', 'mes']) || dataOk(d); }
+    function eqCria() { let d = request.resource.data;
+      return eqEdita() && d.get('por', '') == request.auth.uid && d.get('em', null) == request.time && dataOk(d) && d.keys().size() <= 40; }
+    function eqAltera(livres) { let ch = mudados();
+      return eqEdita() && !ch.hasAny(['por', 'em']) && eqDataOk(request.resource.data, ch) && request.resource.data.keys().size() <= 40
+        && (eqSup() || eqAutor() || ch.hasOnly(livres)); }
+    function eqApaga() { return eqEdita() && (eqSup() || eqAutor()); }
+    function lancOk(ch) { let d = request.resource.data;
+      return fTxt(d, ch, 'eq', 30) && fTxt(d, ch, 'tipo', 60) && fTxt(d, ch, 'op', 120) && fTxt(d, ch, 'area', 80) && fTxt(d, ch, 'setor', 80)
+        && fTxt(d, ch, 'status', 40) && fHora(d, ch, 'ini') && fHora(d, ch, 'fim') && fNum(d, ch, 'he', 0, 24) && fTxt(d, ch, 'heOrigem', 10)
+        && fTxt(d, ch, 'sub', 120) && fTxt(d, ch, 'obs', 500) && fTxt(d, ch, 'trocaPara', 30) && fTxt(d, ch, 'voltaDe', 30); }
+    function parOk(ch) { let d = request.resource.data;
+      return fTxt(d, ch, 'eq', 30) && fTxt(d, ch, 'op', 120) && fHora(d, ch, 'ini') && fHora(d, ch, 'fim') && fTxt(d, ch, 'causa', 120)
+        && fTxt(d, ch, 'desc', 500) && fTxt(d, ch, 'os', 40) && fTxt(d, ch, 'subst', 30) && fTxt(d, ch, 'lancSub', 40); }
+    function inspOk(ch) { let d = request.resource.data;
+      return fTxt(d, ch, 'eq', 30) && fTxt(d, ch, 'op', 120) && fMapa(d, ch, 'itens', 60) && fNum(d, ch, 'p5s', 0, 100) && fNum(d, ch, 'pseg', 0, 100)
+        && fTxt(d, ch, 'inspetor', 120) && fTxt(d, ch, 'obs', 500); }
+    // Lançamentos: quem tem a Frequência também lê, porque a hora extra da Operação entra na folha.
+    // Os aparelhos só recebem o que mudou (nucleo/incremental.js): toda gravação leva atualizadoEm (hora do servidor) e
+    // excluir no sistema vira apagado: true, só para quem pode apagar (apagado não está nos campos livres dos líderes).
+    function lancMarca() { let d = request.resource.data; return d.get('atualizadoEm', null) == request.time && d.get('apagado', false) is bool; }
+    match /eqlanc/{id} {
+      allow read: if eqmI() || acAdm();
+      allow create: if eqCria() && lancMarca() && request.resource.data.get('eq', '') is string && request.resource.data.get('eq', '').size() > 0 && lancOk(novos());
+      allow update: if eqAltera(['status', 'fim', 'trocaPara', 'atualizadoEm']) && lancMarca() && lancOk(mudados());
+      allow delete: if eqApaga();
+    }
+    match /eqpar/{id} {
+      allow read: if eqmI();
+      allow create: if eqCria() && request.resource.data.get('eq', '') is string && request.resource.data.get('eq', '').size() > 0 && parOk(novos());
+      allow update: if eqAltera(['fim', 'subst', 'lancSub']) && parOk(mudados());
+      allow delete: if eqApaga();
+    }
+    match /eqinsp/{id} {
+      allow read: if eqmI();
+      allow create: if eqCria() && inspOk(novos());
+      allow update: if eqAltera([]) && inspOk(mudados());
+      allow delete: if eqApaga();
+    }
+    // Avaliação mensal: { itens: { OPERADOR: {proat, s5, seg, faltas, atrasos, atest, obs} } }.
+    function avalOk(ch) { return soCampos(ch, ['itens']) && fMapa(request.resource.data, ch, 'itens', 2000); }
+    match /eqaval/{mes} {
+      allow read: if eqmI();
+      allow create: if eqAvalEdita() && mes.matches('[0-9]{4}-[0-9]{2}') && avalOk(novos());
+      allow update: if eqAvalEdita() && avalOk(mudados());
+      allow delete: if eqAvalEdita();
+    }
+
+    // ---------- Módulo Efetivo: fichas de acompanhamento ----------
+    // gestao/config: tipos de ocorrência e texto da ficha (todos do Efetivo). gestao/colaboradores: lista antiga,
+    // de antes da divisão por área (só quem vê todas as áreas; é apagada na migração).
+    match /gestao/{docId} {
+      allow read: if ge() && (docId != 'colaboradores' || todasFichas());
+      allow write: if admMod('gestao');
+    }
+    // Fichas dos colaboradores, um documento por área.
+    function gcolabOk(ch) { return soCampos(ch, ['itens', 'atualizadoPor', 'atualizadoEm']) && fLista(request.resource.data, ch, 'itens', 3000); }
+    // Gravam: quem administra as fichas e o RH · Administrativo (RH › Colaboradores, o cadastro único).
+    match /gcolab/{area} {
+      allow read: if todasFichas() || minhaFicha(area) || acAdm() || indAlgum();   // Indicadores: grupos da frequência pela ficha
+      allow create: if (admMod('gestao') || admEdita()) && marcaOk() && gcolabOk(novos());
+      allow update: if (admMod('gestao') || admEdita()) && marcaOk() && gcolabOk(mudados());
+      allow delete: if admMod('gestao');
+    }
+    // Ocorrências: da área, ou registradas pela pessoa, ou que ela vai recolher (recolhe = nome em maiúsculas,
+    // comparado com usuarios/{uid}.nomeUp, que o sistema grava no cadastro).
+    function veOcorr(o) { return hasProfile() && veOcorrU(perfil(), o); }
+    function mudaOcorr(o) {
+      let u = perfil();
+      return admGestaoU(u) || (geEditaU(u) && veOcorrU(u, o) && soAltera(['status', 'assinadoEm', 'assinaturaId', 'metodo', 'testemunha', 'recolhe', 'atualizadoEm', 'atualizadoPor']));
+    }
+    match /gocorr/{id} {
+      allow read: if veOcorr(resource.data);
+      allow create: if geEdita() && request.resource.data.criadoPor == request.auth.uid && request.resource.data.criadoEm == request.time
+        && request.resource.data.area is string && (todasFichas() || minhaFicha(request.resource.data.area));
+      allow update: if hasProfile() && marcaOk() && mudaOcorr(resource.data);
+      allow delete: if admMod('gestao');
+    }
+    // Assinaturas: não mudam depois de gravadas (a administração só acerta a área quando a pessoa muda de área).
+    match /gassin/{id} {
+      allow read: if todasFichas() || (ge() && (minhaFicha(resource.data.area) || resource.data.por == request.auth.uid));
+      allow create: if geEdita() && request.resource.data.por == request.auth.uid && request.resource.data.area is string;
+      allow update: if admMod('gestao') && soAltera(['area']);
+      allow delete: if admin();
+    }
+
+    // Escala de turno (regimes, turmas e feriados) usada por todos os módulos. Todos leem; administrador e gestor alteram.
+    match /config/escalas {
+      allow read: if ativo();
+      allow write: if admin() || (ativo() && pEm('administracao') == 'modulo' && (pEm('gestao') == 'gestor' || pEm('operacao') == 'gestor'));
+    }
+
+    // Lista oficial das funções (cargos), Administração › Funções. Só o administrador lê e grava.
+    match /config/funcoes {
+      allow read: if admin();
+      allow write: if admin() && request.resource.data.lista is list && request.resource.data.lista.size() <= 300;
+    }
+
+    // Abas que cada perfil vê (tela Perfis e permissões). Todos leem; só o administrador muda.
+    // A exceção por pessoa fica no campo abas de usuarios/{uid}, que só o administrador altera.
+    match /config/permissoes {
+      allow read: if ativo();
+      allow write: if admin();
+    }
+    // Modo atualização (contas/manutencao.js): todos leem (para ver o comunicado); só o administrador liga e desliga.
+    match /config/manutencao {
+      allow read: if ativo();
+      allow write: if admin();
+    }
+
+    // Pausa da noite (contas/pausa.js): todos leem (o aparelho trava sozinho no horário); só o administrador muda.
+    match /config/pausa {
+      allow read: if ativo();
+      allow write: if admin()
+        && request.resource.data.keys().hasOnly(['on', 'ini', 'fim', 'aparelho', 'aparelhoNome', 'por', 'em'])
+        && request.resource.data.on is bool
+        && request.resource.data.ini.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && request.resource.data.fim.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    // Avisos no celular: chave pública do Web Push (config/avisos) e os aparelhos/preferências de cada pessoa.
+    match /config/avisos {
+      allow read: if ativo();
+      allow write: if admin();
+    }
+    // Resultado da última execução da rotina de avisos (gravado pela rotina; o administrador acompanha no Meu dia).
+    match /avisos_enviados/{docId} {
+      allow get: if admin();
+    }
+    match /avisos/{uid} {
+      allow read, write: if ativo() && request.auth.uid == uid;
+      allow read: if admin();
+    }
+
+    // Ponte com o Senior: a rotina do GitHub grava com a chave de serviço; só o administrador lê e marca como aplicado.
+    match /integracao/{docId} {
+      allow read: if admin();
+      allow update: if admin() && soAltera(['aplicadoEm', 'aplicadoPor']);
+    }
+
+    // ---------- Acesso Administrativo ----------
+    // Folha de frequência de cada competência (16 a 15): grupos, pessoas e os dias de quem não está nas Atividades.
+    // Quem está nas Atividades tem a presença em situacao/b_situacao (a mesma do Efetivo diário).
+    // id = 'conj|AAAA-MM' (conj = patio, bateria ou sinter); grupos[] = grupos e pessoas; d e jus = dias e justificativas por pessoa.
+    function compOk(d, ch) {
+      return fTxt(d, ch, 'conj', 10) && fTxt(d, ch, 'competencia', 7) && fDia(d, ch, 'ini') && fDia(d, ch, 'fim') && fLista(d, ch, 'grupos', 300)
+        && fMapa(d, ch, 'd', 3000) && fMapa(d, ch, 'jus', 3000) && fTxt(d, ch, 'aba', 120) && d.keys().size() <= 30; }
+    match /freqcomp/{id} {
+      // Equipe e frota (Operação) lê a folha para a situação dos operadores; os Indicadores, a do conjunto do escopo.
+      allow read: if acAdm() || eqmI() || (id.matches('patio[|].*') && indE('patio')) || (id.matches('bateria[|].*') && indE('bateria')) || (id.matches('sinter[|].*') && indE('sinter'));
+      allow create: if admEdita() && request.resource.data.get('conj', '') in ['patio', 'bateria', 'sinter'] && request.resource.data.get('competencia', '') is string
+        && id == request.resource.data.conj + '|' + request.resource.data.competencia && request.resource.data.competencia.matches('[0-9]{4}-[0-9]{2}')
+        && compOk(request.resource.data, novos());
+      allow update: if admEdita() && !mudados().hasAny(['conj', 'competencia']) && compOk(request.resource.data, mudados());
+      allow delete: if admEdita();
+    }
+    // Férias: um documento por período. nome obrigatório; datas AAAA-MM-DD; dias de 0 a 365.
+    function feriasOk(d, ch) {
+      return fTxtNum(d, ch, 'mat', 30) && fTxt(d, ch, 'nome', 150) && fTxt(d, ch, 'setor', 80) && fTxt(d, ch, 'funcao', 120) && fTxt(d, ch, 'horario', 40)
+        && fDia(d, ch, 'inicio') && fDia(d, ch, 'termino') && fDia(d, ch, 'retorno') && fDia(d, ch, 'limite') && fDia(d, ch, 'admissao')
+        && fNum(d, ch, 'dias', 0, 365) && fTxt(d, ch, 'substituto', 300) && fTxt(d, ch, 'obs', 500) && fTxt(d, ch, 'aba', 120)
+        && fTxt(d, ch, 'mesPlanejado', 7) && fDia(d, ch, 'avisoEm') && fSim(d, ch, 'apagado') && d.keys().size() <= 30; }
+    match /ferias/{id} {
+      allow read: if acAdm() || indAlgum();
+      allow create: if admEdita() && request.resource.data.get('nome', '') is string && request.resource.data.get('nome', '').size() > 0 && feriasOk(request.resource.data, novos());
+      allow update: if admEdita() && feriasOk(request.resource.data, mudados());
+      allow delete: if admEdita();
+    }
+    // Treinamentos, NRs e ASO (Segurança › Treinamentos e ASO; saiu do RH em 2026-11-10): um documento por treinamento
+    // feito. Quem tem a Segurança lê; os técnicos de segurança (registra, trata, gestor) e o administrador gravam, um a um
+    // ou pela importação da planilha. Os "não se aplica" de cada pessoa ficam num documento só (naTipos).
+    function treinoLe() { return ativo() && (admin() || pEm('seguranca') != '' || pEm('indicadores') != ''); }
+    function treinoEdita() { return ativo() && (admin() || pEm('seguranca') in ['registra', 'trata', 'gestor']); }
+    function treinoOk(d, ch) {
+      return fTxtNum(d, ch, 'mat', 30) && fTxt(d, ch, 'nome', 150) && fTxt(d, ch, 'tipo', 120)
+        && fTxt(d, ch, 'setor', 80) && fTxt(d, ch, 'area', 80) && fTxt(d, ch, 'conj', 10) && fTxt(d, ch, 'supervisor', 150) && fTxt(d, ch, 'turno', 40)
+        && fTxt(d, ch, 'funcao', 120) && fDia(d, ch, 'admissao') && fDia(d, ch, 'realizado') && fDia(d, ch, 'validade') && fTxt(d, ch, 'obs', 500)
+        && fSim(d, ch, 'na') && fSim(d, ch, 'apagado') && fLista(d, ch, 'naTipos', 200) && d.keys().size() <= 30; }
+    match /treinos/{id} {
+      allow read: if treinoLe();
+      allow create: if treinoEdita() && request.resource.data.tipo is string && request.resource.data.nome is string
+        && request.resource.data.tipo.size() > 0 && request.resource.data.nome.size() > 0 && treinoOk(request.resource.data, novos());
+      allow update: if treinoEdita() && request.resource.data.tipo is string && request.resource.data.nome is string && treinoOk(request.resource.data, mudados());
+      allow delete: if treinoEdita();
+    }
+    // adm/feriasAtivas: resumo das férias de agora e dos próximos meses, lido pela Operação (marca FE sozinho).
+    match /adm/{docId} {
+      allow read: if ativo();
+      allow write: if admEdita();
+    }
+    // Uso do plano grátis (gravado pela rotina do GitHub; o administrador acompanha).
+    match /sistema/{docId} {
+      allow read: if admin();
+      allow write: if false;
+    }
+
+    // ---------- Módulo Segurança: registros de interação e de anomalia ----------
+    // Só registra quem o administrador autorizou (Segurança · registra, trata ou gestor). Quem só registra lê só o que
+    // registrou; trata, gestor, somente leitura e o administrador leem tudo. O supervisor da área (Operação · Supervisor
+    // com uma das áreas dele dentro do conjunto da anomalia: conj = patio | bateria | sinter) lê e trata as anomalias e
+    // lê as interações da área. O acompanhamento (status, trat, conclEm) é de quem trata e do supervisor da área; o autor
+    // corrige o próprio registro por 24 h (a anomalia, só enquanto aberta). Apagar = administrador. As fotos (segfotos)
+    // levam o autor e o conjunto do registro e seguem as mesmas regras de leitura.
+    function segP() { return pEm('seguranca'); }
+    function segRegistra() { return admin() || (ativo() && segP() in ['registra', 'trata', 'gestor']); }
+    function segTudo() { return admin() || (ativo() && segP() in ['trata', 'gestor', 'leitor']); }
+    function segTrata() { return admin() || (ativo() && segP() in ['trata', 'gestor']); }
+    // Mais as áreas criadas pela tela (config/areas), quando houver.
+    function areasNovas(conj) { return exists(/databases/$(database)/documents/config/areas) ? get(/databases/$(database)/documents/config/areas).data.get(conj, []) : []; }
+    function areasDoConj(conj) { return (conj == 'patio' ? ['RECEBIMENTO', 'FINAL DO PÁTIO', 'PREPARAÇÃO', 'TRATAMENTO DE COQUE'] : conj == 'sinter' ? ['SINTER'] : ['BATERIA 1', 'BATERIA 2', 'TRILHO', 'CDQ']).concat(areasNovas(conj)); }
+    function supSeg(conj) {
+      return conj in ['patio', 'bateria', 'sinter'] && ativo()
+        && pEm('operacao') == 'supervisor' && esc(conj)
+        && (perfil().get('area', '') in areasDoConj(conj) || perfil().get('area2', '') in areasDoConj(conj)
+            || perfil().get('areas', []).hasAny(areasDoConj(conj)));
+    }
+    // Indicadores: os registros do conjunto do escopo (só leitura).
+    function segLe(r) { return segTudo() || (r.por == request.auth.uid && segRegistra()) || supSeg(r.conj) || (r.conj in ['patio', 'bateria', 'sinter'] && indE(r.conj)); }
+    function txtOk(d, k, min, max) { return d.get(k, '') is string && d.get(k, '').size() >= min && d.get(k, '').size() <= max; }
+    function dataOk(d) { return d.data is string && d.data.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && d.mes == d.data.split('-')[0] + '-' + d.data.split('-')[1]; }
+    function regOk(d) {
+      return dataOk(d) && txtOk(d, 'area', 1, 60) && d.get('conj', '') in ['patio', 'bateria', 'sinter', '']
+        && d.conj is string && txtOk(d, 'local', 1, 120) && txtOk(d, 'mat', 1, 30) && d.get('fotos', []) is list && d.get('minis', []) is list
+        && d.get('fotos', []).size() <= 6 && d.get('minis', []).size() <= 6 && d.por is string && txtOk(d, 'porNome', 0, 120);
+    }
+    function interOk(d) {
+      return regOk(d) && d.keys().hasOnly(['data', 'mes', 'area', 'conj', 'local', 'tipoAtiv', 'risco', 'desvios', 'desvioOutro', 'desc', 'acao', 'resp', 'mat', 'fotos', 'minis', 'por', 'porNome', 'em', 'atualizadoEm'])
+        && txtOk(d, 'tipoAtiv', 1, 40) && txtOk(d, 'risco', 0, 500) && d.get('desvios', []) is list && d.get('desvios', []).size() <= 40
+        && txtOk(d, 'desvioOutro', 0, 200) && txtOk(d, 'desc', 0, 3000) && txtOk(d, 'acao', 0, 3000) && txtOk(d, 'resp', 1, 120);
+    }
+    function anomOk(d) {
+      return regOk(d) && d.keys().hasOnly(['data', 'hora', 'mes', 'area', 'conj', 'local', 'regime', 'desc', 'conseq', 'acao', 'causas', 'sugest', 'comunic', 'mat', 'fotos', 'minis', 'por', 'porNome', 'em', 'status', 'trat', 'conclEm', 'atualizadoEm', 'atualizadoPor', 'insp'])
+        && txtOk(d, 'insp', 0, 40) && d.hora is string && d.hora.matches('[0-9]{2}:[0-9]{2}') && txtOk(d, 'regime', 1, 40)
+        && txtOk(d, 'desc', 1, 3000) && txtOk(d, 'conseq', 1, 3000) && txtOk(d, 'acao', 1, 3000) && txtOk(d, 'causas', 1, 3000)
+        && txtOk(d, 'sugest', 1, 3000) && txtOk(d, 'comunic', 1, 120) && d.status in ['aberta', 'tratamento', 'concluida'];
+    }
+    // Acompanhamento: situação, responsável, prazo, comentário, foto do depois (obrigatória para concluir) e histórico.
+    function tratOk(d) {
+      let t = d.get('trat', {});
+      return d.status in ['aberta', 'tratamento', 'concluida'] && t is map
+        && t.keys().hasOnly(['resp', 'respUid', 'prazo', 'coment', 'fotoDepois', 'miniDepois', 'hist'])
+        && t.get('resp', '') is string && t.get('resp', '').size() <= 120 && t.get('coment', '') is string && t.get('coment', '').size() <= 3000
+        && t.get('prazo', '') is string && t.get('hist', []) is list && t.get('hist', []).size() <= 150
+        && t.get('miniDepois', '') is string && t.get('miniDepois', '').size() < 80000
+        && (d.status != 'concluida' || (t.get('fotoDepois', '') is string && t.get('fotoDepois', '') != ''))
+        && d.get('conclEm', '') is string;
+    }
+    // Campos que o autor corrige (o resto não muda).
+    function corrige(col) {
+      return col == 'seginter'
+        ? soAltera(['data', 'mes', 'area', 'conj', 'local', 'tipoAtiv', 'risco', 'desvios', 'desvioOutro', 'desc', 'acao', 'resp', 'mat', 'atualizadoEm'])
+        : soAltera(['data', 'hora', 'mes', 'area', 'conj', 'local', 'regime', 'desc', 'conseq', 'acao', 'causas', 'sugest', 'comunic', 'mat', 'atualizadoEm']);
+    }
+    function autorNoPrazo() { return segRegistra() && resource.data.por == request.auth.uid && request.time < resource.data.em + duration.value(24, 'h'); }
+    match /seginter/{id} {
+      allow read: if segLe(resource.data);
+      allow create: if segRegistra() && interOk(request.resource.data) && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time;
+      allow update: if autorNoPrazo() && corrige('seginter') && interOk(request.resource.data);
+      allow delete: if admin();
+    }
+    match /seganom/{id} {
+      allow read: if segLe(resource.data);
+      allow create: if segRegistra() && anomOk(request.resource.data) && request.resource.data.por == request.auth.uid
+        && request.resource.data.em == request.time && request.resource.data.status == 'aberta' && !('trat' in request.resource.data);
+      allow update: if ((segTrata() || supSeg(resource.data.conj)) && soAltera(['status', 'trat', 'conclEm', 'atualizadoEm', 'atualizadoPor']) && tratOk(request.resource.data))
+        || (autorNoPrazo() && resource.data.status == 'aberta' && corrige('seganom') && anomOk(request.resource.data));
+      allow delete: if admin();
+    }
+    // Inspeções (Segurança › Inspeções, contas/inspecoes.js): 5S, segurança ou limpeza e qualidade da área, com os itens
+    // (OK / Não OK / N/A) e a nota. Registra e lê como os outros registros da Segurança; o autor corrige por 24 h (no mesmo
+    // lote, os itens Não OK novos viram anomalias com o id da inspeção); apagar = administrador.
+    function segInspOk(d) {
+      return dataOk(d) && txtOk(d, 'area', 1, 60) && d.get('conj', '') in ['patio', 'bateria', 'sinter', ''] && d.conj is string && txtOk(d, 'local', 1, 120)
+        && d.keys().hasOnly(['tipo', 'data', 'mes', 'area', 'conj', 'local', 'itens', 'nota', 'obs', 'por', 'porNome', 'em', 'atualizadoEm'])
+        && d.tipo in ['s5', 'seg', 'area'] && d.itens is list && d.itens.size() >= 1 && d.itens.size() <= 20
+        && (d.get('nota', null) == null || (d.nota is number && d.nota >= 0 && d.nota <= 100))
+        && txtOk(d, 'obs', 0, 2000) && d.por is string && txtOk(d, 'porNome', 0, 120);
+    }
+    match /seginsp/{id} {
+      allow read: if segLe(resource.data);
+      allow create: if segRegistra() && segInspOk(request.resource.data) && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time;
+      allow update: if autorNoPrazo() && soAltera(['tipo', 'data', 'mes', 'area', 'conj', 'local', 'itens', 'nota', 'obs', 'atualizadoEm']) && segInspOk(request.resource.data);
+      allow delete: if admin();
+    }
+
+    // Cartão Amarelo (Direito ao Trabalho Seguro): registra quem registra na Segurança (nasce pendente, sem validação);
+    // lê como os outros registros; valida quem trata as anomalias (trata, gestor, administrador = Seg. do Trabalho)
+    // e o supervisor da área (Líder imediato), só nos campos da validação. O autor corrige por 24 h enquanto pendente.
+    function cartaoOk(d) {
+      return dataOk(d) && txtOk(d, 'area', 1, 60) && d.get('conj', '') in ['patio', 'bateria', 'sinter', ''] && d.conj is string
+        && d.keys().hasOnly(['data', 'mes', 'area', 'conj', 'faltou', 'motivo', 'comoSeguro', 'comunic', 'mat', 'fotos', 'minis', 'por', 'porNome', 'em', 'status', 'valid', 'atualizadoEm', 'atualizadoPor'])
+        && d.get('faltou', []) is list && d.get('faltou', []).size() <= 3
+        && txtOk(d, 'motivo', 1, 3000) && txtOk(d, 'comoSeguro', 1, 3000) && txtOk(d, 'comunic', 1, 120) && txtOk(d, 'mat', 1, 30)
+        && d.get('fotos', []) is list && d.get('minis', []) is list && d.get('fotos', []).size() <= 6 && d.get('minis', []).size() <= 6
+        && d.por is string && txtOk(d, 'porNome', 0, 120) && d.status in ['pendente', 'validado'];
+    }
+    function validOk(d) {
+      let v = d.get('valid', {});
+      return d.status in ['pendente', 'validado'] && v is map && v.keys().hasOnly(['tipo', 'nome', 'mat', 'uid', 'em'])
+        && (d.status == 'pendente' || (v.get('tipo', '') in ['lider', 'seg'] && txtOk(v, 'nome', 1, 120) && txtOk(v, 'mat', 1, 30)))
+        && v.get('uid', '') is string && v.get('em', '') is string;
+    }
+    match /segcartao/{id} {
+      allow read: if segLe(resource.data);
+      allow create: if segRegistra() && cartaoOk(request.resource.data) && request.resource.data.por == request.auth.uid
+        && request.resource.data.em == request.time && request.resource.data.status == 'pendente' && !('valid' in request.resource.data);
+      allow update: if ((segTrata() || supSeg(resource.data.conj)) && soAltera(['status', 'valid', 'atualizadoEm', 'atualizadoPor']) && validOk(request.resource.data))
+        || (autorNoPrazo() && resource.data.status == 'pendente'
+            && soAltera(['data', 'mes', 'area', 'conj', 'faltou', 'motivo', 'comoSeguro', 'comunic', 'mat', 'atualizadoEm']) && cartaoOk(request.resource.data));
+      allow delete: if admin();
+    }
+    // Fotos: uma por documento (até ~700 KB). 'antes' = do registro, gravada pelo autor junto com ele; 'depois' = do
+    // tratamento, gravada por quem trata. autor e conj vêm do registro (conferidos com getAfter).
+    function fotoRegOk(d) {
+      let r = getAfter(/databases/$(database)/documents/$(d.col)/$(d.reg)).data;
+      return r.por == d.autor && r.get('conj', '') == d.conj;
+    }
+    match /segfotos/{id} {
+      allow read: if segTudo() || (resource.data.autor == request.auth.uid && segRegistra()) || supSeg(resource.data.conj)
+        || (ativo() && resource.data.get('resp', '') == request.auth.uid);
+      allow create: if request.resource.data.por == request.auth.uid && request.resource.data.col in ['seginter', 'seganom', 'segcartao', 'sesreg', 'sesacoes']
+        && request.resource.data.reg is string && request.resource.data.dados is string && request.resource.data.dados.size() < 700000
+        && request.resource.data.mini is string && request.resource.data.mini.size() < 80000 && request.resource.data.conj is string
+        && ((request.resource.data.tipo == 'antes' && segRegistra() && request.resource.data.autor == request.auth.uid)
+            || (request.resource.data.tipo == 'depois' && request.resource.data.col == 'seganom' && (segTrata() || supSeg(request.resource.data.conj)))
+            || (request.resource.data.tipo == 'depois' && request.resource.data.col in ['sesreg', 'sesacoes'] && sesFotoDepois(request.resource.data)))
+        && fotoRegOk(request.resource.data);
+      allow update: if false;
+      allow delete: if admin();
+    }
+    // ---------- SESMT e Segurança: registros do SESMT (sesreg) e planos de ação (sesacoes) ----------
+    // Mesmos perfis da Segurança (contas/sesmt.js faz as mesmas contas): registra, trata, gestor e o administrador criam,
+    // sempre em nome próprio; trata, gestor e o administrador (o SESMT) editam tudo e reabrem o que foi concluído; o autor
+    // edita o próprio registro enquanto não concluído (inspeção e caminhada: 24 h). Leem: o SESMT e a consulta (leitor),
+    // o supervisor da área (conj), o autor e o responsável (respUid). A ação é executada (situação, evidência, fotos,
+    // histórico) também pelo responsável e pelo supervisor da área, enquanto não concluída. Nada se apaga pelo site:
+    // "Excluir" marca apagado (só o administrador). atualizadoEm = hora do servidor (leitura incremental).
+    function sesLe(r) { return segTudo() || (ativo() && r.get('respUid', '') == request.auth.uid) || (segRegistra() && r.get('por', '') == request.auth.uid) || supSeg(r.get('conj', '')); }
+    function sesMarca(d) { return d.get('atualizadoPor', '') == request.auth.uid && d.get('atualizadoEm', null) == request.time; }
+    function sesFinal(st) { return st in ['concluida', 'cancelada']; }
+    function sesApagaOk() { return request.resource.data.get('apagado', false) == resource.data.get('apagado', false) || admin(); }
+    function sesBase(d, dt) {
+      return dt is string && dt.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && txtOk(d, 'area', 1, 60) && d.get('conj', '') in ['patio', 'bateria', 'sinter', ''] && txtOk(d, 'resp', 0, 120) && d.get('respUid', '') is string
+        && d.status in ['aberta', 'andamento', 'concluida', 'cancelada'] && d.get('hist', []) is list && d.get('hist', []).size() <= 300
+        && d.get('fotos', []) is list && d.get('fotos', []).size() <= 6 && d.get('minis', []) is list && d.get('minis', []).size() <= 6
+        && d.por is string && txtOk(d, 'porNome', 0, 120);
+    }
+    function sesRegOk(d) {
+      return sesBase(d, d.data) && d.mes == d.data.split('-')[0] + '-' + d.data.split('-')[1] && d.tipo in ['sopsif', 'fps', 'cant', 'cam', 'trab', 'plano']
+        && d.keys().hasOnly(['tipo', 'cat', 'data', 'mes', 'hora', 'area', 'conj', 'local', 'num', 'desc', 'resp', 'respUid', 'plano', 'prazo', 'status', 'conclEm',
+          'itens', 'pct', 'obs', 'obsG', 'partic', 'recom', 'ativ', 'freq', 'nome', 'obj', 'inds', 'metas', 'etapas', 'pctExec',
+          'fotos', 'minis', 'hist', 'por', 'porNome', 'em', 'atualizadoEm', 'atualizadoPor', 'apagado'])
+        && txtOk(d, 'num', 0, 40) && txtOk(d, 'desc', 0, 3000) && txtOk(d, 'local', 0, 120) && txtOk(d, 'nome', 0, 200) && txtOk(d, 'ativ', 0, 200)
+        && d.get('itens', []) is list && d.get('itens', []).size() <= 80 && d.get('etapas', []) is list && d.get('etapas', []).size() <= 40
+        && (d.tipo != 'cant' || d.get('cat', '') in ['s5', 'nr18', 'nr24'])
+        && (d.tipo != 'cam' || (d.get('obs', []) is list && d.get('obs', []).size() <= 40));
+    }
+    function sesAcaoOk(d) {
+      return sesBase(d, d.aberta) && d.keys().hasOnly(['origem', 'item', 'desc', 'area', 'conj', 'resp', 'respUid', 'aberta', 'prazo', 'status', 'evid', 'conclEm',
+          'fotos', 'minis', 'hist', 'por', 'porNome', 'em', 'atualizadoEm', 'atualizadoPor', 'apagado'])
+        && d.origem is map && d.origem.get('tipo', '') in ['sopsif', 'fps', 'cant', 'cam', 'trab', 'plano', 'avulsa']
+        && txtOk(d, 'desc', 1, 2000) && txtOk(d, 'resp', 1, 120) && txtOk(d, 'evid', 0, 2000)
+        && d.prazo is string && d.prazo.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+    // Quem executa a ação (além do SESMT): o autor, o responsável e o supervisor da área, enquanto não concluída.
+    function sesExecuta(a) { return !sesFinal(a.status) && ((ativo() && a.get('respUid', '') == request.auth.uid) || supSeg(a.get('conj', ''))); }
+    // O que quem executa grava (situação, evidência, fotos e histórico), conferido sem repetir o resto da ação.
+    function sesExecOk(d) {
+      return d.status in ['aberta', 'andamento', 'concluida'] && txtOk(d, 'evid', 0, 2000) && d.get('conclEm', '') is string
+        && d.get('hist', []) is list && d.get('hist', []).size() <= 300 && d.get('fotos', []).size() <= 6 && d.get('minis', []).size() <= 6;
+    }
+    // Foto de quem acompanha ('depois'): na ação, quem a executa; no registro, o SESMT.
+    function sesFotoDepois(f) {
+      let r = getAfter(/databases/$(database)/documents/$(f.col)/$(f.reg)).data;
+      return segTrata() || (f.col == 'sesacoes' && (ativo() && (r.get('respUid', '') == request.auth.uid || supSeg(r.get('conj', '')))));
+    }
+    match /sesreg/{id} {
+      allow read: if sesLe(resource.data);
+      allow create: if segRegistra() && sesRegOk(request.resource.data) && request.resource.data.por == request.auth.uid
+        && request.resource.data.em == request.time && sesMarca(request.resource.data) && !('apagado' in request.resource.data);
+      allow update: if sesRegOk(request.resource.data) && sesMarca(request.resource.data) && sesApagaOk()
+        && request.resource.data.por == resource.data.por && request.resource.data.em == resource.data.em && request.resource.data.tipo == resource.data.tipo
+        && (segTrata()
+            || (segRegistra() && resource.data.por == request.auth.uid
+                && (resource.data.tipo in ['fps', 'cant', 'cam'] ? request.time < resource.data.em + duration.value(24, 'h') : !sesFinal(resource.data.status))));
+      allow delete: if false;
+    }
+    match /sesacoes/{id} {
+      allow read: if sesLe(resource.data);
+      allow create: if segRegistra() && sesAcaoOk(request.resource.data) && request.resource.data.por == request.auth.uid
+        && request.resource.data.em == request.time && sesMarca(request.resource.data) && !('apagado' in request.resource.data);
+      allow update: if sesMarca(request.resource.data) && sesApagaOk()
+        && request.resource.data.por == resource.data.por && request.resource.data.em == resource.data.em && request.resource.data.origem == resource.data.origem
+        && ((segTrata() && sesAcaoOk(request.resource.data))
+            || (segRegistra() && resource.data.por == request.auth.uid && !sesFinal(resource.data.status) && sesAcaoOk(request.resource.data))
+            || (soAltera(['status', 'evid', 'conclEm', 'fotos', 'minis', 'hist', 'atualizadoEm', 'atualizadoPor']) && sesExecuta(resource.data) && sesExecOk(request.resource.data)));
+      allow delete: if false;
+    }
+    // Checklists das inspeções e a lista de responsáveis: todos os ativos leem; o administrador e o Gestor da Segurança gravam.
+    match /config/sesmt {
+      allow read: if ativo();
+      allow write: if admin() || (ativo() && segP() == 'gestor');
+    }
+    // Listas dos formulários (áreas, tipos de atividade, regimes e desvios): todos os ativos leem; o administrador e a
+    // Administração 'Dos módulos' de quem é Gestor da Segurança alteram.
+    match /config/seguranca {
+      allow read: if ativo();
+      allow write: if admin() || (ativo() && pEm('administracao') == 'modulo' && segP() == 'gestor');
+    }
+
+    // Histórico de alterações (contas/acessos.js › modsHistorico): o administrador lê tudo, também os registros antigos,
+    // sem módulo; o gestor de cada módulo lê só os do módulo dele (no RH, o Administrativo). A Administração fica só com
+    // o administrador. Quem grava: o próprio usuário, com o nome do cadastro e a hora do servidor; ninguém altera.
+    function veHist(m) {
+      return admin() || (ativo() && ((m == 'operacao' && pEm('operacao') == 'gestor') || (m == 'gestao' && pEm('gestao') == 'gestor')
+        || (m == 'seguranca' && pEm('seguranca') == 'gestor') || (m == 'rh' && pEm('rh') == 'administrativo') || (m == 'medicao' && pEm('medicao') == 'gestor')));
+    }
+    // LGPD: quem abriu a ficha de quem (ui/acessos-ficha.js). Id = uid|mat|ficha|dia: uma linha por dia. Cada um grava só
+    // o próprio acesso, com a hora do servidor; ninguém altera; só o administrador lê e apaga (descarte por prazo).
+    match /acessosFicha/{id} {
+      allow read: if admin() || admEdita();   // "Quem abriu": o administrador e o RH · Administrativo (2026-12-02)
+      allow delete: if admin();
+      allow create: if ativo()
+        && request.resource.data.keys().hasOnly(['at', 'uid', 'nome', 'mat', 'pessoa', 'ficha', 'dia'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.nome == perfil().get('nome', '')
+        && request.resource.data.ficha in ['rh', 'gestao', 'atestado']
+        && request.resource.data.mat is string && request.resource.data.mat.size() > 0 && request.resource.data.mat.size() <= 30
+        && request.resource.data.pessoa is string && request.resource.data.pessoa.size() <= 120
+        && request.resource.data.dia is string && request.resource.data.dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && id == request.auth.uid + '|' + request.resource.data.mat + '|' + request.resource.data.ficha + '|' + request.resource.data.dia;
+    }
+    // Atestados (contas/atestados.js; telas/atestados.js e ui/atestado.js). Dado de saúde (LGPD): os detalhes e a foto só
+    // são lidos pelo RH · Administrativo, pelo administrador e por quem lançou. Os outros veem só o código AT na Presença.
+    // Lança: quem lança a presença na área (Operação · líder a gestor, no escopo), o RH · Administrativo e o administrador,
+    // sempre em nome próprio, com a hora do servidor e "a conferir". Quem lançou muda e apaga enquanto o RH não conferiu
+    // (e, ao mudar, volta para "a conferir"). Conferir, recusar e marcar o original: o RH · Administrativo e o administrador.
+    // Fotos (atestadosFoto): uma por documento, ligadas ao atestado (aid); as mesmas pessoas leem; ninguém altera.
+    // PDF (02/12): o arquivo vai partido em até 8 documentos com o mesmo arq (parte 0..7, partes = total).
+    function atRH() { return admin() || admEdita(); }
+    function atCampos(ch) { return ch.hasOnly(['conj', 'area', 'cid', 'mat', 'nome', 'ini', 'fim', 'dias', 'tipo', 'horas', 'emis', 'obs', 'nf', 'minis', 'st',
+      'motRec', 'orig', 'confPor', 'confNome', 'confEm', 'por', 'porNome', 'em', 'diaLanc', 'fotosApagadasEm', 'atualizadoEm', 'atualizadoPor']); }
+    // Confere o documento inteiro depois da gravação (poucas contas: o banco limita a 1000 por pedido).
+    function atOk() { let d = request.resource.data;
+      return atCampos(d.keys()) && d.conj in ['patio', 'bateria', 'sinter'] && d.area is string && d.area.size() <= 80 && d.nome is string && d.nome.size() <= 120
+        && d.ini is string && d.ini.size() == 10 && d.fim is string && d.fim.size() == 10 && d.emis is string && d.emis.size() == 10
+        && d.dias is int && d.dias >= 1 && d.dias <= 30 && d.st in ['conferir', 'conferido', 'recusado']
+        && d.tipo in ['Atestado médico', 'Atestado odontológico', 'Acompanhamento de familiar', 'Declaração de comparecimento', 'Declaração de acompanhamento', 'Declaração de órgão público', 'Outro']
+        && (d.get('obs', null) == null || (d.obs is string && d.obs.size() <= 300)) && (d.get('motRec', null) == null || (d.motRec is string && d.motRec.size() <= 300))
+        && d.get('nf', 0) is int && d.get('nf', 0) <= 2 && d.get('minis', []) is list && d.get('minis', []).size() <= 2
+        && (d.get('horas', null) == null || (d.horas is number && d.horas <= 24)) && d.get('orig', false) is bool
+        && d.get('atualizadoPor', '') == request.auth.uid; }
+    function atLanca(d) { return d.conj in ['patio', 'bateria', 'sinter'] && (atRH() || apontaDa(d.area, d.conj)); }
+    function atFotoPai(aid) { return /databases/$(database)/documents/atestados/$(aid); }
+    match /config/atestados {
+      allow read: if ativo();
+      allow write: if atRH() && request.resource.data.keys().hasOnly(['prazoH', 'inssDias', 'inssJanela', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.get('prazoH', 48) is int && request.resource.data.get('prazoH', 48) >= 12 && request.resource.data.get('prazoH', 48) <= 720
+        && request.resource.data.get('inssDias', 15) is int && request.resource.data.get('inssDias', 15) >= 1 && request.resource.data.get('inssDias', 15) <= 60
+        && request.resource.data.get('inssJanela', 60) is int && request.resource.data.get('inssJanela', 60) >= 7 && request.resource.data.get('inssJanela', 60) <= 365;
+    }
+    match /atestados/{id} {
+      allow read: if atRH() || (ativo() && resource.data.por == request.auth.uid);
+      allow create: if atLanca(request.resource.data) && atOk() && request.resource.data.por == request.auth.uid
+        && request.resource.data.em == request.time && request.resource.data.st == 'conferir'
+        && !novos().hasAny(['confPor', 'confNome', 'confEm', 'fotosApagadasEm']);
+      allow update: if atOk() && !mudados().hasAny(['por', 'em', 'conj'])
+        && (atRH() || (ativo() && resource.data.por == request.auth.uid && resource.data.st != 'conferido'
+          && request.resource.data.st == 'conferir' && !mudados().hasAny(['orig', 'confPor', 'confNome', 'confEm', 'fotosApagadasEm', 'cid', 'mat', 'nome', 'area'])))
+        && (!('confPor' in mudados()) || request.resource.data.confPor == request.auth.uid);
+      allow delete: if atRH() || (ativo() && resource.data.por == request.auth.uid && resource.data.st != 'conferido');
+    }
+    // Folha de ponto (contas/ponto.js; telas/folha-ponto.js): ponto/{AAAA-MM-DD} = o ponto do Senior de um dia, só das
+    // matrículas que estão no sistema. Batida é dado pessoal: só o RH · Administrativo e o administrador leem e gravam,
+    // sempre em nome próprio e com a hora do servidor.
+    match /ponto/{dia} {
+      allow read, delete: if atRH();
+      allow create, update: if atRH() && dia.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.keys().hasOnly(['p', 'n', 'dia', 'parcial', 'todos', 'arq', 'gerado', 'hora', 'por', 'porNome', 'em'])
+        && request.resource.data.get('todos', '') is string
+        && request.resource.data.dia == dia && request.resource.data.p is map && request.resource.data.n is int
+        && request.resource.data.n >= 0 && request.resource.data.n <= 3000 && request.resource.data.parcial is bool
+        && request.resource.data.arq is string && request.resource.data.arq.size() <= 120
+        && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time;
+    }
+    // pontoLider/{conjunto}: o ponto dos últimos dias só com o código e a entrada, para o líder conferir a equipe na
+    // Escala do dia. Lê quem lê a Escala do conjunto; grava o RH · Administrativo e o administrador (na importação).
+    // Para a Medição (pontoMed/{AAAA-MM}): só o código do dia e os minutos de hora extra por matrícula, sem as batidas.
+    // Lê quem lê a Medição e o RH; grava o RH na importação do ponto.
+    match /pontoMed/{mes} {
+      allow read: if medLe() || atRH();
+      allow write: if atRH() && mes.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$')
+        && request.resource.data.keys().hasOnly(['d', 'gerado', 'por', 'em']) && request.resource.data.d is map
+        && request.resource.data.d.size() <= 31 && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time;
+    }
+    match /pontoLider/{conj} {
+      allow read: if (conj == 'patio' && leCj('patio')) || (conj == 'bateria' && leCj('bateria')) || (conj == 'sinter' && leCj('sinter')) || atRH();
+      allow write: if atRH() && conj in ['patio', 'bateria', 'sinter']
+        && request.resource.data.keys().hasOnly(['d', 'todos', 'gerado', 'hora', 'por', 'em']) && request.resource.data.d is map
+        && request.resource.data.todos is string && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time;
+    }
+    // ---- Pré-uso dos equipamentos (16/12/2026; contas/preuso.js, telas/preuso.js) ----
+    // Faz o checklist: o celular de campo (perfil Pré-uso da Operação) e quem aponta na Operação. Lê: quem tem a Operação
+    // ou a Segurança (consulta na interação). Depois de gravado, as respostas não mudam: só o visto, a tratativa de cada
+    // item e a parada (esta, do supervisor para cima de Equipamentos). Crachá: o código é o id; ler um só = qualquer
+    // usuário ativo (quem leu o QR); a lista e a gravação = supervisor para cima de Equipamentos e o administrador.
+    // 16/12: a conta do celular de campo (perfil preuso) NÃO lê os checklists; o operador vê os dele pelo resumo do crachá.
+    function puLe() { return ativo() && (admin() || (pEm('operacao') != '' && pEm('operacao') != 'preuso') || pEm('seguranca') != ''); }
+    function puFaz() { return ativo() && (admin() || pEm('operacao') in ['preuso', 'lider', 'supervisor', 'coordenador', 'gestor']); }
+    function puTrata() { return ativo() && (admin() || pEm('operacao') in ['lider', 'supervisor', 'coordenador', 'gestor'] || pEm('seguranca') in ['trata', 'gestor']); }
+    function puOk(d) {
+      return d.keys().hasOnly(['eq', 'tipo', 'modelo', 'op', 'cra', 'data', 'hora', 'turno', 'chave', 'horim', 'litros', 'r', 'nc', 'st', 'nf', 'minis', 'fn', 'por', 'porNome', 'em', 'visto', 'trat', 'parada', 'atualizadoEm', 'atualizadoPor'])
+        && d.eq is string && d.eq.size() > 0 && d.eq.size() <= 30 && d.op is string && d.op.size() > 0 && d.op.size() <= 120
+        && d.data is string && d.data.size() == 10 && d.hora is string && d.hora.size() == 5 && d.st in ['ok', 'ressalva', 'reprovado']
+        && d.r is map && d.r.size() <= 60 && d.nc is map && d.nc.size() <= 60 && d.minis is list && d.minis.size() <= 4 && d.nf is int && d.nf <= 4
+        && d.chave == true && d.por == request.auth.uid && d.visto == null && d.parada == null && d.trat.size() == 0;
+    }
+    match /preuso/{id} {
+      allow read: if puLe();
+      allow create: if puFaz() && puOk(request.resource.data);
+      allow update: if puTrata() && mudados().hasOnly(['visto', 'trat', 'parada', 'atualizadoEm', 'atualizadoPor']) && request.resource.data.get('atualizadoPor', '') == request.auth.uid
+        && (!mudados().hasAny(['parada']) || admin() || eqSup());
+      allow delete: if admin();
+    }
+    match /preusoFoto/{id} {
+      allow read: if puLe();
+      allow create: if puFaz() && request.resource.data.keys().hasOnly(['pid', 'por', 'ordem', 'n', 'dados', 'em']) && request.resource.data.por == request.auth.uid
+        && request.resource.data.pid is string && request.resource.data.pid.size() <= 40 && request.resource.data.dados is string
+        && request.resource.data.dados.size() <= 900000 && request.resource.data.dados.matches('data:image/jpeg;base64,.*');
+      allow delete: if admin();
+    }
+    // Consulta sem login (16/12): resumo do último checklist (com as respostas, sem fotos) por crachá (c_CÓDIGO) e por equipamento (e_TAG). Qualquer um
+    // lê um documento pelo id (quem tem o QR na mão); ninguém lista. Grava quem faz o checklist, junto com o preuso.
+    match /preusoPub/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if puFaz() && (id.matches('c_[a-z2-9]{12}') || id.matches('e_.{1,60}'))
+        && request.resource.data.keys().hasOnly(['eq', 'tipo', 'op', 'data', 'hora', 'turno', 'st', 'nnc', 'r', 'nc', 'hist', 'por', 'em'])
+        && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time
+        && request.resource.data.st in ['ok', 'ressalva', 'reprovado'] && request.resource.data.op is string && request.resource.data.op.size() <= 30
+        && request.resource.data.eq is string && request.resource.data.eq.size() > 0 && request.resource.data.eq.size() <= 30
+        && request.resource.data.data is string && request.resource.data.data.size() == 10 && request.resource.data.hora is string && request.resource.data.hora.size() == 5
+        && request.resource.data.nnc is int && request.resource.data.get('r', {}) is map && request.resource.data.get('r', {}).size() <= 60
+        && request.resource.data.get('nc', {}) is map && request.resource.data.get('nc', {}).size() <= 60
+        && request.resource.data.get('hist', []) is list && request.resource.data.get('hist', []).size() <= 5;
+      allow delete: if admin();
+    }
+    match /crachas/{cod} {
+      allow get: if ativo();
+      allow list: if admin() || eqSup();
+      allow create, update: if (admin() || eqSup()) && request.resource.data.keys().hasOnly(['nome', 'mat', 'ativo', 'por', 'porNome', 'em', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() > 0 && request.resource.data.nome.size() <= 120 && request.resource.data.ativo is bool;
+      allow delete: if admin();
+    }
+    match /atestadosFoto/{id} {
+      allow read: if atRH() || (ativo() && resource.data.por == request.auth.uid);
+      allow create: if request.resource.data.keys().hasOnly(['aid', 'por', 'conj', 'area', 'ordem', 'dados', 'em', 'arq', 'parte', 'partes'])
+        && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time
+        && request.resource.data.aid is string && request.resource.data.aid.size() > 0 && request.resource.data.aid.size() <= 40
+        && request.resource.data.dados is string && request.resource.data.dados.size() <= 900000 && (request.resource.data.dados.matches('data:image/jpeg;base64,.*')
+          || (request.resource.data.dados.matches('data:application/pdf;base64,.*') && request.resource.data.arq is string
+            && request.resource.data.arq.size() > 0 && request.resource.data.arq.size() <= 30
+            && request.resource.data.parte is int && request.resource.data.parte >= 0 && request.resource.data.partes is int
+            && request.resource.data.partes >= 1 && request.resource.data.partes <= 8 && request.resource.data.parte < request.resource.data.partes))
+        && request.resource.data.ordem is int && request.resource.data.ordem >= 0 && request.resource.data.ordem <= 9
+        && existsAfter(atFotoPai(request.resource.data.aid))
+        && getAfter(atFotoPai(request.resource.data.aid)).data.conj == request.resource.data.conj
+        && getAfter(atFotoPai(request.resource.data.aid)).data.area == request.resource.data.area
+        && (atRH() || (atLanca(request.resource.data) && getAfter(atFotoPai(request.resource.data.aid)).data.por == request.auth.uid
+          && getAfter(atFotoPai(request.resource.data.aid)).data.st != 'conferido'));
+      allow update: if false;
+      allow delete: if atRH() || (ativo() && resource.data.por == request.auth.uid
+        && (!exists(atFotoPai(resource.data.aid)) || get(atFotoPai(resource.data.aid)).data.st != 'conferido'));
+    }
+    // Dados pessoais (CPF, endereço, telefone, rota de ônibus): dpessoais/{matrícula Dikma}, fora da ficha (gcolab), que é
+    // lida por líderes, leitores e Indicadores. Lê: administrador e RH · Administrativo (o administrador pode desligar em
+    // Perfis); RH · Somente leitura só com o item ligado em Perfis (config/permissoes 'rh|leitor'.i_dpessoais = true).
+    // Grava: administrador e RH · Administrativo. Apaga: só o administrador (descarte LGPD, 2 anos após a demissão).
+    function dpItem(p) {
+      let pr = /databases/$(database)/documents/config/permissoes;
+      let v = exists(pr) ? get(pr).data.get('rh|' + p, {}).get('i_dpessoais', null) : null;
+      return p == 'administrativo' ? v != false : v == true;
+    }
+    function veDP() { return admin() || (ativo() && pEm('rh') in ['administrativo', 'leitor'] && dpItem(pEm('rh'))); }
+    function dpOk(mat, ch) {
+      let d = request.resource.data;
+      return soCampos(ch, ['mat', 'cpf', 'end', 'tel', 'rotaOn', 'atualizadoPor', 'atualizadoEm'])
+        && d.get('mat', '') == mat
+        && (d.get('cpf', null) == null || (d.cpf is string && d.cpf.matches('[0-9]{11}')))
+        && fTxt(d, ch, 'end', 300) && fTxt(d, ch, 'tel', 40) && fTxt(d, ch, 'rotaOn', 40);
+    }
+    match /dpessoais/{mat} {
+      allow read: if veDP();
+      allow create: if admEdita() && marcaOk() && dpOk(mat, novos());
+      allow update: if admEdita() && marcaOk() && dpOk(mat, mudados());
+      allow delete: if admin();
+    }
+    match /historico/{id} {
+      allow read: if veHist(resource.data.get('mod', ''));
+      allow create: if ativo()
+        && request.resource.data.keys().hasOnly(['at', 'uid', 'nome', 't', 'mod'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.nome == perfil().get('nome', '')
+        && request.resource.data.mod in ['operacao', 'gestao', 'seguranca', 'rh', 'medicao', 'administracao']
+        && request.resource.data.t is string && request.resource.data.t.size() <= 1000;
+      allow update: if false;
+      allow delete: if admin();   // Limpeza de dados (histórico antigo)
+    }
+    // Uso das abas (nucleo/uso.js): um documento por mês, só com números por aba (a = aberturas, p = pessoas), sem nome
+    // de ninguém. Quem tem cadastro ativo soma (increment); só o administrador lê (Administração › Uso das abas) e apaga.
+    match /uso/{mes} {
+      allow read, delete: if admin();
+      allow create, update: if ativo()
+        && mes.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$')
+        && request.resource.data.keys().hasOnly(['a', 'p', 'em'])
+        && request.resource.data.a is map && request.resource.data.p is map
+        && request.resource.data.a.size() <= 150 && request.resource.data.p.size() <= 150
+        && request.resource.data.em == request.time;
+    }
+    // Medidor de leituras (nucleo/leituras.js, 14/12/2026): soma de documentos lidos por "aba·parte" (c) e por pessoa (u,
+    // cada um só a própria linha), um documento por dia. Só o administrador lê e apaga.
+    match /leituras/{dia} {
+      allow read, delete: if admin();
+      allow create, update: if ativo()
+        && dia.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && request.resource.data.keys().hasOnly(['c', 'u', 'em'])
+        && request.resource.data.c is map && request.resource.data.u is map
+        && request.resource.data.c.size() <= 800 && request.resource.data.u.size() <= 300
+        && (resource == null
+          ? request.resource.data.u.keys().hasOnly([request.auth.uid])
+          : request.resource.data.u.diff(resource.data.u).affectedKeys().hasOnly([request.auth.uid]))
+        && request.resource.data.em == request.time;
+    }
+    // Erros que aconteceram no aparelho de quem usa (nucleo/erros.js). Cada um grava só os próprios, com campos curtos;
+    // só o administrador lê e apaga (Administração › Erros nos aparelhos).
+    match /erros/{id} {
+      allow read, delete: if admin();
+      allow create: if hasProfile()
+        && request.resource.data.keys().hasOnly(['quando', 'uid', 'msg', 'onde', 'tela', 'versao', 'aparelho', 'vezes'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.quando == request.time
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 300
+        && request.resource.data.get('onde', '') is string && request.resource.data.get('onde', '').size() <= 200
+        && request.resource.data.get('tela', '') is string && request.resource.data.get('tela', '').size() <= 40
+        && request.resource.data.get('versao', '') is string && request.resource.data.get('versao', '').size() <= 40
+        && request.resource.data.get('aparelho', '') is string && request.resource.data.get('aparelho', '').size() <= 200
+        && request.resource.data.get('vezes', 1) is int && request.resource.data.get('vezes', 1) <= 1000;
+      allow update: if false;
+    }
+  }
+}

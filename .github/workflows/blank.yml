@@ -1,0 +1,155 @@
+name: Publicar no Firebase
+
+# Publica o site e, quando mudaram, as regras de segurança do banco. Antes, roda os testes automáticos: se algum falhar, nada é publicado.
+# Trava da main: só publica o que entrou por proposta (pull request) aceita. Um envio direto para a main
+# (ou "Add files via upload" pelo site do GitHub) é barrado e o site continua como estava.
+# Em emergência dá para publicar à mão pelo botão "Run workflow" (workflow_dispatch), que não passa pela trava.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      so_site:
+        description: 'Publicar só o site (as regras do banco já estão no ar, conferido no console do Firebase)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read   # achar a última publicação que deu certo (regras do banco só vão quando mudaram)
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  origem:
+    name: Conferir se veio de proposta aceita
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir origem do envio
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if [ "$EVENTO" = "workflow_dispatch" ]; then
+            echo "::notice::Publicação manual (Run workflow): trava de proposta não se aplica."
+            exit 0
+          fi
+          # O GitHub às vezes leva alguns segundos para ligar o commit à proposta: tenta algumas vezes.
+          for tentativa in 1 2 3 4; do
+            QTD=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merged_at != null and .base.ref == "main")] | length') || QTD=0
+            if [ "${QTD:-0}" -gt 0 ]; then
+              echo "Commit $GITHUB_SHA veio de proposta aceita. Pode publicar."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Envio direto para a main, sem proposta (pull request) aceita: o site NÃO foi publicado e continua como estava. Faça a mudança por proposta. Em emergência, use o botão Run workflow desta rotina."
+          exit 1
+
+  testes:
+    needs: origem
+    uses: ./.github/workflows/testes.yml
+
+  publicar:
+    needs: [origem, testes]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # histórico inteiro: comparar as regras com a última publicação que deu certo
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Preparar credenciais
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::Falta o secret FIREBASE_SERVICE_ACCOUNT. Veja o passo 6 do README."
+            exit 1
+          fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+          echo "PROJECT_ID=$(jq -r .project_id "$RUNNER_TEMP/sa.json")" >> "$GITHUB_ENV"
+
+      - name: Enviar dados de importação ao banco (não vão para o site)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          npm install --no-audit --no-fund --prefix integracao/admin
+          node integracao/admin/enviar-dados.mjs
+
+      - name: Marcas dos arquivos (o celular baixa só o que mudou)
+        run: node ferramentas/marcas-sw.mjs
+
+      # Regras e índices do banco: só são enviados quando mudaram desde a última publicação que deu certo. O serviço de
+      # regras do Google anda instável (409 "release already exists" e 503); antes, ele derrubava a publicação do site
+      # inteiro mesmo sem nenhuma mudança nas regras. Publicação manual (Run workflow) ou sem como comparar: envia sempre.
+      - name: Regras do banco mudaram?
+        id: regras
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          SO_SITE: ${{ inputs.so_site }}
+        run: |
+          ENVIAR=sim
+          if [ "$SO_SITE" = "true" ]; then
+            echo "::notice::Run workflow com 'só o site': regras do banco não são enviadas."
+            echo "enviar=nao" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$EVENTO" != "workflow_dispatch" ]; then
+            ULTIMA=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/blank.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""') || ULTIMA=""
+            if [ -n "$ULTIMA" ] && git cat-file -e "$ULTIMA^{commit}" 2>/dev/null; then
+              if git diff --quiet "$ULTIMA" HEAD -- firestore.rules firestore.indexes.json; then
+                ENVIAR=nao
+                echo "::notice::Regras e índices do banco iguais aos da última publicação ($ULTIMA): só o site vai."
+              fi
+            fi
+          fi
+          echo "enviar=$ENVIAR" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar regras e índices do banco
+        if: steps.regras.outputs.enviar == 'sim'
+        # Vai antes do site: uma tela nova pode depender da regra nova. Até 5 tentativas, esperando mais a cada vez.
+        run: |
+          # 409 "release ... already exists" depois de "uploading rules": o Google já trocou a versão no ar (aparece no
+          # histórico do console); conta como publicado (aconteceu em 2026-12-03, junto de vários 503).
+          for tentativa in 1 2 3 4 5; do
+            if npx --yes firebase-tools@15 deploy --only firestore:rules,firestore:indexes --project "$PROJECT_ID" --non-interactive 2>&1 | tee regras.log; [ "${PIPESTATUS[0]}" = 0 ]; then
+              exit 0
+            fi
+            if grep -q 'uploading rules' regras.log && grep -q 'HTTP Error: 409' regras.log && grep -qi 'already exists' regras.log; then
+              echo "::notice::Regras do banco: o Google respondeu 409 (versão já existe) depois de carregar as regras; contam como publicadas."
+              exit 0
+            fi
+            if [ "$tentativa" -lt 5 ]; then
+              echo "::warning::Regras do banco: falhou na tentativa $tentativa de 5. Tentando de novo em $((tentativa * 60)) s."
+              sleep $((tentativa * 60))
+            fi
+          done
+          echo "::error::As regras do banco não foram publicadas (serviço do Google). O site continua como estava; rode de novo mais tarde (Run workflow)."
+          exit 1
+
+      - name: Publicar o site
+        # O Google às vezes responde "503 indisponível" por instantes: tenta até 3 vezes, com 60 s entre elas.
+        run: |
+          for tentativa in 1 2 3; do
+            if npx --yes firebase-tools@15 deploy --only hosting --project "$PROJECT_ID" --non-interactive; then
+              exit 0
+            fi
+            if [ "$tentativa" -lt 3 ]; then
+              echo "::warning::Site: falhou na tentativa $tentativa de 3. Tentando de novo em 60 s."
+              sleep 60
+            fi
+          done
+          echo "::error::O site não foi publicado nas 3 tentativas e continua como estava; rode de novo mais tarde (Run workflow)."
+          exit 1
+
+      - name: Endereço do sistema
+        run: echo "::notice::Sistema publicado em https://$PROJECT_ID.web.app"
