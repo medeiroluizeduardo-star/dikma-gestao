@@ -3,7 +3,8 @@ name: Cópia de segurança
 # Todo dia logo depois que a cota grátis do Firestore zera (meia-noite do Pacífico = 5h de Brasília; 6h no horário de
 # verão de lá): cópia diária (tudo, menos o histórico e as fotos), guardada 30 dias.
 # Domingo: cópia semanal (inclui o histórico e a lista de fotos), guardada 90 dias.
-# O GitHub costuma atrasar (e às vezes pular) os horários agendados em várias horas: por isso há 4 horários. O primeiro
+# O GitHub costuma atrasar (e às vezes pular) os horários agendados: por isso há 2 horários de reserva (eram 4 até 17/12/2026;
+# o principal agora é o disparo de fora às 5h40). O primeiro
 # que der certo faz a cópia do dia da cota; os outros veem que já tem e param sem ler nada do banco.
 # Antes (cron às 3h, ou seja, no FIM do dia da cota) a cópia chegava a rodar às 14h e falhava por cota (23 e 24/11/2026).
 # Disparo de fora (docs/backup-disparo-externo.md): o cron-job.org chama o Run workflow com automatico=true às 5h40,
@@ -12,9 +13,7 @@ name: Cópia de segurança
 on:
   schedule:
     - cron: '37 8 * * *'
-    - cron: '37 9 * * *'
     - cron: '37 10 * * *'
-    - cron: '37 12 * * *'
   workflow_dispatch:
     inputs:
       tipo:
@@ -53,7 +52,7 @@ jobs:
           echo "Dia da cota desde $DESDE (UTC): $N cópia(s) boa(s)."
           if [ "${N:-0}" -gt 0 ]; then
             echo "PULAR=1" >> "$GITHUB_ENV"; echo "::notice::Já tem cópia boa hoje. Nada a fazer."
-            gh run cancel ${{ github.run_id }} -R ${{ github.repository }} && sleep 60
+            gh run cancel ${{ github.run_id }} -R ${{ github.repository }} && sleep 15
           fi
 
       - uses: actions/checkout@v5

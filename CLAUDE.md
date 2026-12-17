@@ -6,7 +6,7 @@
 
 ## Como entregar (obrigatório)
 1. Nunca mexer direto na `main` (a `main` publica no ar sozinha). Criar uma branch nova (conferir antes com `git ls-remote --heads origin NOME` que o nome não existe), commit, push e **pull request**.
-2. Esperar a CI do PR (`testar`, `telas` e `previa`) e mandar ao usuário o **link da prévia** (comentário do PR com `...web.app`).
+2. Esperar a CI do PR (`testar`, `telas` e `previa`; desde 17/12/2026 a `previa` só roda quando mexe em `public/`/`firebase.json`, `telas` só pula de verdade se não mexer em telas, e a publicação não repete os testes: exige `testar` verde no PR) e mandar ao usuário o **link da prévia** (comentário do PR com `...web.app`).
 3. Só fazer o merge (squash) quando o usuário disser **"pode publicar"**. Depois conferir que o workflow **"Publicar no Firebase"** terminou com sucesso.
    - Exceção (aprovada pelo Eduardo em 2026-11-18): mudança de **baixo risco**, que não mexe em `public/` (telas), em `firestore.rules`/`firestore.indexes.json` nem em dados reais (ex.: workflows, limpeza, testes, documentação, ferramentas), pode ser mesclada sem perguntar assim que a CI passar. Avisar depois o que foi publicado. Na dúvida, perguntar.
 4. A cada mudança em `public/`, subir a versão `V` em `public/sw.js` (`dikma-operacao-vNN`) e incluir arquivos novos da tela no `SHELL`.
@@ -16,6 +16,7 @@
 - Nada de dados pessoais, nomes reais ou planilhas em `public/`. Antes de cada PR: `node ferramentas/conferir-site.mjs` precisa passar.
 - Planilhas e dados de carga **não vão para o repositório nem para o site**: ficam só no banco (`seeds/`, entram no backup). `dados-importacao/` é ignorada pelo Git e serve só no computador de quem for enviar (`integracao/admin/enviar-dados.mjs`).
 - Nunca mostrar nem enviar segredos (chaves, senhas, tokens).
+- **Repositório público** (`dikma-gestao`, desde 17/12/2026; o antigo `dikma-operacao-` ficou privado como arquivo): páginas das rotinas e pacotes (artifacts) são vistos por qualquer pessoa. Rotina nunca mostra nome, CPF, matrícula com nome ou senha: usar `resumoSigiloso` (`integracao/admin/comum.mjs`) e guardar cópias cifradas em `.7z` (segredo `COPIA_SENHA`). A lista `ferramentas/nomes-protegidos.json` fica fora do Git (segredo `NOMES_PROTEGIDOS`).
 - Política de segurança (CSP em `firebase.json`): sem `<script>` inline e sem `onclick=` no HTML; scripts só deste site, bibliotecas em `public/vendor/`.
 - **Mudança em dados reais** (migração, gravar/apagar no Firestore, rodar workflow que grava) só com autorização explícita do usuário e com cópia de segurança antes (workflow `backup`).
 - Mudou a estrutura de dados? Ajustar `firestore.rules` e os testes em `testes/regras.test.mjs` (rodam no CI, com emulador).
