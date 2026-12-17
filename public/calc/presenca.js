@@ -74,11 +74,22 @@ function previstoDe(c, dt) {
 }
 // sitDia é chamado milhares de vezes por desenho (Painel, balanço, escala): guarda o resultado até os dados mudarem.
 let SDM = new Map(), SDv = -1;
+const chaveSD = (c, dt) => { const f = fichaDe(c); return c.id + '|' + dt + '|' + (c.regime || '') + '|' + (c.turma || '') + '|' + (c.nome || '') + '|' + ((c.escHist || []).length) + '|' + ((f && f.turma) || '') + '|' + ((f && f.escHist && f.escHist.length) || 0) + '|' + ((f && f.adm) || ''); };
 export function sitDia(c, dt) {
   if (SDv !== DATAV) { SDM = new Map(); SDv = DATAV; }
-  const f = fichaDe(c); const ch = c.id + '|' + dt + '|' + (c.regime || '') + '|' + (c.turma || '') + '|' + (c.nome || '') + '|' + ((c.escHist || []).length) + '|' + ((f && f.turma) || '') + '|' + ((f && f.escHist && f.escHist.length) || 0) + '|' + ((f && f.adm) || '');
+  const ch = chaveSD(c, dt);
   let r = SDM.get(ch); if (r) return r;
   r = Object.freeze(sitDiaCalc(c, dt)); SDM.set(ch, r); return r;
+}
+// Situação do dia de quem é do conjunto k, qualquer que seja o conjunto aberto: a Medição mostra Pátio e Bateria
+// e não troca o conjunto ativo (sitDia lê o lançado do conjunto ativo, que pode ser outro).
+let SKM = new Map(), SKv = -1;
+export function sitDiaK(k, c, dt) {
+  if (!k || k === SK) return sitDia(c, dt);
+  if (SKv !== DATAV) { SKM = new Map(); SKv = DATAV; }
+  const ch = k + '|' + chaveSD(c, dt);
+  let r = SKM.get(ch); if (r) return r;
+  r = Object.freeze(sitTela(situacaoDoDia(c, dt, fontesSit(key => sitDoSet(k, key))))); SKM.set(ch, r); return r;
 }
 // Data de admissão da ficha: antes dela a pessoa não tem escala nem ponto (fica fora do quadro).
 export const admitidoDe = c => { const f = fichaDe(c); const a = f && f.adm ? String(f.adm) : ''; return /^\d{4}-\d{2}-\d{2}$/.test(a) ? a : ''; };

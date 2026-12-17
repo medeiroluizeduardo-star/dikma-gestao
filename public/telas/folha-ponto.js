@@ -17,7 +17,7 @@ import { acoes } from '../nucleo/acoes.js';
 // Matrícula como texto, sem zeros à esquerda (a ficha e o Senior escrevem de jeitos diferentes).
 export const normMat = m => { const s = String(m == null ? '' : m).trim(); return /^\d+$/.test(s) ? String(+s) : s; };
 
-export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, lancarPessoa, validarDireto, pontoDaPessoa }) {
+export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, lancarPessoa, validarDireto, pontoDaPessoa, estadoFolha = () => 'ok', abrirFolha = async () => false }) {
   const { DB, esc, title, I, toast, render, UI } = X;
   const U = () => (UI.pt ||= { dia: add(TODAY, -1), conj: '', imp: null, q: '', tipo: '', pend: false, pessoa: null, pcomp: '' });
   const dBR = s => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '—');
@@ -191,8 +191,15 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       return `<button type="button" class="cf-d ${c.st}" data-act="ptIrDia" data-v="${d}" aria-pressed="${d === dt}" aria-label="${diaSemCurto(d)} ${ddmm(d)}: ${c.st === 'dif' ? `${c.n} a validar` : c.st === 'sem' ? 'sem ponto' : 'bate'}">${ws(d)}${+d.slice(8)}<small>${c.st === 'dif' ? c.n : c.st === 'sem' ? '—' : 'ok'}</small></button>`;
     };
     const n = cores.filter(c => c.st === 'dif').length;
-    return `<div class="card cf-mes"><div class="body"><div class="row-gap cf-mes-tit"><b>Competência ${ddmm(todos[0])} a ${ddmm(todos[todos.length - 1])}</b>${n ? etiqueta(`${n} ${n === 1 ? 'dia' : 'dias'} com diferença a validar`, 'atencao') : cores.length ? etiqueta('Tudo validado até ontem', 'ok') : ''}</div>
-      <div class="cf-dias">${todos.map(chip).join('')}</div><span class="muted small">Verde bate · amarelo tem diferença a validar · traço sem ponto</span></div></div>`;
+    // Pular de competência (16 a 15) num toque; a próxima só quando já tem dia fechado
+    const comp = competenciaDe(dt); const proxIni = add(todos[todos.length - 1], 1);
+    const navC = `<span class="row-gap pt-comp"><button type="button" class="btn sm ghost" data-act="ptComp" data-v="-1" aria-label="Competência anterior">‹ Anterior</button>${proxIni < TODAY ? '<button type="button" class="btn sm ghost" data-act="ptComp" data-v="1" aria-label="Próxima competência">Próxima ›</button>' : ''}</span>`;
+    // Folha da Frequência desta competência ainda não aberta: sem ela não dá para validar nem corrigir os dias
+    // (conjunto sem folha nenhuma, nem a anterior, não usa a Frequência por folha: fica de fora)
+    const faltam = conjs().filter(k => estadoFolha(k, comp) === 'abrir'); const podeAbrir = faltam.length && pode();
+    const avisoF = faltam.length ? `<div class="cf-rh pt-folha"><p class="small m0"><b>A folha da Frequência desta competência ainda não foi aberta</b> (${faltam.map(conjN).join(' e ')}). Sem ela, não dá para validar nem corrigir estes dias.${podeAbrir ? '' : ' Peça ao RH Administrativo para abrir em RH › Frequência.'}</p>${podeAbrir ? `<button type="button" class="btn sm pri" data-act="ptAbrirFolha" data-v="${comp}">Abrir a folha agora</button>` : ''}</div>` : '';
+    return `<div class="card cf-mes"><div class="body"><div class="row-gap cf-mes-tit"><b>Competência ${ddmm(todos[0])} a ${ddmm(todos[todos.length - 1])}</b>${navC}${n ? etiqueta(`${n} ${n === 1 ? 'dia' : 'dias'} com diferença a validar`, 'atencao') : cores.length ? etiqueta('Tudo validado até ontem', 'ok') : ''}</div>
+      ${avisoF}<div class="cf-dias">${todos.map(chip).join('')}</div><span class="muted small">Verde bate · amarelo tem diferença a validar · traço sem ponto</span></div></div>`;
   }
   function navDias({ cores }, dt) {
     const pend = cores.filter(c => c.st === 'dif'); const prox = pend.find(c => c.dt > dt) || pend.find(c => c.dt !== dt);
@@ -453,6 +460,19 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   acoes.ptValidar = (t, d) => { if (efAcao) efAcao(d.conj, U().dia, d.area, 'validado', '', 'Área validada'); };
   // Validar / Corrigir: a janela da situação (a mesma da Escala do dia). Sem a pessoa na Frequência, vai para a Frequência.
   const pessoaD = d => ({ ativ: d.ativ || '', mat: d.mat || '', nome: d.nome || '' });
+  // Competência anterior: o último dia dela · próxima: o último dia já fechado dela (até ontem)
+  acoes.ptComp = (t, d) => {
+    const u = U(); const ds = diasDaCompetencia(competenciaDe(u.dia));
+    if (+d.v < 0) { u.dia = add(ds[0], -1); render(); return; }
+    const prox = diasDaCompetencia(competenciaDe(add(ds[ds.length - 1], 1))).filter(x => x < TODAY); if (!prox.length) return;
+    u.dia = prox[prox.length - 1]; render();
+  };
+  acoes.ptAbrirFolha = async (t, d) => {
+    const ks = conjs().filter(k => estadoFolha(k, d.v) === 'abrir'); if (!ks.length) return;
+    try { let n = 0; for (const k of ks) if (await abrirFolha(k, d.v)) n++; toast(n ? `Folha aberta (${ks.map(conjN).join(' e ')}), com os grupos da competência anterior` : 'Não foi possível abrir a folha'); }
+    catch (e) { toast('Não foi possível abrir a folha: ' + ((e && e.message) || e)); }
+    render();
+  };
   acoes.ptIrDia = (t, d) => { if (!d.v || d.v > TODAY) return; U().dia = d.v; render(); };
   // Vale a escala / vale o ponto direto na linha. A escala usa o motivo do líder (se ele respondeu) ou pede um.
   // Sem dar direto (atestado no ponto, batida com problema), abre a janela da situação.

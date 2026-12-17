@@ -2987,3 +2987,4 @@ html.rede-travada body::before{content:'Sistema em pausa das ' attr(data-pausa) 
 .pu-emerg{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:var(--t-13)}
 .pu-scan video{width:100%;max-height:60vh;border-radius:var(--r-m);background:#000}
 @media (min-width:861px){.efpe{bottom:12px}}
+.pt-comp{margin-left:auto;gap:4px}.pt-folha{margin:8px 0}
