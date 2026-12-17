@@ -72,6 +72,8 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
   // Marca do Efetivo do dia (muda quando qualquer área é enviada, validada ou reaberta), para refazer a conta.
   const efTag = docs => (docs ? Object.values(docs).map(x => `${x.data}${x.area}${x.st}`).join('|').length + ':' + Object.keys(docs).length + ':' + Object.values(docs).filter(x => x.st === 'validado').length : '');
   // Marca das validações da Folha de ponto do mês (o demo grava no mesmo objeto, então conta)
+  // Marca das horas extras transferidas (onde foi feita) dos dois conjuntos
+  const hedTag = ym => ['patio', 'bateria'].map(k2 => Object.entries((((DB.dados(k2) || {}).sitExtra || {})[ym] || {}).hed || {}).filter(([, h]) => h && h.exK).map(([c, h]) => c + h.exK).join(',')).join('/');
   const ptTag = (k, ym) => { const pt = (((DB.dados(k) || {}).sitExtra || {})[ym] || {}).pt || {}; return Object.entries(pt).filter(([, r]) => r && r.rh).map(([c, r]) => c + r.rh.lado).join(','); };
   // fonteF: força a fonte (a Conferência e o Fechamento usam sempre a Frequência, qualquer que seja a escolhida na grade).
   function dadosConj(k, ym, fonteF) {
@@ -80,7 +82,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const fonte = fonteF || fonteDe(); const cf = cfgDe(k); const glosaCfg = (cfg() || {}).glosa || null; const aj = Object.fromEntries(Object.entries((d.d && d.d.aj) || {}).filter(([x]) => x.startsWith(k + '|')).map(([x, v]) => [x.slice(k.length + 1), v]));
     const ch = [k, ym, fonte].join('|'); const m = MEMO.get(ch);
     const efv = DB.efDocs ? DB.efDocs(k) : null;
-    if (m && m.ps === ps.length && m.cf === cf && m.gc === glosaCfg && m.aj === (d.d && d.d.aj) && m.med === med && m.eq === eq && m.v === DB.cache.gVersao && m.sit === (DB.dados(k).sitByMonth || {})[ym] && m.efn === efTag(efv) && m.ptn === ptTag(k, ym)) return m.out;
+    if (m && m.ps === ps.length && m.cf === cf && m.gc === glosaCfg && m.aj === (d.d && d.d.aj) && m.med === med && m.eq === eq && m.v === DB.cache.gVersao && m.sit === (DB.dados(k).sitByMonth || {})[ym] && m.efn === efTag(efv) && m.ptn === ptTag(k, ym) && m.hdn === hedTag(ym)) return m.out;
     const dias = diasDe(ym);
     // antes da data de admissão (ficha) a pessoa não conta, nem pelo ponto
     const antesAdm = (p, dt) => !!p.c && sitDiaK(k, p.c, dt).por === 'admissao';
@@ -130,11 +132,15 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
       ? equ.grupos.map(g => ({ id: g.fun, tipo: g.nome, nome: `${g.nome} (${g.qtd} no contrato)`, semHoras: g.semLanc.map(s => s.dt) }))
       : equ.lista.map(e => ({ id: e.id, tipo: e.tipo, semHoras: dias.filter(dt => util(dt) && !e.nl[dt]) }));
     const parSem = equ.grupos ? equ.grupos.flatMap(g => g.semCausa) : equ.lista.flatMap(e => e.semCausa.map(dt => ({ dt, eq: e.id })));
-    const he = gradeHE({ cfgConj: cf, pessoas: ps, med, dias, turnoDe });
+    // Hora extra feita em outro conjunto vai para a medição de lá (RH › Banco de horas extras › "onde foi feita").
+    const outrosK = ['patio', 'bateria'].filter(k2 => k2 !== k && DB.dados(k2) && DB.dados(k2).config);
+    const psFora = outrosK.flatMap(k2 => (pessoasDe(k2, ym) || []).map(p => ({ ...p, k0: k2 })));
+    const destHE = (p, dt) => { const h = (((((DB.dados(p.k0 || k) || {}).sitExtra || {})[ym] || {}).hed || {})[p.id + '|' + dt]) || null; return (h && h.exK) || p.k0 || k; };
+    const he = gradeHE({ cfgConj: cf, pessoas: [...ps, ...psFora], med, dias, turnoDe, destino: destHE, k, origem: p => p.k0 || k });
     const heq = gradeHEEquip({ frota: frotaK, lanc: lancK, dias });
     const cargos = [...new Set(ps.map(p => p.cargo || ''))].sort();
     const out = { k, ym, dias, pes, equ, he, heq, cargos, ps, med, semPonto: !Object.keys(med).length, fonte, val, areasDias, difsRH, difsPonto, contados, eqAlerta, parSem, eqSemTipo: equ.semTipo || [], cfgSalvo: !!(cf.fun || cf.vig), depara: cf.depara || {}, cf };
-    MEMO.set(ch, { ps: ps.length, cf, gc: glosaCfg, aj: d.d && d.d.aj, med, eq, v: DB.cache.gVersao, sit: (DB.dados(k).sitByMonth || {})[ym], efn: efTag(efv), ptn: ptTag(k, ym), out }); return out;
+    MEMO.set(ch, { ps: ps.length, cf, gc: glosaCfg, aj: d.d && d.d.aj, med, eq, v: DB.cache.gVersao, sit: (DB.dados(k).sitByMonth || {})[ym], efn: efTag(efv), ptn: ptTag(k, ym), hdn: hedTag(ym), out }); return out;
   }
 
   /* ---------- desenho ---------- */
@@ -168,6 +174,11 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
       ${faixa('EQUIPAMENTOS - MANUTENÇÃO (horas de glosa)')}${man}${tot('REALIZADO', t.gl, t.sGl)}
       ${faixa('EQUIPAMENTOS - FATURAMENTO')}${fat}${fimFat}</tbody></table></div>`;
   }
+  // Horas extras feitas em outro conjunto (origem → destino do custo), do ponto com o "onde foi feita" do RH.
+  function transfHE(x) {
+    const ts = (x.he.transf || []).slice().sort((a, b) => (a.dt < b.dt ? -1 : 1)); if (!ts.length) return '';
+    return `<h4 class="mdg-sub">Feitas em outro conjunto</h4><div class="tw"><table class="mdcf"><thead><tr><th>Dia</th><th>Colaborador</th><th>De</th><th>Para</th><th class="n">Horas</th></tr></thead><tbody>${ts.map(t => `<tr><td>${t.dt.slice(8, 10)}/${t.dt.slice(5, 7)}</td><td>${esc(t.nome)}</td><td>${esc(NOME_CJ[t.de] || t.de)}</td><td><b>${esc(NOME_CJ[t.para] || t.para)}</b></td><td class="n">${nd(t.h)}</td></tr>`).join('')}</tbody></table></div><p class="muted small">Contam na medição do conjunto de destino (onde o serviço foi feito), informado em RH › Banco de horas extras.</p>`;
+  }
   function tabHE(g, eqs, dias, rot) {
     const vis = g.linhas.filter(l => l.tot);
     const ls = (vis.length ? vis : []).map(l => `<tr><th class="mdg-f">${esc(l.nome)}</th>${dias.map(d => `<td class="n${util(d) ? '' : ' mdg-fds'}">${nd(l.v[d])}</td>`).join('')}<td class="n mdg-t">${nd(l.tot)}</td></tr>`).join('');
@@ -199,7 +210,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     return `<section class="mdc-conj"><h3 class="mdc-tit">Coqueria · ${NOME_CJ[k]} · FATURAMENTO</h3>${inds}
       <div class="card"><header class="mdg-hd"><h2>Pessoas por função</h2>${seg}</header><div class="body">${dia ? tabPessoas(x) : tabResumo(x)}${fora}<p class="muted small">${dia ? `Amarelo: abaixo do previsto; vermelho: abaixo de 90%. Toque num número para ver quem foi contado${editaMedicao() ? ' e lançar gordura ou desconto' : ''}.` : 'Toque numa função para ver o dia a dia. Funções sem contrato e sem ninguém contado ficam de fora.'}</p></div></div>
       ${recolhido(`Equipamentos e glosa${eqPct == null ? '' : ` · ${fmtNum(eqPct)}%`}`, (ex.eq || '') + `<h4 class="mdg-sub">Dia a dia (horas)</h4><p class="muted small">Toque num número para ver os equipamentos do dia.</p>` + tabEquip(x))}
-      ${recolhido(`Horas extras · ${nHE} h`, `<h4 class="mdg-sub">Diurnas</h4>${tabHE(he.diurnas, x.heq.diurnas, x.dias, 'diurnas')}<h4 class="mdg-sub">Noturnas</h4>${tabHE(he.noturnas, x.heq.noturnas, x.dias, 'noturnas')}`)}
+      ${recolhido(`Horas extras · ${nHE} h`, `<h4 class="mdg-sub">Diurnas</h4>${tabHE(he.diurnas, x.heq.diurnas, x.dias, 'diurnas')}<h4 class="mdg-sub">Noturnas</h4>${tabHE(he.noturnas, x.heq.noturnas, x.dias, 'noturnas')}${transfHE(x)}`)}
       ${ex.ef ? recolhido('Efetivo real: quadro de fichas × contratado', ex.ef) : ''}${fte}</section>`;
   }
   const conjsVista = () => { const v = vista(); const cs = conjs(); return v === 'coq' ? cs : [v]; };

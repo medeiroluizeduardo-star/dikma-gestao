@@ -143,3 +143,17 @@ test('medição do contrato: equipamentos em horas reais e horas extras diurnas/
   const h = gradeHE({ cfgConj: {}, pessoas: [{ mat: '77', cargo: 'Auxiliar' }], med, dias, turnoDe: () => false });
   assert.equal(h.diurnas.linhas.find(l => l.id === 'execA').tot, 8); assert.equal(h.noturnas.linhas.find(l => l.id === 'execA').tot, 2); assert.equal(h.noturnas.s, 2);
 });
+
+test('hora extra feita em outro conjunto conta no destino (origem → destino, sem duplicar)', () => {
+  const dias = ['2026-12-05'];
+  const med = { '2026-12-05': new Map([['77', { cod: 'P', he: 120, heN: 0 }], ['88', { cod: 'P', he: 60, heN: 0 }]]) };
+  const pessoas = [{ id: 'a', nome: 'A', mat: '77', cargo: 'Auxiliar' }, { id: 'b', nome: 'B', mat: '88', cargo: 'Auxiliar', k0: 'bateria' }];
+  const destino = p => (p.mat === '77' ? 'bateria' : p.k0 || 'patio');
+  const origem = p => p.k0 || 'patio';
+  const pat = gradeHE({ cfgConj: {}, pessoas, med, dias, turnoDe: () => false, destino, k: 'patio', origem });
+  const bat = gradeHE({ cfgConj: {}, pessoas, med, dias, turnoDe: () => false, destino, k: 'bateria', origem });
+  assert.equal(pat.diurnas.s, 0); // A (Pátio) fez as 2 h na Bateria
+  assert.equal(bat.diurnas.s, 3); // 2 h de A + 1 h de B (da própria Bateria)
+  assert.equal(pat.diurnas.s + bat.diurnas.s, 3); // total do mês igual, só mudou de conjunto
+  assert.deepEqual(bat.transf, [{ nome: 'A', mat: '77', dt: '2026-12-05', h: 2, de: 'patio', para: 'bateria' }]);
+});

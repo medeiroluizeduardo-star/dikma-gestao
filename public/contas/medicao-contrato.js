@@ -283,15 +283,24 @@ export function gradeEquip({ k, ym, cfgConj, frota, lanc, dias, util, statusHE =
 
 // Horas extras do mês por linha do contrato: diurnas e noturnas, em horas, do ponto (pontoMed: minutos total e noturna).
 // pessoas: [{ mat, cargo }] · med: { dt: Map(mat → { he, heN }) } · turnoDe(p, dt).
-export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe }) {
+// HE em outro conjunto (17/12/2026): destino(p, dt) diz o conjunto onde a hora extra foi feita (RH › Banco de horas
+// extras, campo "onde foi feita"); com k, só conta a hora extra feita em k. transf = as que vieram de outro conjunto ou
+// foram para outro: [{ nome, mat, dt, h, de, para }] (de/para = conjunto), para mostrar a origem e o destino do custo.
+export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe, destino = null, k = null, origem = null }) {
   const dep = (cfgConj && cfgConj.depara) || {};
   const D = {}, N = {}; const z = () => Object.fromEntries(FUNCOES.map(f => [f.id, {}]));
   Object.assign(D, z()); Object.assign(N, z());
   const porMat = new Map((pessoas || []).filter(p => p.mat).map(p => [String(p.mat), p]));
+  const transf = [];
   for (const dt of dias) {
     const m = med && med[dt]; if (!m) continue;
     for (const [mat, x] of m) {
       const p = porMat.get(String(mat)); if (!p || !x.he) continue;
+      if (destino && k) {
+        const para = destino(p, dt) || k, de = (origem && origem(p)) || k;
+        if (para !== de) transf.push({ nome: p.nome || '', mat: String(mat), dt, h: r2(x.he / 60), de, para });
+        if (para !== k) continue;
+      }
       const id = linhaDe(p.cargo, !!turnoDe(p, dt), dep); if (!id) continue;
       const n = Math.min(x.he, x.heN || 0); const d = x.he - n;
       if (d) D[id][dt] = r2((D[id][dt] || 0) + d / 60);
@@ -302,7 +311,7 @@ export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe }) {
   const tot = g => Object.fromEntries(dias.map(dt => [dt, r2(FUNCOES.reduce((s, f) => s + (g[f.id][dt] || 0), 0))]));
   const dl = linhas(D), nl = linhas(N), dt0 = tot(D), nt0 = tot(N);
   const soma = o => r2(Object.values(o).reduce((s, v) => s + v, 0));
-  return { diurnas: { linhas: dl, tot: dt0, s: soma(dt0) }, noturnas: { linhas: nl, tot: nt0, s: soma(nt0) } };
+  return { diurnas: { linhas: dl, tot: dt0, s: soma(dt0) }, noturnas: { linhas: nl, tot: nt0, s: soma(nt0) }, transf };
 }
 // Horas extras dos equipamentos por tipo (Mini Pá, Retro, Caminhão...): lançamentos em hora extra (diurna ou noturna).
 export function gradeHEEquip({ frota, lanc, dias, statusDiurna = 'HORA EXTRA', statusNoturna = 'HE NOTURNA' }) {
