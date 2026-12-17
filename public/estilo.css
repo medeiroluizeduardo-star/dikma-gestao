@@ -2998,3 +2998,12 @@ html.rede-travada body::before{content:'Sistema em pausa das ' attr(data-pausa) 
 .pu-ext-it legend{font-weight:600;padding:0 4px}
 .pu-ext-op{display:flex;flex-wrap:wrap;gap:12px}
 .pu-ext-op label{display:flex;align-items:center;gap:6px;min-height:36px}
+/* Visual 2.1 (17/12/2026, plano da reestruturação, P8 "manter as cores e mudar o resto"): mais limpo e menos "caixas".
+   Linha da tabela realçada ao passar, cabeçalho das tabelas mais discreto, números alinhados, cartões de número sem sombra. */
+@media (hover:hover){table:not(.mdg) tbody tr:hover>td{background:color-mix(in srgb,var(--surface-2) 70%,transparent)}}
+th{letter-spacing:.06em;font-weight:600}
+td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
+.p-ind{box-shadow:none}
+.p-ind-rot{letter-spacing:.06em}
+.card>header h2{letter-spacing:.005em}
+.btn{border-radius:var(--r-s)}
