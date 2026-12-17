@@ -8,9 +8,9 @@
 // (Até 2026-12-03 o administrador confirmava e aplicava daqui; docs antigos 'confirmado' contam como aprovados.)
 // "Imprimir escala": uma folha por área com as rotas do mês escolhido (já com o plano), pessoas, líder e assinaturas.
 // (Antes ficava em Indicadores › Resumo das atividades › Escala das áreas; mudou para cá em 2026-12-02.)
-import { SETS, AREA_S, areasDoSet, today, monthLabel } from '../contas/cal.js';
+import { SETS, SET_KEYS, AREA_S, areasDoSet, today, monthLabel } from '../contas/cal.js';
 import { indiceFerias, areasDoCadastro } from '../contas/acessos.js';
-import { erroMov, MAX_MOVS } from '../contas/escala-mes.js';
+import { erroMov, MAX_MOVS, emprestimos } from '../contas/escala-mes.js';
 import { ST_NOME, rotaPlanejada, idEscMes, mesesEscolha, quadro, mudancas, moverNoPlano, podeMontar, podeConfirmar, podeAprovarTec, podeAprovarCoord, travada, aprovada, aprovar, LIMPA_APROV, itensPlano, periodo, erroPeriodo, textoPeriodo, dataBR, fimDoMes, feriasNoMes, textoFerias } from '../contas/escala-mes.js';
 import { vazio, carregando } from '../ui/padrao.js';
 import { DB, esc, title, framed, MARCA_PAPEL } from '../nucleo/base.js';
@@ -128,9 +128,14 @@ function vEscalaMes() {
   const movs = Object.entries((d && d.movs) || {});
   const podeMov = pode && (q.perfilGestao !== 'supervisor' || isAdmin());
   const listaMov = movs.length ? `<div class="card"><header><h2>Movimentações entre áreas</h2><p>${movs.length} pessoa${movs.length > 1 ? 's' : ''} · ${aprovada(d) ? 'valem sozinhas na Escala do dia no período, sem mudar o cadastro' : 'passam a valer quando a escala for aprovada'}</p></header><div class="tw"><table class="tcard"><thead><tr><th>Pessoa</th><th>De</th><th>Para</th><th>Período</th><th>Motivo</th>${podeMov ? '<th></th>' : ''}</tr></thead><tbody>
-    ${movs.map(([id, m]) => `<tr><td data-l="Pessoa">${esc(title(m.nome || id))}</td><td data-l="De">${esc(AREA_S[m.ao] || m.ao)} · ${esc(String(m.de || '').split('|')[1] || '')}</td><td data-l="Para"><b>${esc(AREA_S[m.ap] || m.ap)} · ${esc(String(m.para || '').split('|')[1] || '')}</b></td><td data-l="Período" class="nowrap">${esc(dataBR(m.ini))} a ${esc(dataBR(m.fim))}</td><td data-l="Motivo">${esc(m.mot || '')}</td>${podeMov ? `<td><button type="button" class="btn sm ghost" data-act="emTirarMov" data-id="${esc(id)}">Desfazer</button></td>` : ''}</tr>`).join('')}</tbody></table></div></div>` : '';
+    ${movs.map(([id, m]) => `<tr><td data-l="Pessoa">${esc(title(m.nome || id))}</td><td data-l="De">${esc(AREA_S[m.ao] || m.ao)} · ${esc(String(m.de || '').split('|')[1] || '')}</td><td data-l="Para"><b>${m.k && SETS[m.k] ? esc(SETS[m.k].curto) + ' · ' : ''}${esc(AREA_S[m.ap] || m.ap)}${String(m.para || '').split('|')[1] ? ' · ' + esc(String(m.para).split('|')[1]) : ''}</b>${m.k ? '<div class="muted small">outro conjunto: conta na Medição de lá</div>' : ''}</td><td data-l="Período" class="nowrap">${esc(dataBR(m.ini))} a ${esc(dataBR(m.fim))}</td><td data-l="Motivo">${esc(m.mot || '')}</td>${podeMov ? `<td><button type="button" class="btn sm ghost" data-act="emTirarMov" data-id="${esc(id)}">Desfazer</button></td>` : ''}</tr>`).join('')}</tbody></table></div></div>` : '';
   const hist = d && d.st === 'aplicado' && d.aplEm ? `<p class="muted small m0">Última aplicação: ${esc(String(d.aplEm).slice(8, 10) + '/' + String(d.aplEm).slice(5, 7))}${d.aplNome ? ' por ' + esc(title(d.aplNome)) : ''}.</p>` : '';
-  return `<div class="stackcol em">${topo}${grade}${lista}${listaMov}${hist}${barra}</div>`;
+  // Quem vem de outro conjunto no período (aprovado lá): só para ver; a presença continua sendo lançada no conjunto de origem.
+  const por = {}; for (const k2 of SET_KEYS) if (k2 !== SK) { DB.escMesWatch(k2, mesAtual()); const x = (DB.cache.escmes || {})[k2 + '_' + mesAtual()]; por[k2] = x && x.d ? [x.d] : []; }
+  const vindos = emprestimos(por).filter(e => e.k === SK);
+  const listaVindos = vindos.length ? `<div class="card"><header><h2>Vindos de outro conjunto</h2><p>${vindos.length} pessoa${vindos.length > 1 ? 's' : ''} · aprovado no conjunto de origem; a presença é lançada lá e conta na Medição daqui</p></header><div class="tw"><table class="tcard"><thead><tr><th>Pessoa</th><th>De</th><th>Para</th><th>Período</th><th>Motivo</th></tr></thead><tbody>
+    ${vindos.map(e => `<tr><td data-l="Pessoa">${esc(title(e.nome || e.id))}</td><td data-l="De">${esc(SETS[e.k0] ? SETS[e.k0].curto : e.k0)} · ${esc(AREA_S[e.ao] || e.ao)}</td><td data-l="Para"><b>${esc(AREA_S[e.ap] || e.ap)}</b></td><td data-l="Período" class="nowrap">${esc(dataBR(e.ini))} a ${esc(dataBR(e.fim))}</td><td data-l="Motivo">${esc(e.mot)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  return `<div class="stackcol em">${topo}${grade}${lista}${listaMov}${listaVindos}${hist}${barra}</div>`;
 }
 
 /* ---------- imprimir ---------- */
@@ -214,20 +219,24 @@ acoes.emMovArea = () => {
   const q = quem(); if (q.perfilGestao === 'supervisor' && !isAdmin()) { toast('Movimentação entre áreas: coordenador, gestor ou administrador.'); return; }
   const per = periodo(docMes().d, mesAtual());
   const outras = areasComRota().filter(a => a !== area);
-  if (!outras.length) { toast('Não há outra área com rotas neste conjunto.'); return; }
+  // Outros conjuntos (17/12/2026): só a área; a pessoa segue na presença daqui e o custo vai para lá.
+  const outrosK = SET_KEYS.filter(k2 => k2 !== SK).map(k2 => ({ k2, as: ((l => (l.length ? l : areasDoSet(k2)))(areasDoSet(k2).filter(a => !(SETS[k2].gerais || []).includes(a)))) })).filter(x => x.as.length);
+  if (!outras.length && !outrosK.length) { toast('Não há outra área para movimentar.'); return; }
   formSheet('Movimentar para outra área', `${ids.length} pessoa${ids.length > 1 ? 's' : ''} · de ${esc(AREA_S[area] || area)}`,
-    `<label class="sel"><span>Para (área e rota)</span><select class="in" id="emMvPara">${outras.map(a => `<optgroup label="${esc(AREA_S[a] || a)}">${rotasDa(a).map(r => `<option value="${esc(a + '|' + r.rota)}">${esc(r.rota)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    `<label class="sel"><span>Para (área e rota)</span><select class="in" id="emMvPara">${outras.map(a => `<optgroup label="${esc(AREA_S[a] || a)}">${rotasDa(a).map(r => `<option value="${esc(a + '|' + r.rota)}">${esc(r.rota)}</option>`).join('')}</optgroup>`).join('')}${outrosK.map(x => `<optgroup label="Outro conjunto: ${esc(SETS[x.k2].nome)}">${x.as.map(a => `<option value="${esc(x.k2 + ':' + a + '|')}">${esc(AREA_S[a] || a)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+     <p class="muted small m0">Outro conjunto: a pessoa continua na Escala do dia daqui (o líder daqui lança a presença) e as horas e a presença contam na Medição do conjunto de destino no período.</p>
      <div class="g2eq"><label class="sel"><span>De</span><input type="date" class="in" id="emMvIni" value="${per.ini}" min="${per.ini}" max="${per.fim}"></label><label class="sel"><span>Até</span><input type="date" class="in" id="emMvFim" value="${per.fim}" min="${per.ini}" max="${per.fim}"></label></div>
      <label class="sel"><span>Motivo</span><input class="in" id="emMvMot" maxlength="150" placeholder="Ex.: reforço no Final do Pátio"></label>
      <p class="muted small m0">Não muda o cadastro: com a escala aprovada, vale sozinha na Escala do dia, no Apontar e no Efetivo de cada dia do período. Depois a pessoa volta para a rota de origem.</p>`, 'Movimentar', async () => {
-      const para = /** @type {HTMLSelectElement} */ (document.getElementById('emMvPara')).value; const ap = para.split('|')[0];
+      const v = /** @type {HTMLSelectElement} */ (document.getElementById('emMvPara')).value; const ik = v.indexOf(':'); const kD = ik > 0 && SETS[v.slice(0, ik)] ? v.slice(0, ik) : '';
+      const para = kD ? v.slice(ik + 1) : v; const ap = para.split('|')[0];
       const ini = /** @type {HTMLInputElement} */ (document.getElementById('emMvIni')).value, fim = /** @type {HTMLInputElement} */ (document.getElementById('emMvFim')).value;
       const mot = String(/** @type {HTMLInputElement} */ (document.getElementById('emMvMot')).value || '').trim().slice(0, 150);
       if (!mot) throw new Error('Informe o motivo.');
       const movs = { ...((docMes().d && docMes().d.movs) || {}) };
       for (const id of ids) {
         const c = cs.find(x => x.id === id); if (!c) continue;
-        const m = { ao: area, de: area + '|' + (c.rota || ''), ap, para, ini, fim, mot, nome: c.nome };
+        const m = { ao: area, de: area + '|' + (c.rota || ''), ap, para, ini, fim, mot, nome: c.nome, ...(kD ? { k: kD } : {}) };
         const e = erroMov(m, per); if (e) throw new Error(e);
         movs[id] = m;
       }

@@ -137,3 +137,15 @@ test('movimentação entre áreas por período: vale só aprovada e só nos dias
   assert.deepEqual(Object.keys(jan), ['C1|2027-01-01', 'C1|2027-01-02']);
   assert.equal(jan['C1|2027-01-01'].st, 'aprovado'); assert.equal(jan['C1|2027-01-01'].para, 'FINAL DO PÁTIO|ROTA 2');
 });
+
+test('empréstimo para outro conjunto: não muda a presença e a Medição conta no destino', async () => {
+  const { movsDoMesEscala, emprestimos, conjDoDia } = await import('../public/contas/escala-mes.js');
+  const doc = { st: 'aprovado', movs: { c1: { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|R1', ap: 'BATERIA 1', para: 'BATERIA 1|', k: 'bateria', ini: '2026-12-05', fim: '2026-12-07', mot: 'reforço', nome: 'X' },
+    c2: { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|R1', ap: 'PREPARAÇÃO', para: 'PREPARAÇÃO|P1', ini: '2026-12-05', fim: '2026-12-05', mot: 'm', nome: 'Y' } } };
+  const mv = movsDoMesEscala([doc], '2026-12');
+  assert.ok(mv['c2|2026-12-05']); assert.ok(!mv['c1|2026-12-05']);
+  const e = emprestimos({ patio: [doc], bateria: [{ st: 'rascunho', movs: { z: { k: 'patio', ini: '2026-12-01', fim: '2026-12-02' } } }] });
+  assert.equal(e.length, 1); assert.equal(e[0].k, 'bateria');
+  assert.equal(conjDoDia(e, 'patio', 'c1', '2026-12-06'), 'bateria');
+  assert.equal(conjDoDia(e, 'patio', 'c1', '2026-12-08'), 'patio');
+});

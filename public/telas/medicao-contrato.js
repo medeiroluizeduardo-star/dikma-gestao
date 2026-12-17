@@ -7,10 +7,11 @@ import { estadoEf } from '../contas/efetivo-dia.js';
 import { fotoConj, difFoto } from '../contas/medicao-fechamento.js';
 import { tomDia, resumoFuncoes, linhaVisivel } from '../contas/medicao-visao.js';
 import { mesMais } from '../contas/contrato.js';
+import { emprestimos, conjDoDia } from '../contas/escala-mes.js';
 import { medDia, validacaoDe, textoValidacao, compararDia, pontoMudou } from '../contas/ponto.js';
 import { presente as presenteCod } from '../contas/situacao.js';
 import { fmtNum } from '../contas/contrato.js';
-import { today, add, foraDaCoqueria, setDaArea, AREA_S } from '../contas/cal.js';
+import { today, add, foraDaCoqueria, setDaArea, AREA_S, SET_KEYS } from '../contas/cal.js';
 import { colabsDoSet, escala, regimeDe, sitDiaK, fichaDe } from '../calc/presenca.js';
 import { indicadores, vazio, carregando, recolhido } from '../ui/padrao.js';
 import { DB, esc } from '../nucleo/base.js';
@@ -76,20 +77,33 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
   const hedTag = ym => ['patio', 'bateria'].map(k2 => Object.entries((((DB.dados(k2) || {}).sitExtra || {})[ym] || {}).hed || {}).filter(([, h]) => h && h.exK).map(([c, h]) => c + h.exK).join(',')).join('/');
   const ptTag = (k, ym) => { const pt = (((DB.dados(k) || {}).sitExtra || {})[ym] || {}).pt || {}; return Object.entries(pt).filter(([, r]) => r && r.rh).map(([c, r]) => c + r.rh.lado).join(','); };
   // fonteF: força a fonte (a Conferência e o Fechamento usam sempre a Frequência, qualquer que seja a escolhida na grade).
+  // Empréstimos entre conjuntos aprovados na Escala do mês (17/12/2026): a presença conta no conjunto de destino.
+  function empDoMes(ym) {
+    const por = {};
+    for (const k2 of SET_KEYS) { por[k2] = [ym, mesMais(ym, -1), mesMais(ym, -2)].map(m => { if (DB.escMesWatch) DB.escMesWatch(k2, m); const x = (DB.cache.escmes || {})[k2 + '_' + m]; return x && x.d; }).filter(Boolean); }
+    return emprestimos(por);
+  }
+  const empTag = l => l.map(e => `${e.k0}${e.id}${e.k}${e.ini}${e.fim}`).join(',');
   function dadosConj(k, ym, fonteF) {
     const ps = pessoasDe(k, ym); const med = pontoMes(ym); const eq = equipMes(ym); const d = docMes(ym);
     if (!ps || !med || !eq || !d) return null;
     const fonte = fonteF || fonteDe(); const cf = cfgDe(k); const glosaCfg = (cfg() || {}).glosa || null; const aj = Object.fromEntries(Object.entries((d.d && d.d.aj) || {}).filter(([x]) => x.startsWith(k + '|')).map(([x, v]) => [x.slice(k.length + 1), v]));
     const ch = [k, ym, fonte].join('|'); const m = MEMO.get(ch);
     const efv = DB.efDocs ? DB.efDocs(k) : null;
-    if (m && m.ps === ps.length && m.cf === cf && m.gc === glosaCfg && m.aj === (d.d && d.d.aj) && m.med === med && m.eq === eq && m.v === DB.cache.gVersao && m.sit === (DB.dados(k).sitByMonth || {})[ym] && m.efn === efTag(efv) && m.ptn === ptTag(k, ym) && m.hdn === hedTag(ym)) return m.out;
+    const emp = empDoMes(ym);
+    if (m && m.ps === ps.length && m.cf === cf && m.gc === glosaCfg && m.aj === (d.d && d.d.aj) && m.med === med && m.eq === eq && m.v === DB.cache.gVersao && m.sit === (DB.dados(k).sitByMonth || {})[ym] && m.efn === efTag(efv) && m.ptn === ptTag(k, ym) && m.hdn === hedTag(ym) && m.emn === empTag(emp)) return m.out;
     const dias = diasDe(ym);
     // antes da data de admissão (ficha) a pessoa não conta, nem pelo ponto
     const antesAdm = (p, dt) => !!p.c && sitDiaK(k, p.c, dt).por === 'admissao';
     const presente = fonte === 'ponto'
       ? (p, dt) => { if (antesAdm(p, dt)) return false; const x = p.mat && med[dt] ? med[dt].get(p.mat) : null; return !!x && ['P', 'ATR', 'SA'].includes(x.cod); }
       : (p, dt) => { const v = sitDiaK(k, p.c, dt).v; return v !== 'HE' && presenteCod(v); };
-    const pes = gradePessoas({ k, ym, cfgConj: cf, pessoas: ps, dias, util, turnoDe, presente, aj });
+    // Quem está emprestado para outro conjunto não conta aqui nesses dias; quem veio de outro conjunto conta (presença lançada lá).
+    const presente0 = presente;
+    const psEmp = emp.filter(e => e.k === k && e.k0 !== k).flatMap(e => (pessoasDe(e.k0, ym) || []).filter(p => p.id === e.id).map(p => ({ ...p, k0: e.k0 })));
+    const presK = (p, dt) => { const k0 = p.k0 || k; if (conjDoDia(emp, k0, p.id, dt) !== k) return false;
+      if (!p.k0) return presente0(p, dt); const v = sitDiaK(p.k0, p.c, dt); return v.por !== 'admissao' && v.v !== 'HE' && presenteCod(v.v); };
+    const pes = gradePessoas({ k, ym, cfgConj: cf, pessoas: [...ps, ...psEmp], dias, util, turnoDe, presente: presK, aj });
     // Lançamentos do conjunto pela área do próprio lançamento (17/12/2026): o reserva cadastrado no Pátio que trabalhou
     // na Bateria conta na Bateria. O tipo (vaga) vem do cadastro de toda a frota.
     const frota = eq.frota.filter(f => f.conj === k);
@@ -127,7 +141,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
         }
       }
     }
-    const contados = ps.filter(p => dias.some(dt => presente(p, dt))).map(p => ({ nome: p.nome, cargo: p.cargo, mat: p.mat, turno: dias.filter(dt => turnoDe(p, dt)).length * 2 > dias.length }));
+    const contados = [...ps, ...psEmp].filter(p => dias.some(dt => presK(p, dt))).map(p => ({ nome: p.nome, cargo: p.cargo, mat: p.mat, turno: dias.filter(dt => turnoDe(p, dt)).length * 2 > dias.length }));
     const eqAlerta = equ.grupos
       ? equ.grupos.map(g => ({ id: g.fun, tipo: g.nome, nome: `${g.nome} (${g.qtd} no contrato)`, semHoras: g.semLanc.map(s => s.dt) }))
       : equ.lista.map(e => ({ id: e.id, tipo: e.tipo, semHoras: dias.filter(dt => util(dt) && !e.nl[dt]) }));
@@ -139,10 +153,10 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const he = gradeHE({ cfgConj: cf, pessoas: [...ps, ...psFora], med, dias, turnoDe, destino: destHE, k, origem: p => p.k0 || k });
     const heq = gradeHEEquip({ frota: frotaK, lanc: lancK, dias });
     const hedDe = (p, dt) => (((((DB.dados(p.k0 || k) || {}).sitExtra || {})[ym] || {}).hed || {})[p.id + '|' + dt]) || null;
-    const areas = porArea({ k, pessoas: [...ps, ...psFora], dias, presente, med, areaHE: (p, dt) => { const h = hedDe(p, dt); return (h && h.exA) || ''; }, lanc: lancK, conjDe: setDaArea });
+    const areas = porArea({ k, pessoas: [...ps, ...psFora.filter(p => !psEmp.some(q => q.id === p.id && q.k0 === p.k0)), ...psEmp.map(p => ({ ...p, k0: undefined, kEmp: p.k0 }))], dias, presente: (p, dt) => presK(p.kEmp ? { ...p, k0: p.kEmp } : p, dt), areaDe: (p, dt) => { if (!p.kEmp) return ''; const e = emp.find(x => x.k0 === p.kEmp && x.id === p.id && x.ini <= dt && dt <= x.fim); return e ? e.ap : ''; }, med, areaHE: (p, dt) => { const h = hedDe(p, dt); return (h && h.exA) || ''; }, lanc: lancK, conjDe: setDaArea });
     const cargos = [...new Set(ps.map(p => p.cargo || ''))].sort();
     const out = { k, ym, dias, pes, equ, he, heq, areas, cargos, ps, med, semPonto: !Object.keys(med).length, fonte, val, areasDias, difsRH, difsPonto, contados, eqAlerta, parSem, eqSemTipo: equ.semTipo || [], cfgSalvo: !!(cf.fun || cf.vig), depara: cf.depara || {}, cf };
-    MEMO.set(ch, { ps: ps.length, cf, gc: glosaCfg, aj: d.d && d.d.aj, med, eq, v: DB.cache.gVersao, sit: (DB.dados(k).sitByMonth || {})[ym], efn: efTag(efv), ptn: ptTag(k, ym), hdn: hedTag(ym), out }); return out;
+    MEMO.set(ch, { ps: ps.length, cf, gc: glosaCfg, aj: d.d && d.d.aj, med, eq, v: DB.cache.gVersao, sit: (DB.dados(k).sitByMonth || {})[ym], efn: efTag(efv), ptn: ptTag(k, ym), hdn: hedTag(ym), emn: empTag(emp), out }); return out;
   }
 
   /* ---------- desenho ---------- */

@@ -331,14 +331,14 @@ export const fteLinha = l => r2((l.tot ? l.tot.real : 0) / (l.turno ? 16 : 19));
 // Quebra por área (centro de custo = área, resposta do Eduardo no plano de 17/12/2026): pessoa-dia presente pela área da
 // ficha, horas extras do ponto pela área onde foram feitas (RH › Banco de horas extras › "onde foi feita") e horas
 // operadas dos equipamentos pela área do lançamento do dia. Só entram as áreas do conjunto k (conjDe(area) === k).
-export function porArea({ k, pessoas, dias, presente, med, areaHE, lanc, conjDe }) {
+export function porArea({ k, pessoas, dias, presente, med, areaHE, lanc, conjDe, areaDe = null }) {
   const A = new Map();
   const g = a => { const n = a || '—'; if (!A.has(n)) A.set(n, { area: n, pd: 0, he: 0, eqh: 0, eqhe: 0 }); return A.get(n); };
   const doK = a => !conjDe || !a || conjDe(a) === k;
   const porMat = new Map((pessoas || []).filter(p => p.mat).map(p => [String(p.mat), p]));
   for (const p of pessoas || []) {
-    if (p.k0 && p.k0 !== k) continue; const a = (p.c && p.c.area) || p.area || '';
-    for (const dt of dias) if (presente(p, dt)) g(a).pd++;
+    if (p.k0 && p.k0 !== k) continue; const a0 = (p.c && p.c.area) || p.area || '';
+    for (const dt of dias) if (presente(p, dt)) g((areaDe && areaDe(p, dt)) || a0).pd++;
   }
   for (const dt of dias) {
     const m = med && med[dt]; if (!m) continue;
