@@ -56,3 +56,10 @@ test('metas e valores digitados: vírgula, vazio e erros em português', () => {
   assert.throws(() => conferirMetas({ abs: '150' }, {}), /Absenteísmo inválida/);
   assert.equal(mudouNumeros({ esc: 1 }, { esc: 1 }), false); assert.equal(mudouNumeros({ esc: 1 }, { esc: 2 }), true);
 });
+
+test('iccDaMedicao: ICCP e ICCC da foto do fechamento; mês aberto não dá valor', async () => {
+  const { iccDaMedicao } = await import('../public/contas/contrato.js');
+  assert.deepEqual(iccDaMedicao({ st: 'aberto', snap: { patio: { prev: 100, real: 95 } } }), {});
+  assert.deepEqual(iccDaMedicao({ st: 'fechado', snap: { patio: { prev: 200, real: 191 }, bateria: { prev: 0, real: 0 } } }), { iccp: 95.5 });
+  assert.deepEqual(iccDaMedicao(null), {});
+});

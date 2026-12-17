@@ -4,7 +4,7 @@
 // (horas paradas e notas 5S), de Pátio e Bateria. ICCC e ICCP: digitados pelo Gestor dos Indicadores (ou o administrador).
 // O mês que já está carregado é calculado na hora; os outros vêm do histórico guardado em config/indicadores (hist),
 // que o Gestor e o administrador atualizam sozinhos ao abrir a Visão geral (só quando os números mudam).
-import { IND_CONTRATO, metaDe, naMeta, situacaoInd, textoMeta, fmtNum, mesMais, mesesAte, diasDoMes, contarProgramacao, contarQuedas, contarAusencias, somarNumeros, calcularIndicadores, placar, CAMPOS, conferirMetas } from '../contas/contrato.js';
+import { IND_CONTRATO, metaDe, naMeta, situacaoInd, textoMeta, fmtNum, mesMais, mesesAte, diasDoMes, contarProgramacao, contarQuedas, contarAusencias, somarNumeros, calcularIndicadores, iccDaMedicao, placar, CAMPOS, conferirMetas } from '../contas/contrato.js';
 import { SETS, MESES_L, today, foraDaCoqueria } from '../contas/cal.js';
 import { contagemDia } from '../contas/situacao.js';
 import { fontesSit, colabsDoSet, sitDoSet, escala, regimeDe } from '../calc/presenca.js';
@@ -85,12 +85,15 @@ function numerosMes(ym, assistir = false) {
   }
   return out;
 }
+// ICCP/ICCC: da Medição fechada quando a pessoa pode ler a Medição (medFech); senão, o valor informado em Metas e valores.
+const autoIcc = ym => { if (DB.medFechLer && ym < MES_HOJE) DB.medFechLer([ym]); const f = (DB.cache.medFech || {})[ym]; return f && !f.erro ? iccDaMedicao(f.d) : {}; };
+const valoresDe = ym => ({ ...((cfg().valores || {})[ym] || {}), ...autoIcc(ym) });
 // Indicadores da vista no mês: { vals, n, falta } (falta = algum conjunto da vista sem número).
 function indicadoresMes(ym, v, assistir = false) {
   const por = numerosMes(ym, assistir); const ks = conjsDaVista(v);
   const falta = ks.some(k => !por[k]);
   const n = somarNumeros(ks.map(k => por[k] && por[k].n));
-  const vals = ym > MES_HOJE ? {} : calcularIndicadores(falta ? {} : n, (cfg().valores || {})[ym]);
+  const vals = ym > MES_HOJE ? {} : calcularIndicadores(falta ? {} : n, valoresDe(ym));
   return { vals, n: falta ? {} : n, falta, por };
 }
 
@@ -139,6 +142,7 @@ const unid = i => (i.u === '%' ? '%' : i.u === 'h' ? 'h' : '');
 function detalhe(i, r, ym) {
   const n = r.n; const dig = (cfg().valores || {})[ym] || {};
   if (ym > MES_HOJE) return 'Mês que ainda não começou.';
+  if (i.fonte === 'm' && Number.isFinite(autoIcc(ym)[i.k])) return 'Da Medição fechada do mês: realizado ÷ previsto de pessoas (Medição › Painel e fechamento).';
   if (i.fonte === 'm') return Number.isFinite(dig[i.k]) ? 'Valor apurado, informado em Metas e valores.' : editaMetas() ? 'Ainda não informado: toque em Metas e valores.' : 'Ainda não informado pelo Gestor dos Indicadores.';
   if (i.fonte === 'e' && !temEq()) return 'Sem acesso aos números de Equipamentos.';
   if (r.falta) return 'Carregando os números do mês…';
@@ -181,7 +185,7 @@ function vVisao() {
   let h = `<p class="ic-placar">${pl.comValor ? `<b>${pl.dentro} de ${pl.comValor}</b> indicadores dentro da meta em ${esc(nomeMes(ym))}` : `Sem números em ${esc(nomeMes(ym))} ainda`} · ${esc(nomeVista(v))}${ym === MES_HOJE ? ' · até hoje' : ''}${guardado ? ' · números guardados no histórico' : ''}</p>`;
   // No celular, os 4 primeiros aparecem e o resto fica num toque.
   h += isMobile() ? `<div class="ic-grade">${cards.slice(0, 4).join('')}</div>${recolhido('Mais 4 indicadores', `<div class="ic-grade">${cards.slice(4).join('')}</div>`)}` : `<div class="ic-grade">${cards.join('')}</div>`;
-  h += `<p class="muted small ic-nota">Competência pelo mês civil (1º ao último dia). Absenteísmo = faltas e atestados ÷ dias escalados (Escala do dia). Horas extras pela Escala do dia. Horas perdidas = paradas dos equipamentos. Eficiência = realizadas ÷ programadas até hoje. Queda Zero = quedas lançadas. 5S = média das inspeções dos equipamentos. ICCC e ICCP: valores informados no mês.<span class="noprint"> Toque num cartão para ver o detalhe.</span></p>`;
+  h += `<p class="muted small ic-nota">Competência pelo mês civil (1º ao último dia). Absenteísmo = faltas e atestados ÷ dias escalados (Escala do dia). Horas extras pela Escala do dia. Horas perdidas = paradas dos equipamentos. Eficiência = realizadas ÷ programadas até hoje. Queda Zero = quedas lançadas. 5S = média das inspeções dos equipamentos. ICCP e ICCC: da Medição fechada do mês (realizado ÷ previsto); antes do fechamento, o valor informado em Metas e valores.<span class="noprint"> Toque num cartão para ver o detalhe.</span></p>`;
   return h;
 }
 function linhaHist(ym, v) {
