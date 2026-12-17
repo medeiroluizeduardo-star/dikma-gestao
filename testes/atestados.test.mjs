@@ -135,3 +135,14 @@ test('declarações (16/12): três tipos, um dia com horas, filtro e contas sem 
   const r = AT.resumoPorArea(l, '2026-11')[0]; assert.equal(r.declaracoes, 1); assert.equal(r.dias, 3);
   assert.equal(AT.folhaDaCompetencia(l, '2026-11').find(x => x.id === 'x2').diasComp, 0);
 });
+
+test('histórico da pessoa em 12 meses e filtro de original pendente', async () => {
+  const AT = await import('../public/contas/atestados.js');
+  const l = [{ id: '1', mat: '10', nome: 'A', tipo: 'Atestado médico', ini: '2026-11-01', fim: '2026-11-03', dias: 3, st: 'conferido' },
+    { id: '2', mat: '10', nome: 'A', tipo: 'Atestado médico', ini: '2025-10-01', fim: '2025-10-02', dias: 2, st: 'conferido' },
+    { id: '3', mat: '10', nome: 'A', tipo: 'Atestado médico', ini: '2026-12-01', fim: '2026-12-01', dias: 1, st: 'recusado' },
+    { id: '4', mat: '11', nome: 'B', tipo: 'Atestado médico', ini: '2026-12-01', fim: '2026-12-01', dias: 1, st: 'conferido', orig: true }];
+  const h = AT.historicoPessoa(l, l[0], '2026-12-17');
+  assert.deepEqual(h.l.map(x => x.id), ['3', '1']); assert.equal(h.dias, 3);
+  assert.deepEqual(AT.filtrarAt(l, { st: 'semorig' }).map(x => x.id), ['1', '2']);
+});
