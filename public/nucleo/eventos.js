@@ -308,11 +308,11 @@ document.addEventListener('click', e => {
   e.preventDefault(); e.stopImmediatePropagation(); toast(imp ? 'Seu perfil não imprime' : 'Seu perfil não exporta');
 }, true);
 setInterval(() => { if (!ME) return; document.body.classList.toggle('sem-exportar', !podeItem('i_exportar')); document.body.classList.toggle('sem-imprimir', !podeItem('i_imprimir')); }, 1000);
-// Painel › Rotas que pedem atenção: tocar na linha abre a Programação daquela rota.
+// Painel › Rotas que pedem atenção: tocar na linha abre o Apontar › Semana daquela rota (a Programação saiu em 17/12/2026).
 document.addEventListener('click', e => {
   const tr = e.target.closest && e.target.closest('[data-progrota]'); if (!tr || !ME) return;
   const [area, rota] = tr.dataset.progrota.split('|');
-  irParaModuloDa('prog'); UI.area = area; UI.rota = rota; UI.q = ''; UI.soPend = false; UI.tipo = 'TODOS'; UI.view = 'prog'; UI.confirm = null;
+  irParaModuloDa('apontar'); UI.area = area; UI.rota = rota; UI.q = ''; UI.soPend = false; UI.tipo = 'TODOS'; UI.view = 'apontar'; UI.apPer = 'semana'; UI.confirm = null;
   ensureModulo(); aplicarSet(); UI.area = myArea() || area; UI.rota = rota; salvarUI(); trocarTela(UI.view);
 });
 // Fechar a aba com apontamento ainda não enviado (sem sinal): o navegador pergunta antes de sair.

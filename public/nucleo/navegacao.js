@@ -70,9 +70,8 @@ export const VIEWS = [
   // A aba Atestados da Operação (esatest) saiu em 2026-12-01 a pedido: atestados só no RH › Atestados. O líder continua
   // lançando o atestado (com foto) pela Escala do dia, tocando na pessoa no dia do AT.
   // ---- Gestão: planejar, acompanhar e analisar ----
-  { id: 'prog', nome: 'Programação', ic: 'prog', grp: 'Planejar', mod: 'gestao', req: geSets, filtros: 'msa', conj: true },
-  { id: 'imprimir', nome: 'Folha do líder', ic: 'print', grp: 'Planejar', mod: 'gestao', req: geSets, fora: true, pai: 'prog', filtros: 'ms', conj: true },
-  { id: 'etiquetas', nome: 'Etiquetas QR das rotas', ic: 'qr', grp: 'Planejar', mod: 'gestao', req: () => geSets() && (acompanha('gestao') || admDe('ativ')), fora: true, pai: 'prog', filtros: 'a', conj: true },
+  { id: 'imprimir', nome: 'Folha do líder', ic: 'print', grp: 'Atividades', mod: 'operacao', req: opSets, fora: true, pai: 'apontar', filtros: 'ms', conj: true },
+  { id: 'etiquetas', nome: 'Etiquetas QR das rotas', ic: 'qr', grp: 'Atividades', mod: 'operacao', req: () => opSets() && (acompanha('operacao') || acompanha('gestao') || admDe('ativ')), fora: true, pai: 'apontar', filtros: 'a', conj: true },
   { id: 'esdim', nome: 'Dimensionamento', ic: 'organograma', grp: 'Planejar', mod: 'gestao', req: geSets, filtros: 'msa', conj: true, junto: 'efetivo' },
   { id: 'esbal', nome: 'Balanço e ausências', ic: 'balanca', grp: 'Planejar', mod: 'gestao', req: geSets, filtros: 'msa', conj: true, junto: 'efetivo' },
   // Escala do mês (telas/escala-mes.js): em que rota cada pessoa trabalha no mês, quadro por rota. Supervisor, coordenador
@@ -232,7 +231,7 @@ export const nomeCurto = v => (v && (MENU_JUNTO[v.junto] || CURTO[v.id] || v.nom
 // Os 6 módulos (seletor de módulo). key = mod das abas; inicio = aba que abre ao entrar no módulo.
 export const MODS = {
   operacao: { nome: 'Operação', curto: 'Operação', sub: 'Apontar, aprovação, equipamentos e escala', key: 'operacao', inicio: 'apontar' },
-  gestao: { nome: 'Gestão', curto: 'Gestão', sub: 'Programação, efetivo e fichas', key: 'gestao', inicio: 'prog' },
+  gestao: { nome: 'Gestão', curto: 'Gestão', sub: 'Escala, efetivo e fichas', key: 'gestao', inicio: 'esmes' },
   // SESMT e Segurança (era a Segurança, 14/12/2026): abre no Painel do SESMT; o painel antigo da Segurança está em Indicadores.
   seguranca: { nome: 'SESMT e Segurança', curto: 'SESMT', sub: 'SESMT, planos de ação, inspeções, anomalias e treinamentos', key: 'seguranca', inicio: 'sespainel' },
   rh: { nome: 'RH', curto: 'RH', sub: 'Colaboradores, frequência e férias', key: 'rh', inicio: 'afreq' },
@@ -258,7 +257,7 @@ export const viewsDoModulo = () => {
 export const abasDoMenu = () => { const vs = new Set(); return viewsDoModulo().filter(v => !v.fora && (!v.junto || (!vs.has(v.junto) && vs.add(v.junto)))); };
 // Abas juntas com esta (para o seletor do topo); vazio se não for junta ou se a pessoa só vê uma.
 export const juntasDe = v => { if (!v || !v.junto) return []; const l = viewsDoModulo().filter(x => x.junto === v.junto); return l.length > 1 ? l : []; };
-// Item do menu que fica marcado com esta aba aberta: a aba pai (Folha do líder → Programação) ou a junta que está no menu.
+// Item do menu que fica marcado com esta aba aberta: a aba pai (Folha do líder → Apontar) ou a junta que está no menu.
 export function abaMarcada(id) {
   const v = VIEWS.find(x => x.id === id) || {};
   if (v.pai) return abaMarcada(v.pai);
@@ -266,13 +265,15 @@ export function abaMarcada(id) {
   return id;
 }
 // Abas que foram juntadas ou tiradas: links antigos, avisos do celular e o que ficou salvo no aparelho caem na aba nova.
-const VIEW_NOVA = { cfpainel: 'cfproc', sgobra: 'sganom', gocorr: 'gcolab', gcontrole: 'gcolab', epar: 'elanc', apainel: 'afreq', relfoto: 'painel', escala: 'esdia', gcomigo: 'gcolab', gnovaoc: 'gcolab', aferias: 'rferias', gtrat: 'prog', causas: 'prog' };
+const VIEW_NOVA = { cfpainel: 'cfproc', sgobra: 'sganom', gocorr: 'gcolab', gcontrole: 'gcolab', epar: 'elanc', apainel: 'afreq', relfoto: 'painel', escala: 'esdia', gcomigo: 'gcolab', gnovaoc: 'gcolab', aferias: 'rferias', gtrat: 'apontar', causas: 'apontar', prog: 'apontar' };
 function normalizarView() {
   const v0 = UI.view; if (!VIEW_NOVA[v0]) return;
   UI.view = VIEW_NOVA[v0];
   if (v0 === 'gocorr' && UI.g) { UI.g.mat = null; UI.g.filtro = 'pend'; }
   if (v0 === 'gcomigo' && UI.g) { UI.g.mat = null; UI.g.filtro = 'comigo'; }
   if (v0 === 'epar' && UI.e) { UI.e.aba = 'par'; UI.e.pf = 'aberta'; }
+  // A Programação saiu em 17/12/2026: a mesma visão (programado × realizado) é o Apontar › Semana.
+  if (v0 === 'prog') UI.apPer = 'semana';
 }
 // Em que módulo fica a aba (null = Avisos no celular, que existe em todos).
 export function moduloDaView(id) {
@@ -300,7 +301,7 @@ export const filtrosDe = id => { const f = aba(id).filtros || ''; return { mes: 
 // Barra de baixo (celular): até 4 atalhos do módulo + Mais, na ordem de uso. Nome e ícone são os do menu lateral.
 const BARRA = {
   operacao: () => (aprovador() && !isAdmin() ? ['apontar', 'aprovar', 'pend', 'esdia', 'elanc'] : ['apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
-  gestao: () => ['prog', 'gcolab', 'esdim', 'gagenda', 'eaval'],
+  gestao: () => ['esmes', 'gcolab', 'esdim', 'gagenda', 'eaval'],
   seguranca: () => ['sespainel', 'sesacoes', 'sescam', 'sganom', 'sginter', 'sginsp', 'sgcartao', 'sgtrein'],
   rh: () => ['rcolab', 'rferias', 'afreq'],
   indicadores: () => ['ivisao', 'painel', 'epainel', 'qpainel', 'sgpainel', 'fpainel', 'gpainel'],
