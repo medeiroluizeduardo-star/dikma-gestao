@@ -79,6 +79,8 @@ jobs:
           node-version: 22
 
       - name: Site sem dados pessoais
+        env:
+          NOMES_PROTEGIDOS: ${{ secrets.NOMES_PROTEGIDOS }}
         run: node ferramentas/conferir-site.mjs
 
       - name: Preparar credenciais
