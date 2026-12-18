@@ -799,6 +799,16 @@ export function medFechLer(yms) {
 }
 export const medFechGravar = (ym, campos) => track(setDoc(doc(db, 'medFech', ym), { ...campos, ...marca() }, { mergeFields: [...Object.keys(campos), 'atualizadoEm', 'atualizadoPor'] }));
 export const medFechItem = (ym, campo, id, val) => track(setDoc(doc(db, 'medFech', ym), { [campo]: { [id]: val == null ? deleteField() : val }, ...marca() }, { merge: true }));
+// Medição › Prévia por período (medPrevia/{id}; contas/medicao-previa.js): as 40 mais novas, só leitura e criação. A
+// prévia nunca muda depois de gerada; só passa a "substituida" quando sai uma versão mais nova do mesmo período.
+let mpvSub = null;
+export function medPreviaWatch() {
+  if (!me || mpvSub) return;
+  mpvSub = onSnapshot(query(collection(db, 'medPrevia'), orderBy('em', 'desc'), limit(40)), qs => { cache.medPrevia = { l: qs.docs.map(d => ({ id: d.id, ...d.data() })), loaded: true }; changed(); },
+    e => { cache.medPrevia = { l: [], loaded: true, erro: e.code || 'erro' }; mpvSub = parada; aposErro(e, () => { if (mpvSub === parada) mpvSub = null; }); changed(); });
+}
+export const medPreviaAdd = rec => track(addDoc(collection(db, 'medPrevia'), { ...rec, ...marca() }).then(r => r.id));
+export const medPreviaSubst = id => track(updateDoc(doc(db, 'medPrevia', id), { st: 'substituida', ...marca() }));
 export const medGravar = (ym, campo, id, val) => track(setDoc(doc(db, 'medicao', ym), { [campo]: { [id]: val == null ? deleteField() : val }, ...marca() }, { merge: true }));
 // Escuta que falhou NÃO reabre no próximo desenho: cada tentativa recusada pelas regras conta 1 leitura na cota grátis e a
 // tela redesenha até 4 vezes por segundo (achado de 24/11: telas sem permissão, como Causas e ações sem a Gestão, gastavam
@@ -1086,6 +1096,7 @@ function pararTelas() {
   for (const m of [mfSubs, pmSubs, pontoSubs, plSubs, emSubs]) { m.forEach(fechar); m.clear(); } mfLidos.clear();
   Object.assign(cache, { medFech: {}, pontoMed: {}, ponto: {}, pontoLider: {}, escmes: {}, escmesAprov: { loaded: false, l: [] } });
   fechar(emAprSub); emAprSub = null;
+  fechar(mpvSub); mpvSub = null; delete cache.medPrevia;
   fechar(atCfgSub); atCfgSub = null; fechar(atSub); atSub = null; atModo = '';
   fechar(puSub); puSub = null; puDe = ''; fechar(craSub); craSub = null; delete cache.preuso; delete cache.crachas;
   cache.atest = { d: {}, loaded: false }; cache.atCfg = { loaded: false, d: null };

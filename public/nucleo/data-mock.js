@@ -225,6 +225,11 @@ export function medFechItem(ym, campo, id, val) {
   if (val == null) delete o[id]; else o[id] = val;
   cache.medFech[ym] = { d: { ...m.d, [campo]: o }, loaded: true }; changed(); return Promise.resolve();
 }
+// Medição › Prévia por período (medPrevia): na demonstração, em memória (começa vazio).
+let mpvN = 0;
+export function medPreviaWatch() { if (!cache.medPrevia) cache.medPrevia = { l: [], loaded: true }; }
+export function medPreviaAdd(rec) { medPreviaWatch(); const id = 'pv' + (++mpvN); cache.medPrevia = { l: [{ id, ...rec }, ...cache.medPrevia.l], loaded: true }; changed(); return Promise.resolve(id); }
+export function medPreviaSubst(id) { medPreviaWatch(); cache.medPrevia = { l: cache.medPrevia.l.map(p => (p.id === id ? { ...p, st: 'substituida' } : p)), loaded: true }; changed(); return Promise.resolve(); }
 // Gestão › Reconhecimento (reconh/{id}): na demonstração, em memória (começa vazio).
 cache.rec = {};
 export function recWatch(comp, k) { const ch = comp + '|' + k; if (!cache.rec[ch]) cache.rec[ch] = { d: {}, loaded: true }; }

@@ -23,6 +23,7 @@ import { veHistorico, editaAdm } from '../contas/acessos.js';
 import { aguardandoEf } from '../contas/efetivo-dia.js';
 import './indicadores-acoes.js';
 import { avisoOm } from './aviso-om.js';
+import { avisoFrequencia } from './aviso-frequencia.js';
 import { consultaPublica } from './preuso-publico.js';
 // Resumos (relatorios.js) e configurações (config.js) chegam só quando abertos (modulos.js: RE, CF).
 const resTipo = () => { const m = modulo('RE'); return m ? m.resTipo() : 'ativ'; };
@@ -56,7 +57,7 @@ acoes.manutLigar = () => formSheet('Ligar o modo atualização', 'Só você cont
   <label class="sel"><span>Comunicado</span><textarea class="in" id="manMsg" rows="4" maxlength="400">${esc(mensagem(manut()))}</textarea></label>`, 'Ligar o modo atualização', async () => {
   await DB.salvarManutencao(true, ($('manMsg') || {}).value || ''); DB.log('Modo atualização ligado: os demais usuários veem só a Escala do dia e a Frequência', 'administracao'); toast('Modo atualização ligado');
 });
-export function pintar(id, html) { if (id === 'view') html = avisoManut() + avisoOm() + html; const el = document.getElementById(id); if (!el || el._h === html) return false; el.innerHTML = html; el._h = html; if (id === 'view') VIEW_MUDOU = true; return true; }
+export function pintar(id, html) { if (id === 'view') html = avisoManut() + avisoOm() + avisoFrequencia() + html; const el = document.getElementById(id); if (!el || el._h === html) return false; el.innerHTML = html; el._h = html; if (id === 'view') VIEW_MUDOU = true; return true; }
 function gate(html) { const ly = document.getElementById('layer'); if (ly && ly.innerHTML) ly.innerHTML = ''; fecharSitPop(); ['view', 'top', 'fbarra', 'nav', 'who', 'tabbar'].forEach(id => { const e = document.getElementById(id); if (e) e._h = null; }); $('shell').hidden = true; { const g = $('gate'); const novo = g.hidden || !g.querySelector('.brand'); g.hidden = false; const h = new Date().getHours(); const saud = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); g.innerHTML = `<div class="gatecard${novo ? ' anim' : ''}"><div class="gsimb" aria-hidden="true"><img src="img/dikma-simbolo.png" alt=""></div><div class="brand big"><img class="logo on-light" src="img/dikma-logo.png" alt="Dikma"><img class="logo on-dark" src="img/dikma-logo-branco.png" alt="Dikma"><div class="prod"><b>GESTÃO</b></div></div><p class="gsaud">${saud} · ${hoje}</p>${html}</div>`; } }
 // Tema da tela neste aparelho: automático (segue o aparelho), claro ou escuro.
 export const TEMAS = { auto: 'Automático', light: 'Claro', dark: 'Escuro' };

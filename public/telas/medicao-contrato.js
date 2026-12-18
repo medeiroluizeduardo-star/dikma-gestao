@@ -21,6 +21,7 @@ import { I } from '../ui/icones.js';
 import { formSheet, sheet, toast } from '../ui/janelas.js';
 import { render } from '../ui/shell.js';
 import { baixarExcel } from '../ui/exportar.js';
+import { criarPrevia } from './medicao-previa.js';
 
 const TODAY = today();
 const NOME_CJ = { patio: 'Pátio', bateria: 'Bateria' };
@@ -243,11 +244,12 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     <li><b>Equipamentos</b>: cada operador ADM de equipamento no contrato é uma vaga de ${HORAS_EQ} h por dia útil. Faturado = horas lançadas em Operação › Equipamentos menos as paradas que descontam (glosa); o reserva cobre a vaga.</li>
     <li><b>Horas extras</b>: do ponto do Senior (60% e 120%, diurnas e noturnas); equipamentos pelos lançamentos em hora extra.</li>
     <li><b>Índice</b> (ICCP no Pátio, ICCC na Bateria) = realizado ÷ previsto do mês. Meta: 95%.</li></ul>`;
+  let PV = null; const prev = () => (PV ||= criarPrevia({ U, dadosConj, conjsVista, vista, editaMedicao }));
   function render0() {
     const u = U(); const ym = u.mes; const c = cfg();
     if (c === undefined) return carregando();
     const xs = conjsVista().map(k => dadosConj(k, ym));
-    const barra = `<div class="row-gap mdc-barra"><button type="button" class="btn pri" data-act="mdcPdf">${I.dl} PDF para o cliente</button><button type="button" class="btn" data-act="mdcExcel">${I.dl} Excel</button>${editaMedicao() && !fechado() ? `<button type="button" class="btn" data-act="mdcCfg">Configurar contrato</button>` : ''}</div>`;
+    const barra = `<div class="row-gap mdc-barra"><button type="button" class="btn pri" data-act="mdcPdf">${I.dl} PDF para o cliente</button><button type="button" class="btn" data-act="mdcExcel">${I.dl} Excel</button>${prev().botao()}${editaMedicao() && !fechado() ? `<button type="button" class="btn" data-act="mdcCfg">Configurar contrato</button>` : ''}</div>`;
     const aviso = c && c.erro ? `<p class="err">Não foi possível ler a configuração do contrato (${c.erro === 'permission-denied' ? 'sem permissão' : esc(c.erro)}). Valem os números de novembro. Atualize a página; se continuar, confira o acesso ao módulo Medição em Administração › Usuários.</p>` : '';
     if (xs.some(x => !x)) return barra + aviso + carregando();
     const ate = xs[0].dias.length ? xs[0].dias[xs[0].dias.length - 1] : '';
@@ -255,7 +257,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const selo = f && f.st === 'fechado' ? `<p class="ok-box small"><b>Medição fechada</b> (versão ${f.ver || 1}${f.fech ? `, por ${esc(f.fech.nome || '')} em ${esc(String(f.fech.em || '').slice(8, 10))}/${esc(String(f.fech.em || '').slice(5, 7))}` : ''}). Ajustes travados; para mudar, o administrador reabre em Painel e fechamento.</p>` : '';
     const txt = selo + `<p class="ic-placar">${esc(nomeMes(ym))}${ate && ate < fimDoMes(ym) ? ` até ${ate.slice(8, 10)}/${ate.slice(5, 7)}` : ''} · pela Frequência validada pelo RH.${nProv ? ' <b class="md-aviso">Dias com * são provisórios.</b>' : ''}${xs.some(x => x.semPonto) ? ' <b>O ponto deste mês ainda não foi importado</b> (horas extras depois).' : ''}</p>` + recolhido('Como é calculado?', COMO);
     if (!xs[0].dias.length) return barra + aviso + vazio('O mês ainda não tem dias fechados');
-    return barra + aviso + txt + xs.map(blocoConj).join('');
+    return barra + aviso + prev().bloco() + txt + xs.map(blocoConj).join('');
   }
 
   /* ---------- toque na célula: quem foi contado e ajuste ---------- */
