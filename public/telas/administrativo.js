@@ -1001,5 +1001,5 @@ export function criarAdministrativo(X) {
   }
   // A Conferência da Medição valida a diferença do ponto com as mesmas contas da Folha de ponto.
   const folhaPronta = (conj, dt) => !!compDoc(conj, competenciaDe(dt));
-  return { render: renderView, validarDireto, validarAreasDia, lancarPessoa, folhaPronta, formFerias, exportarFerias, podeFerias: pode, topo, painel: vPainelFreq, resumoSemana, resumoDia, resumoMes, badge: () => 0 };
+  return { render: renderView, validarDireto, validarAreasDia, lancarPessoa, folhaPronta, estadoFolha, abrirFolha, formFerias, exportarFerias, podeFerias: pode, topo, painel: vPainelFreq, resumoSemana, resumoDia, resumoMes, badge: () => 0 };
 }
