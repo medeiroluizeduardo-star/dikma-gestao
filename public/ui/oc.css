@@ -19,15 +19,15 @@
   --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
   --r:4px; --r-s:3px; --r-m:4px; --r-l:6px;
-  --oc-mod:var(--oc-orange);
+  --oc-mod:var(--oc-orange); --oc-hover:#F7F8FB;
 }
 :root[data-theme="dark"]{
   --oc-bg:#0F1024; --surface:#171933; --surface-2:#1C1F3D; --oc-line:#2B2F52; --oc-line-2:#23264A;
-  --ink:#E7E8F3; --ink-2:#B4B7CE; --ink-3:#8C90AE; --oc-graphite:#E7E8F3; --oc-muted:#8C90AE;
+  --ink:#E7E8F3; --ink-2:#B4B7CE; --ink-3:#8C90AE; --oc-graphite:#E7E8F3; --oc-muted:#8C90AE; --oc-hover:#20234A;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --oc-bg:#0F1024; --surface:#171933; --surface-2:#1C1F3D; --oc-line:#2B2F52; --oc-line-2:#23264A;
-  --ink:#E7E8F3; --ink-2:#B4B7CE; --ink-3:#8C90AE; --oc-graphite:#E7E8F3; --oc-muted:#8C90AE}}
+  --ink:#E7E8F3; --ink-2:#B4B7CE; --ink-3:#8C90AE; --oc-graphite:#E7E8F3; --oc-muted:#8C90AE; --oc-hover:#20234A}}
 
 /* Personalidade dos módulos: a cor da faixa do topo e do marcador muda com a finalidade (atributo data-mod no #shell). */
 #shell[data-mod="operacao"],#shell[data-mod="bateria"],#shell[data-mod="sinter"]{--oc-mod:var(--oc-orange)}
@@ -65,16 +65,17 @@ h1,h2,h3,h4{font-family:var(--f-display);letter-spacing:-.01em}
 
 /* Menu recolhido (só os ícones). Vale só no computador; no celular a barra de baixo continua igual. */
 @media (min-width:901px){
-  #shell.mini{grid-template-columns:64px minmax(0,1fr)}
-  #shell.mini .rail{padding:14px 8px;overflow-x:hidden}
-  #shell.mini .brand .logo,#shell.mini .brand .prod,#shell.mini .nav .grp,#shell.mini .nav button span,#shell.mini .modbtn .mt,#shell.mini .modbtn .chev,
-  #shell.mini .who,#shell.mini .rail-foot{display:none}
-  #shell.mini .brand{border:0;padding:0 0 8px;min-height:34px}
-  #shell.mini .rail-mini{position:static;margin:0 auto}
-  #shell.mini .rail-mini svg{transform:rotate(180deg)}
-  #shell.mini .nav button{justify-content:center;padding:10px 0}
-  #shell.mini .nav button .badge{position:absolute;top:2px;right:2px;font-size:9px;padding:0 4px;line-height:14px}
-  #shell.mini .modbtn{justify-content:center;padding:6px !important}
+  #shell.oc-recolhido{grid-template-columns:64px minmax(0,1fr)}
+  #shell.oc-recolhido .rail{padding:14px 8px;overflow-x:hidden}
+  #shell.oc-recolhido .brand .logo,#shell.oc-recolhido .brand .prod,#shell.oc-recolhido .nav .grp,#shell.oc-recolhido .nav button span:not(.mi):not(.badge),#shell.oc-recolhido .modbtn .mt,#shell.oc-recolhido .modbtn .chev,
+  #shell.oc-recolhido .who,#shell.oc-recolhido .rail-foot{display:none}
+  #shell.oc-recolhido .brand{border:0;padding:0 0 8px;min-height:34px;flex-direction:column;align-items:center;gap:10px}
+  #shell.oc-recolhido .brand::before{content:'';display:block;width:30px;height:30px;background:url(../img/dikma-simbolo.png) center/contain no-repeat}
+  #shell.oc-recolhido .rail-mini{position:static;margin:0 auto}
+  #shell.oc-recolhido .rail-mini svg{transform:rotate(180deg)}
+  #shell.oc-recolhido .nav button{justify-content:center;padding:10px 0}
+  #shell.oc-recolhido .nav button .badge{position:absolute;top:2px;right:2px;font-size:9px;padding:0 4px;line-height:14px}
+  #shell.oc-recolhido .modbtn{justify-content:center;padding:6px !important}
 }
 @media (max-width:900px){.rail-mini{display:none}}
 
@@ -109,7 +110,7 @@ table{font-size:13px}
 th{background:var(--surface-2);font-family:var(--f-body);font-size:10.5px;font-weight:600;letter-spacing:.1em;color:var(--oc-muted);border-bottom:1px solid var(--line);padding:8px 10px}
 td{border-bottom:1px solid var(--line-2)}
 td.n,td.r,td.num,.mdg td.n{font-family:var(--f-mono);font-size:12.5px}
-@media (hover:hover){table:not(.mdg) tbody tr:hover>td{background:#F7F8FB}}
+@media (hover:hover){table:not(.mdg) tbody tr:hover>td{background:var(--oc-hover)}}
 
 /* ---------- Botões, filtros e formulários ---------- */
 .btn{border-radius:var(--r-s);font-family:var(--f-body);font-weight:500;border-color:var(--line);box-shadow:none}
@@ -126,7 +127,7 @@ td.n,td.r,td.num,.mdg td.n{font-family:var(--f-mono);font-size:12.5px}
 .pill{font-family:var(--f-body);font-weight:500}
 
 /* ---------- Alertas, avisos, janelas, abas, vazio e carregando ---------- */
-.omav{border-radius:var(--r-m);box-shadow:none;border:1px solid #E8C9A6;border-left:4px solid var(--oc-orange);background:#FFF8F2}
+.omav{border-radius:var(--r-m);box-shadow:none;border:1px solid color-mix(in srgb,var(--oc-orange) 35%,var(--line));border-left:4px solid var(--oc-orange);background:color-mix(in srgb,var(--oc-orange) 7%,var(--surface))}
 .err{color:#B42318}
 .ok-box{border-radius:var(--r-m)}
 .sheet,.modal,.dlg,.popup{border-radius:var(--r-l) !important;box-shadow:0 20px 50px rgba(10,12,40,.25) !important}
@@ -197,7 +198,7 @@ td.n,td.r,td.num,.mdg td.n{font-family:var(--f-mono);font-size:12.5px}
 .p-tabela{border-radius:var(--r-l);border-color:var(--line)}
 .p-tabela th{font-family:var(--f-body);font-size:10.5px;font-weight:600;letter-spacing:.1em;color:var(--oc-muted)}
 .p-tabela .n{font-family:var(--f-mono);font-size:12.5px}
-.p-tabela tbody tr:hover td{background:#F7F8FB}
+.p-tabela tbody tr:hover td{background:var(--oc-hover)}
 .p-recolhe{border-radius:var(--r-l);border-color:var(--line)}
 .p-recolhe>summary{font-family:var(--f-display);font-weight:700;font-size:14px}
 .p-recolhe>summary::before{content:"";width:0;height:0;border-left:5px solid var(--oc-orange);border-top:4px solid transparent;border-bottom:4px solid transparent}
@@ -230,15 +231,15 @@ table.tcard td.tc-t b{font-family:var(--f-body)}
 
 /* ---------- Operação: execução e acompanhamento (estado à esquerda, ação em laranja) ---------- */
 #shell[data-mod="operacao"] .pitem,#shell[data-mod="bateria"] .pitem,#shell[data-mod="sinter"] .pitem{border-left:3px solid transparent;padding-left:10px}
-#shell[data-mod="operacao"] .pitem:hover,#shell[data-mod="bateria"] .pitem:hover,#shell[data-mod="sinter"] .pitem:hover{border-left-color:var(--oc-orange);background:#FBFBFD}
+#shell[data-mod="operacao"] .pitem:hover,#shell[data-mod="bateria"] .pitem:hover,#shell[data-mod="sinter"] .pitem:hover{border-left-color:var(--oc-orange);background:var(--oc-hover)}
 #shell[data-mod="operacao"] .card>header h2::before,#shell[data-mod="bateria"] .card>header h2::before,#shell[data-mod="sinter"] .card>header h2::before{content:"";display:inline-block;width:8px;height:8px;background:var(--oc-orange);margin-right:8px;vertical-align:1px}
 
 /* ---------- Medição: conferência e precisão (grade técnica, números em mono, linhas finas) ---------- */
 #shell[data-mod="medicao"] .mdg{font-family:var(--f-mono);font-size:11.5px}
 #shell[data-mod="medicao"] .mdg th,#shell[data-mod="medicao"] .mdg td{border-color:var(--line-2)}
-#shell[data-mod="medicao"] .mdg thead th{font-family:var(--f-body);font-size:10.5px;letter-spacing:.06em;color:var(--oc-muted);background:#F3F5FA}
+#shell[data-mod="medicao"] .mdg thead th{font-family:var(--f-body);font-size:10.5px;letter-spacing:.06em;color:var(--oc-muted);background:var(--surface-2)}
 #shell[data-mod="medicao"] .mdg .mdg-f{font-family:var(--f-body);font-size:12px}
-#shell[data-mod="medicao"] .mdg-tot th,#shell[data-mod="medicao"] .mdg-tot td{background:#EEF0FA;border-top:2px solid #3B4BD8}
+#shell[data-mod="medicao"] .mdg-tot th,#shell[data-mod="medicao"] .mdg-tot td{background:color-mix(in srgb,var(--oc-mod) 10%,var(--surface));border-top:2px solid var(--oc-mod)}
 #shell[data-mod="medicao"] .card>header{border-bottom:2px solid #3B4BD8}
 #shell[data-mod="medicao"] .p-ind:first-child{background:#1D2560}
 #shell[data-mod="medicao"] .mdc-tit{font-family:var(--f-display);font-weight:800;letter-spacing:.02em}
@@ -247,7 +248,7 @@ table.tcard td.tc-t b{font-family:var(--f-body)}
 #shell[data-mod="rh"] table td b,#shell[data-mod="rh"] .tc-t b{font-weight:600;color:var(--ink)}
 #shell[data-mod="rh"] td{padding-top:10px;padding-bottom:10px}
 #shell[data-mod="rh"] .p-ind:first-child{background:var(--oc-graphite)}
-#shell[data-mod="rh"] .card>header{background:#FAFAFB}
+#shell[data-mod="rh"] .card>header{background:var(--surface-2)}
 
 /* ---------- Gestão e Indicadores: resultados (números grandes, metas e barras) ---------- */
 #shell[data-mod="gestao"] .p-ind-v,#shell[data-mod="indicadores"] .p-ind-v{font-size:34px}

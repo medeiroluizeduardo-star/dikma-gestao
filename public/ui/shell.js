@@ -209,7 +209,7 @@ export const schedule = (dados = false) => { if (raf) return; raf = setTimeout((
 const histBtn = () => (veHistorico(ME) && !isAdmin() ? `<button class="btn rail-btn" data-go="historico">${I.relogio} Registro de alterações</button>` : '');
 // Menu recolhido (só ícones, no computador): guardado neste aparelho.
 const railMini = () => { try { return localStorage.getItem('dk-rail-mini') === '1'; } catch (e) { return false; } };
-acoes.railMini = () => { const v = !railMini(); try { localStorage.setItem('dk-rail-mini', v ? '1' : '0'); } catch (e) { /* sem armazenamento */ } const sh = $('shell'); if (sh) sh.classList.toggle('mini', v); };
+acoes.railMini = () => { const v = !railMini(); try { localStorage.setItem('dk-rail-mini', v ? '1' : '0'); } catch (e) { /* sem armazenamento */ } const sh = $('shell'); if (sh) sh.classList.toggle('oc-recolhido', v); };
 function renderNav() {
   const op = UI.modulo === 'operacao', ge = UI.modulo === 'gestao';
   const ativOp = op && setsDe(ME, 'operacao').length > 0 && !!DB.cache.config;
@@ -256,7 +256,7 @@ function renderNav() {
     h += `<button data-go="${v.id}" ${UI.view === v.id || pai === v.id ? 'aria-current="page"' : ''}${nomeCurto(v) !== v.nome ? ` title="${esc(v.nome)}"` : ''}>${I[v.ic]}<span>${nomeCurto(v)}</span>${sl ? `<span class="badge num" title="${sl.n} ${sl.txt}">${numSelo(sl.n)}</span>` : ''}</button>`;
   }
   pintar('nav', h);
-  { const sh = $('shell'); if (sh && sh.dataset.mod !== UI.modulo) sh.dataset.mod = UI.modulo; if (sh) sh.classList.toggle('mini', railMini()); }
+  { const sh = $('shell'); if (sh && sh.dataset.mod !== UI.modulo) sh.dataset.mod = UI.modulo; if (sh) sh.classList.toggle('oc-recolhido', railMini()); }
   pintar('who', DEMO
     ? `${mockSwitcher()}<details class="who-dd"><summary class="btn rail-btn">${I.config} Conta e tela</summary><div class="who-menu"><button class="btn rail-btn" data-go="avisos">${I.celular} Avisos</button>${histBtn()}<button class="btn rail-btn" data-act="velocidade">${I.relogio} Velocidade</button><button class="btn rail-btn" data-act="senha">${I.key} Senha</button><button class="btn rail-btn" data-act="logout">${I.out} Sair</button><button class="btn rail-btn" data-act="mockReset">Restaurar demonstração</button><a class="btn rail-btn" href="guia.html">Guia visual</a></div></details>`
     // Conta e tela (10/12/2026): Avisos, Velocidade, Senha, Tema e Sair ficam dentro do nome (toque no nome abre a lista).
