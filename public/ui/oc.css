@@ -1,0 +1,262 @@
+/* ============================================================================================================
+   OPERATION CONTROL — identidade visual do Dikma Operação (17/12/2026, projeto de reformulação visual do Eduardo).
+   Camada carregada depois de estilo.css e ui/padrao.css: troca só a aparência (cores, letras, bordas, espaços).
+   Nada de lógica aqui. Para voltar ao visual anterior basta tirar o <link> de ui/oc.css do index.html.
+   Cores da marca: azul-marinho #171943 · laranja #F36B21 · branco · cinza de fundo #F4F5F7 · grafite #252A3B.
+   Letras: Manrope (títulos e destaques), Inter (textos, formulários, navegação), IBM Plex Mono (números e dados).
+   Linguagem: editorial e técnica. Cantos retos (2-6 px), sem sombras decorativas, separadores finos, tabelas limpas,
+   um indicador principal por faixa, laranja só para o que é ativo ou pede ação.
+   ============================================================================================================ */
+:root{
+  --oc-navy:#171943; --oc-navy-2:#22255A; --oc-navy-3:#2E3170; --oc-orange:#F36B21; --oc-orange-ink:#C4501A;
+  --oc-bg:#F4F5F7; --oc-graphite:#252A3B; --oc-line:#DCDFE6; --oc-line-2:#E9EBF0; --oc-muted:#5E6477; --oc-muted-2:#8A90A2;
+  --bg:var(--oc-bg); --surface:#FFFFFF; --surface-2:#F8F9FB; --line:var(--oc-line); --line-2:var(--oc-line-2);
+  --ink:var(--oc-graphite); --ink-2:#454B5F; --ink-3:var(--oc-muted);
+  --rail:var(--oc-navy); --rail-2:var(--oc-navy-2); --rail-ink:#D5D7EA; --rail-ink-2:#8F93BE;
+  --navy:var(--oc-navy); --accent:var(--oc-orange); --accent-btn:var(--oc-orange-ink); --focus:#3B4BD8;
+  --shadow:none; --e1:none;
+  --f-display:"Manrope","Inter",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:4px; --r-s:3px; --r-m:4px; --r-l:6px;
+  --oc-mod:var(--oc-orange);
+}
+:root[data-theme="dark"]{
+  --oc-bg:#0F1024; --surface:#171933; --surface-2:#1C1F3D; --oc-line:#2B2F52; --oc-line-2:#23264A;
+  --ink:#E7E8F3; --ink-2:#B4B7CE; --ink-3:#8C90AE; --oc-graphite:#E7E8F3; --oc-muted:#8C90AE;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --oc-bg:#0F1024; --surface:#171933; --surface-2:#1C1F3D; --oc-line:#2B2F52; --oc-line-2:#23264A;
+  --ink:#E7E8F3; --ink-2:#B4B7CE; --ink-3:#8C90AE; --oc-graphite:#E7E8F3; --oc-muted:#8C90AE}}
+
+/* Personalidade dos módulos: a cor da faixa do topo e do marcador muda com a finalidade (atributo data-mod no #shell). */
+#shell[data-mod="operacao"],#shell[data-mod="bateria"],#shell[data-mod="sinter"]{--oc-mod:var(--oc-orange)}
+#shell[data-mod="medicao"]{--oc-mod:#3B4BD8}
+#shell[data-mod="rh"]{--oc-mod:#6B7290}
+#shell[data-mod="gestao"],#shell[data-mod="indicadores"]{--oc-mod:#0F8C8C}
+#shell[data-mod="seguranca"]{--oc-mod:#1E8A4C}
+#shell[data-mod="config"],#shell[data-mod="admin"]{--oc-mod:#252A3B}
+
+body{font-family:var(--f-body);font-size:14px;letter-spacing:-.003em;color:var(--ink);background:var(--bg)}
+h1,h2,h3,h4{font-family:var(--f-display);letter-spacing:-.01em}
+.num,.mono,td.n,th.n,td.r,.p-ind-v,.kpi .v,.c.num{font-variant-numeric:tabular-nums}
+
+/* ---------- Menu lateral ---------- */
+.rail{background:var(--oc-navy);border-right:1px solid #0E1030;padding:16px 10px 12px;gap:14px}
+.brand{padding:2px 8px 12px;border-bottom:1px solid rgba(255,255,255,.08);position:relative}
+.brand .prod b{font-family:var(--f-display);font-weight:800;letter-spacing:.14em;font-size:11px;color:var(--rail-ink-2)}
+.rail-mini{position:absolute;right:0;top:4px;width:30px;height:30px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.12);background:transparent;color:var(--rail-ink);border-radius:var(--r-s)}
+.rail-mini:hover{background:var(--oc-navy-2)}
+.rail-mini svg{width:16px;height:16px}
+.modbtn{border-radius:var(--r-m) !important;background:var(--oc-navy-2) !important;border:1px solid rgba(255,255,255,.08) !important}
+.modbtn .mi{border-radius:var(--r-s) !important}
+.modbtn b,.modmenu b{font-family:var(--f-display);font-weight:800;letter-spacing:.04em}
+.nav .grp{font-family:var(--f-body);font-weight:600;font-size:10.5px;letter-spacing:.14em;color:var(--rail-ink-2);padding:14px 10px 6px}
+.nav button{font-family:var(--f-body);font-size:13.5px;border-radius:var(--r-s);padding:8px 10px;color:var(--rail-ink)}
+.nav button svg{opacity:.85}
+.nav button[aria-current="page"]{background:rgba(243,107,33,.12);color:#fff;font-weight:600}
+.nav button[aria-current="page"] svg{color:var(--oc-orange);opacity:1}
+.nav button[aria-current="page"]::before{left:-10px;top:6px;bottom:6px;width:3px;background:var(--oc-orange);border-radius:0}
+.nav .badge{background:var(--oc-orange);font-family:var(--f-mono);font-weight:500;border-radius:2px}
+.who{border-top:1px solid rgba(255,255,255,.08);padding-top:10px}
+.who .me .av{border-radius:var(--r-s);background:var(--oc-orange);color:#fff;font-family:var(--f-display);font-weight:800}
+.rail-foot{font-family:var(--f-mono);font-size:10px;letter-spacing:.08em;color:var(--rail-ink-2);padding:6px 8px 0;text-transform:uppercase;display:flex;justify-content:space-between;gap:6px}
+.rail-foot b{color:var(--rail-ink);font-weight:500}
+
+/* Menu recolhido (só os ícones). Vale só no computador; no celular a barra de baixo continua igual. */
+@media (min-width:901px){
+  #shell.mini{grid-template-columns:64px minmax(0,1fr)}
+  #shell.mini .rail{padding:14px 8px;overflow-x:hidden}
+  #shell.mini .brand .logo,#shell.mini .brand .prod,#shell.mini .nav .grp,#shell.mini .nav button span,#shell.mini .modbtn .mt,#shell.mini .modbtn .chev,
+  #shell.mini .who,#shell.mini .rail-foot{display:none}
+  #shell.mini .brand{border:0;padding:0 0 8px;min-height:34px}
+  #shell.mini .rail-mini{position:static;margin:0 auto}
+  #shell.mini .rail-mini svg{transform:rotate(180deg)}
+  #shell.mini .nav button{justify-content:center;padding:10px 0}
+  #shell.mini .nav button .badge{position:absolute;top:2px;right:2px;font-size:9px;padding:0 4px;line-height:14px}
+  #shell.mini .modbtn{justify-content:center;padding:6px !important}
+}
+@media (max-width:900px){.rail-mini{display:none}}
+
+/* ---------- Cabeçalho da página ---------- */
+.top{background:var(--surface);border-bottom:1px solid var(--line);box-shadow:inset 0 3px 0 var(--oc-mod);backdrop-filter:none;padding:14px 28px 12px}
+.top h1{font-family:var(--f-display);font-weight:800;font-size:24px;letter-spacing:-.02em;text-transform:none;line-height:1.1}
+.top h1 small{font-family:var(--f-body);font-weight:400;font-size:12.5px;color:var(--ink-3);letter-spacing:0;margin-top:3px}
+.fbarra{background:var(--surface);border-bottom:1px solid var(--line)}
+
+/* ---------- Cartões e blocos: menos caixa, mais composição ---------- */
+.card{border:1px solid var(--line);border-radius:var(--r-l);box-shadow:none;background:var(--surface)}
+.card>header{border-bottom:1px solid var(--line-2)}
+.card>header h2{font-family:var(--f-display);font-weight:800;font-size:15px;letter-spacing:-.005em;text-transform:none}
+.card>header p{font-size:12.5px}
+.mcard,.facard,.lcard{border-radius:var(--r-m);box-shadow:none}
+.gatecard{border-radius:var(--r-l);box-shadow:none}
+.gatecard::before{background:var(--oc-orange);animation:none}
+
+/* ---------- Indicadores: um principal por faixa, números em fonte técnica ---------- */
+.p-inds{gap:0;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);overflow:hidden}
+.p-ind{border:0;border-radius:0;box-shadow:none;border-left:1px solid var(--line-2);padding:14px 18px;background:transparent}
+.p-ind:first-child{border-left:0;background:var(--oc-navy);color:#fff}
+.p-ind:first-child .p-ind-rot,.p-ind:first-child .p-ind-pe,.p-ind:first-child .p-ind-v small{color:#B9BCDD}
+.p-ind-rot{font-family:var(--f-body);font-size:10.5px;font-weight:600;letter-spacing:.12em}
+.p-ind-v{font-family:var(--f-mono);font-weight:500;font-size:30px;letter-spacing:-.02em}
+.p-ind-v small{font-family:var(--f-mono);font-size:14px}
+.kpis{border-radius:var(--r-l)}
+.kpi .v{font-family:var(--f-mono);font-weight:500;letter-spacing:-.02em}
+
+/* ---------- Tabelas técnicas ---------- */
+table{font-size:13px}
+th{background:var(--surface-2);font-family:var(--f-body);font-size:10.5px;font-weight:600;letter-spacing:.1em;color:var(--oc-muted);border-bottom:1px solid var(--line);padding:8px 10px}
+td{border-bottom:1px solid var(--line-2)}
+td.n,td.r,td.num,.mdg td.n{font-family:var(--f-mono);font-size:12.5px}
+@media (hover:hover){table:not(.mdg) tbody tr:hover>td{background:#F7F8FB}}
+
+/* ---------- Botões, filtros e formulários ---------- */
+.btn{border-radius:var(--r-s);font-family:var(--f-body);font-weight:500;border-color:var(--line);box-shadow:none}
+.btn.pri{background:var(--oc-orange-ink);border-color:var(--oc-orange-ink);color:#fff;font-weight:600}
+.btn.pri:hover{background:#AE4615}
+.btn.ghost{border-color:transparent}
+.in,select.in,input.in,textarea.in{border-radius:var(--r-s);font-family:var(--f-body);border-color:var(--line)}
+.in:focus{border-color:var(--oc-navy);outline:2px solid rgba(23,25,67,.15);outline-offset:0}
+.sel>span,label.sel span:first-child{font-family:var(--f-body);font-weight:600;font-size:10.5px;letter-spacing:.1em;color:var(--oc-muted)}
+.seg{border-radius:var(--r-m);background:var(--surface-2);border:1px solid var(--line);padding:3px;box-shadow:none}
+.seg button{border-radius:var(--r-s);font-family:var(--f-body);font-weight:500}
+.seg button[aria-selected="true"]{background:var(--oc-navy);color:#fff;box-shadow:none}
+.pill,.tag,.etq,.badge{border-radius:2px}
+.pill{font-family:var(--f-body);font-weight:500}
+
+/* ---------- Alertas, avisos, janelas, abas, vazio e carregando ---------- */
+.omav{border-radius:var(--r-m);box-shadow:none;border:1px solid #E8C9A6;border-left:4px solid var(--oc-orange);background:#FFF8F2}
+.err{color:#B42318}
+.ok-box{border-radius:var(--r-m)}
+.sheet,.modal,.dlg,.popup{border-radius:var(--r-l) !important;box-shadow:0 20px 50px rgba(10,12,40,.25) !important}
+.sheet h2,.modal h2{font-family:var(--f-display);font-weight:800}
+.abas button,[role="tab"]{font-family:var(--f-body)}
+.card .empty,.body>.empty,#view>.empty{border-radius:var(--r-m);border-style:solid;border-width:1px;background:var(--surface-2)}
+.card .empty:not(.small)::before,.body>.empty:not(.small)::before,#view>.empty:not(.small)::before{border-radius:var(--r-s)}
+.toast{border-radius:var(--r-m) !important;font-family:var(--f-body)}
+
+/* ============================================================================================================
+   PILOTO: Operação › Apontar (validar antes de levar às outras telas)
+   ============================================================================================================ */
+/* Abas Dia / Semana / Mês / Melhorias: régua de abas com sublinhado laranja, sem caixa */
+.seg.apper{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;gap:4px;width:100%;max-width:none}
+.seg.apper button{background:transparent;border-radius:0;padding:10px 14px;font-family:var(--f-display);font-weight:700;font-size:14px;color:var(--oc-muted);border-bottom:3px solid transparent;margin-bottom:-1px;flex:0 0 auto}
+.seg.apper button[aria-selected="true"]{background:transparent;color:var(--ink);border-bottom-color:var(--oc-orange)}
+/* Áreas e rotas: chips técnicos com contador em fonte mono */
+.rchip{border-radius:var(--r-s);font-family:var(--f-body);font-weight:500;border:1px solid var(--line);background:var(--surface)}
+.rchip .c{font-family:var(--f-mono);font-size:11px;color:var(--oc-muted)}
+.rchip[aria-pressed="true"],.rchip.on,.rchip[aria-current="true"],.rchip[aria-selected="true"]{background:var(--oc-navy);border-color:var(--oc-navy);color:#fff}
+.rchip[aria-pressed="true"] .c,.rchip.on .c,.rchip[aria-current="true"] .c,.rchip[aria-selected="true"] .c{color:#B9BCDD}
+/* Dias da semana: régua de dias */
+.dayscroll{gap:0;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);width:max-content;max-width:100%;overflow-x:auto}
+.dbtn{border:0;border-right:1px solid var(--line-2);border-radius:0;background:transparent;min-width:58px;box-shadow:none}
+.dbtn:last-child{border-right:0}
+.dbtn b,.dbtn .d,.dbtn strong{font-family:var(--f-mono);font-weight:500}
+.dbtn[aria-pressed="true"],.dbtn.on,.dbtn[aria-current="true"],.dbtn[aria-selected="true"]{background:var(--oc-navy);color:#fff}
+.dbtn.hoje{box-shadow:inset 0 -3px 0 var(--oc-orange)}
+/* Barra da rota: título técnico e medidor fino */
+.apbar{border-radius:var(--r-l);box-shadow:none;border-left:4px solid var(--oc-navy)}
+.apbar b,.apbar h2,.apbar h3{font-family:var(--f-display);font-weight:800}
+.meter,.lc-bar{border-radius:0 !important;height:6px}
+.meter>*,.lc-bar>*{border-radius:0 !important}
+/* Locais: fichas de execução em grade, com faixa de situação à esquerda */
+.lclista{gap:10px}
+.lcard{border:1px solid var(--line);border-left:4px solid var(--oc-muted-2);border-radius:var(--r-m);box-shadow:none;background:var(--surface)}
+.lcard .lc-top{font-family:var(--f-display);font-weight:800;letter-spacing:-.005em}
+.lcard .lc-p,.lcard .lc-num{font-family:var(--f-mono);font-weight:500}
+.lcard .pill{border-radius:2px;font-size:11px}
+.aplead{font-size:12.5px;color:var(--oc-muted)}
+
+/* Ajustes do piloto (conferidos em 1366 e 390 px) */
+.rail .brand .prod b{font-size:10.5px;letter-spacing:.2em;font-weight:800}
+.rail-foot{flex-direction:column;gap:2px;white-space:nowrap}
+.seg.apper{display:flex;overflow-x:auto}
+.lcard .lc-num{font-family:var(--f-body);font-size:12px;color:var(--oc-muted)}
+.lcard .lc-p{font-size:15px}
+@media (max-width:900px){
+  .dbtn{min-width:48px;padding-left:2px;padding-right:2px}
+  .seg.apper button{padding:10px 10px;font-size:13.5px}
+  .top{box-shadow:inset 0 3px 0 var(--oc-mod)}
+}
+@media (max-width:900px){
+  .tabbar{border-top:1px solid var(--line);box-shadow:none;background:var(--surface)}
+  .tabbar button{font-family:var(--f-body);font-weight:500}
+  .tabbar button[aria-current="page"]{color:var(--oc-navy)}
+  .tabbar button[aria-current="page"]::before{content:"";position:absolute;top:-1px;left:22%;right:22%;height:3px;background:var(--oc-orange)}
+  .tabbar .big span.ic{border-radius:var(--r-m) !important}
+}
+
+/* ============================================================================================================
+   EXPANSÃO A TODOS OS MÓDULOS (17/12/2026, piloto aprovado pelo Eduardo)
+   ============================================================================================================ */
+/* ---------- Componentes comuns (ui/padrao.js e telas antigas) ---------- */
+.p-etq{border-radius:2px;font-family:var(--f-body);font-weight:600;font-size:11.5px;padding:4px 8px;letter-spacing:.01em}
+.p-etq::before{border-radius:1px;width:6px;height:6px}
+.pill,.tag{font-size:11.5px;letter-spacing:.01em}
+.p-tabela{border-radius:var(--r-l);border-color:var(--line)}
+.p-tabela th{font-family:var(--f-body);font-size:10.5px;font-weight:600;letter-spacing:.1em;color:var(--oc-muted)}
+.p-tabela .n{font-family:var(--f-mono);font-size:12.5px}
+.p-tabela tbody tr:hover td{background:#F7F8FB}
+.p-recolhe{border-radius:var(--r-l);border-color:var(--line)}
+.p-recolhe>summary{font-family:var(--f-display);font-weight:700;font-size:14px}
+.p-recolhe>summary::before{content:"";width:0;height:0;border-left:5px solid var(--oc-orange);border-top:4px solid transparent;border-bottom:4px solid transparent}
+.p-abas{border-bottom:1px solid var(--line)}
+.p-abas button{font-family:var(--f-display);font-weight:700;font-size:14px;border-bottom-width:3px}
+.p-abas button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--oc-orange)}
+.kpis{gap:0;background:var(--surface);border-color:var(--line)}
+.kpi{border-left:1px solid var(--line-2)}
+.kpi:first-child{border-left:0}
+.kpi .lbl,.kpi .s{font-family:var(--f-body)}
+.kpi .lbl{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--oc-muted)}
+.kpi.hero{background:var(--oc-navy);color:#fff}
+.kpi.hero .lbl,.kpi.hero .s{color:#B9BCDD}
+.legend i{border-radius:1px}
+.bars{gap:10px}
+.barrow .p{font-family:var(--f-mono);font-weight:500;font-size:18px}
+.barrow .n{font-family:var(--f-body)}
+.mchip span{border-radius:var(--r-s);font-family:var(--f-body)}
+.mchip span::before{border-radius:1px}
+.mchip input:checked+span{background:var(--oc-navy);border-color:var(--oc-navy);color:#fff}
+.mchip input:checked+span::before{background:var(--oc-orange);border-color:var(--oc-orange)}
+.filters .in,.lbar .in{min-height:38px}
+.srch .in{border-radius:var(--r-s)}
+.pitem{padding:11px 0}
+.pitem .t{font-family:var(--f-body);font-weight:600}
+.pitem.aberta{border-left-width:4px}
+table.tcard td.tc-t b{font-family:var(--f-body)}
+.empty{font-family:var(--f-body)}
+.paper{border-radius:0}
+
+/* ---------- Operação: execução e acompanhamento (estado à esquerda, ação em laranja) ---------- */
+#shell[data-mod="operacao"] .pitem,#shell[data-mod="bateria"] .pitem,#shell[data-mod="sinter"] .pitem{border-left:3px solid transparent;padding-left:10px}
+#shell[data-mod="operacao"] .pitem:hover,#shell[data-mod="bateria"] .pitem:hover,#shell[data-mod="sinter"] .pitem:hover{border-left-color:var(--oc-orange);background:#FBFBFD}
+#shell[data-mod="operacao"] .card>header h2::before,#shell[data-mod="bateria"] .card>header h2::before,#shell[data-mod="sinter"] .card>header h2::before{content:"";display:inline-block;width:8px;height:8px;background:var(--oc-orange);margin-right:8px;vertical-align:1px}
+
+/* ---------- Medição: conferência e precisão (grade técnica, números em mono, linhas finas) ---------- */
+#shell[data-mod="medicao"] .mdg{font-family:var(--f-mono);font-size:11.5px}
+#shell[data-mod="medicao"] .mdg th,#shell[data-mod="medicao"] .mdg td{border-color:var(--line-2)}
+#shell[data-mod="medicao"] .mdg thead th{font-family:var(--f-body);font-size:10.5px;letter-spacing:.06em;color:var(--oc-muted);background:#F3F5FA}
+#shell[data-mod="medicao"] .mdg .mdg-f{font-family:var(--f-body);font-size:12px}
+#shell[data-mod="medicao"] .mdg-tot th,#shell[data-mod="medicao"] .mdg-tot td{background:#EEF0FA;border-top:2px solid #3B4BD8}
+#shell[data-mod="medicao"] .card>header{border-bottom:2px solid #3B4BD8}
+#shell[data-mod="medicao"] .p-ind:first-child{background:#1D2560}
+#shell[data-mod="medicao"] .mdc-tit{font-family:var(--f-display);font-weight:800;letter-spacing:.02em}
+
+/* ---------- RH: informações cadastrais e pessoas (tabela de cadastro limpa, nomes em destaque) ---------- */
+#shell[data-mod="rh"] table td b,#shell[data-mod="rh"] .tc-t b{font-weight:600;color:var(--ink)}
+#shell[data-mod="rh"] td{padding-top:10px;padding-bottom:10px}
+#shell[data-mod="rh"] .p-ind:first-child{background:var(--oc-graphite)}
+#shell[data-mod="rh"] .card>header{background:#FAFAFB}
+
+/* ---------- Gestão e Indicadores: resultados (números grandes, metas e barras) ---------- */
+#shell[data-mod="gestao"] .p-ind-v,#shell[data-mod="indicadores"] .p-ind-v{font-size:34px}
+#shell[data-mod="gestao"] .p-ind:first-child,#shell[data-mod="indicadores"] .p-ind:first-child{background:#0B4F57}
+#shell[data-mod="indicadores"] .card>header{border-bottom:2px solid #0F8C8C}
+#shell[data-mod="indicadores"] .barrow .p{color:#0B4F57}
+
+/* ---------- Segurança: prevenção e acompanhamento (verde de segurança, lista de registros) ---------- */
+#shell[data-mod="seguranca"] .p-ind:first-child{background:#14532D}
+#shell[data-mod="seguranca"] .card>header{border-bottom:2px solid #1E8A4C}
+.ses-lin{border-radius:0 !important;border-left:3px solid transparent !important}
+.ses-lin:hover{border-left-color:#1E8A4C !important}
