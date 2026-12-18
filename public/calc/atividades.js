@@ -118,9 +118,9 @@ export const aprovDe = (doc, pid, k) => ((DB.cache.aprov || {})[doc.id] || {})[p
 // Validação das fotos (separada da aprovação): só o Técnico de Processo do conjunto ou o administrador. As regras conferem.
 export const valFotosDe = (doc, pid, k) => ((DB.cache.vfotos || {})[doc.id] || {})[pid + '|' + k] || null;
 export const validaFotos = area => !!ME && (isAdmin() || (aprovaTodas(perfil('operacao')) && AREAS.includes(area)));
-export function validarFotos(doc, pids, k, desfazer = false) {
+export function validarFotos(doc, pids, k, desfazer = false, extra = null) {
   if (!pids.length) return;
-  Promise.resolve(DB.setValFotos(doc.id, doc.area, doc.mes, pids.map(pid => pid + '|' + k), desfazer)).catch(() => toast(desfazer ? 'Não foi possível desfazer a validação' : 'Não foi possível validar as fotos'));
+  Promise.resolve(DB.setValFotos(doc.id, doc.area, doc.mes, pids.map(pid => pid + '|' + k), desfazer, extra)).catch(() => toast(desfazer ? 'Não foi possível desfazer a validação' : 'Não foi possível validar as fotos'));
   mudouDados();
 }
 // 'pend' (aguardando) · 'ok' (aprovada) · 'dev' (devolvida ao líder) · null (nada a aprovar)

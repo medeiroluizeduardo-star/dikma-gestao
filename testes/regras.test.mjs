@@ -2539,3 +2539,16 @@ test('Pré-uso (preuso, preusoFoto, crachas): celular de campo grava; Operação
   await assertSucceeds(updateDoc(doc(db('eqOpLider'), 'preusoExt', 'x1'), { visto: { por: 'eqOpLider', nome: 'L', em: 1 } }), 'o líder dá o visto');
   await assertFails(updateDoc(doc(db('eqOpLider'), 'preusoExt', 'x1'), { st: 'ok' }), 'ninguém muda as respostas');
 });
+test('SESMT: DCP com participantes e a ação da providência no mesmo lote; troca de capacete', async () => {
+  const dR = db('segReg'); const b = writeBatch(dR);
+  b.set(doc(dR, 'sesacoes', 'DA1'), sesAcao('segReg', { origem: { tipo: 'dcp', id: 'D1', rot: 'DCP: Queda' }, item: 3 }));
+  b.set(doc(dR, 'sesreg', 'D1'), sesReg('segReg', { tipo: 'dcp', status: 'concluida', ocorr: 'Queda de material', empresa: 'Empresa X', pergs: [{ p: 'Pergunta', r: 'Resposta', acao: 'DA1' }], pessoas: [{ mat: '1', nome: 'PESSOA UM', area: 'PÁTIO DE CARVÃO' }] }));
+  await assertSucceeds(b.commit());
+  await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'D2'), sesReg('segReg', { tipo: 'dcp', ocorr: '', pergs: [], pessoas: [] })), 'DCP sem ocorrência');
+  await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'D3'), sesReg('segReg', { tipo: 'dcp', ocorr: 'X', pessoas: Array.from({ length: 81 }, () => ({ nome: 'A' })) })), 'no máximo 80 participantes');
+  await assertSucceeds(updateDoc(doc(db('segReg'), 'sesreg', 'D1'), { empresa: 'Empresa Y', ...SES_MARCA('segReg') }), 'o autor corrige o DCP no mesmo dia');
+  await assertSucceeds(setDoc(doc(db('segReg'), 'sesreg', 'C1'), sesReg('segReg', { tipo: 'cap', status: 'aberta', colab: 'PESSOA NOVA', mat: '', troca: '', nota: '' })));
+  await assertSucceeds(updateDoc(doc(db('segReg'), 'sesreg', 'C1'), { troca: '2026-12-15', nota: 140, status: 'concluida', ...SES_MARCA('segReg') }), 'o autor registra a troca');
+  await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'C2'), sesReg('segReg', { tipo: 'cap', colab: '', troca: '' })), 'sem colaborador');
+  await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'C3'), sesReg('segReg', { tipo: 'cap', colab: 'A', nota: 'dez' })), 'nota é número');
+});

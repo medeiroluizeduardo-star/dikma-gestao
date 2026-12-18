@@ -2859,6 +2859,7 @@ details.conf-f>summary{cursor:pointer}
 .fs-val{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .fs-val{flex-direction:column;align-items:stretch;gap:6px}
 .fs-vl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.fs-rec{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 260px}.fs-rec .in{flex:1 1 200px;min-width:0}
 .fs-vr{font-size:var(--t-12,12px);font-weight:600;color:var(--ink-3);min-width:11em}
 .fs-val .pill{white-space:normal;line-height:1.35}
 .fs-sec h4{margin:0 0 6px;font-size:var(--t-13);text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2)}
@@ -3007,3 +3008,7 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .p-ind-rot{letter-spacing:.06em}
 .card>header h2{letter-spacing:.005em}
 .btn{border-radius:var(--r-s)}
+/* SESMT › DCP: participantes em linha (registro, nome, área) */
+.ses-pessoas { display: grid; gap: 6px; }
+.ses-pessoa { display: grid; grid-template-columns: 28px 110px minmax(0, 1fr) 160px auto; gap: 6px; align-items: center; }
+@media (max-width: 640px) { .ses-pessoa { grid-template-columns: 24px minmax(0, 1fr) auto; } .ses-pessoa input[id^="ses_pm"], .ses-pessoa input[id^="ses_pa"] { grid-column: 2; } .ses-pessoa input[id^="ses_pn"] { grid-column: 2; grid-row: 1; } .ses-pessoa .btn { grid-column: 3; grid-row: 1; } }

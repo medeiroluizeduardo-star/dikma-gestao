@@ -96,6 +96,8 @@ export const VIEWS = [
   { id: 'sesfps', nome: 'Inspeção FPS', ic: 'lupa', grp: 'SESMT', mod: 'seguranca', sup: true, tela: 'SE', junto: 'sesinsp' },
   { id: 'sescant', nome: 'Inspeção de canteiro', ic: 'grade', grp: 'SESMT', mod: 'seguranca', sup: true, tela: 'SE', junto: 'sesinsp' },
   { id: 'sescam', nome: 'Caminhada segura', ic: 'apontar', grp: 'SESMT', mod: 'seguranca', sup: true, tela: 'SE' },
+  { id: 'sesdcp', nome: 'DCP', ic: 'nota', grp: 'SESMT', mod: 'seguranca', sup: true, tela: 'SE' },
+  { id: 'sescap', nome: 'Troca de capacete', ic: 'capacete', grp: 'SESMT', mod: 'seguranca', sup: true, tela: 'SE' },
   { id: 'sestrab', nome: 'Plano de trabalho', ic: 'agenda', grp: 'SESMT', mod: 'seguranca', sup: true, tela: 'SE', junto: 'sesplan' },
   { id: 'sesplano', nome: 'Plano de segurança', ic: 'plano', grp: 'SESMT', mod: 'seguranca', sup: true, tela: 'SE', junto: 'sesplan' },
   // ---- Segurança: registros de interação e de anomalia (telas/seguranca.js) ----
@@ -215,6 +217,8 @@ export const SUB_S = {
   sesfps: 'Inspeções FPS com o checklist da empresa: o que não estiver conforme vira ação',
   sescant: '5S, NR-18 e NR-24 com checklist e % de conformidade: o que não estiver conforme vira ação',
   sescam: 'Caminhadas de segurança: boas práticas, desvios e as ações geradas',
+  sesdcp: 'Divulgação com Participação: a ocorrência, as 5 perguntas, os participantes e as ações',
+  sescap: 'Colaboradores novos na área: líder, início, troca do capacete, nota e ranking',
   sestrab: 'Atividades do SESMT programadas na semana e no mês: previstas, realizadas e atrasadas',
   sesplano: 'Planos de segurança em etapas: andamento, prazos, indicadores e metas',
   sescheck: 'Itens das inspeções FPS, 5S, NR-18 e NR-24 e o requisito interno de cada um'

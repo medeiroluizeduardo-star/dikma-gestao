@@ -52,10 +52,14 @@ export async function gerarOM(o) {
 async function gerarLimpeza(o) {
   const { k, de, ate, area = '', rota = '' } = o; const prog = o.progresso || (() => {});
   const areas = area ? [area] : null;
-  const [semanas, mod, base] = await Promise.all([o.semanas || DB.semanasPeriodo(k, FA.mesesDasSemanas(de, ate)), import('./fotos-pptx-limpeza.js'), import('./fotos-pptx.js')]);
-  const rel = FA.montarRelatorio({ semanas, plano: planoDe(k), fotos: FA.noRelatorio(FA.doTipo(o.fotos, 'ativ'), o.fora), de, ate, hoje: TODAY, rota, areas });
+  const meses = FA.mesesDasSemanas(de, ate);
+  const [semanas, vf, mod, base] = await Promise.all([o.semanas || DB.semanasPeriodo(k, meses), DB.valFotosPeriodo(k, meses), import('./fotos-pptx-limpeza.js'), import('./fotos-pptx.js')]);
+  // só as fotos que o técnico de processo validou (as "não validadas" e as que ainda aguardam ficam de fora)
+  const todas = FA.noRelatorio(FA.doTipo(o.fotos, 'ativ'), o.fora); const validas = FA.soValidadas(todas, vf);
+  if (todas.length && !validas.length) throw new Error('Nenhuma foto validada pelo técnico de processo no período e na área escolhidos. Valide as fotos em Apontar › Fotos do local.');
+  const rel = FA.montarRelatorio({ semanas, plano: planoDe(k), fotos: validas, de, ate, hoje: TODAY, rota, areas });
   const regs = FA.registrosFeitos(rel.grupos);
-  if (!regs.length) throw new Error('Nenhuma foto de atividade marcada como feita (Realizada ou Extra) no período e na área escolhidos.');
+  if (!regs.length) throw new Error('Nenhuma foto validada de atividade marcada como feita (Realizada ou Extra) no período e na área escolhidos.');
   prog(0, 0, 'Carregando a biblioteca do PowerPoint…');
   const [img] = await Promise.all([base.imagensModelo(), base.carregarBiblioteca()]);
   const lim = FA.limitarFotos(regs, FA.MAX_FOTOS_PPTX);
@@ -170,7 +174,7 @@ export function abrirRelatorioArea(opc = {}) {
     const ativ = !st || st.value === 'ativ';
     if (ol) ol.hidden = ativ;
     if (ol) ol.hidden = ativ || st.value === 'ml' || st.value === 'qz';
-    if (aj) aj.textContent = ativ ? 'Só as fotos das atividades que o líder marcou como feitas (Realizada ou Extra), com o local, a data e o que foi feito. Separado por rota.'
+    if (aj) aj.textContent = ativ ? 'Só as fotos validadas pelo técnico de processo, das atividades que o líder marcou como feitas (Realizada ou Extra), com o local, a data e o que foi feito. Separado por rota.'
       : st.value === 'ml' ? 'As melhorias que os líderes registraram no Apontar › Melhorias, com as fotos do antes e do depois. Separado por área.'
       : st.value === 'qz' ? 'As quedas lançadas na Queda zero que têm foto, com o local, o motivo, as toneladas e os equipamentos. Separado por área; a Queda da semana de cada área vem primeiro, com o selo ★.' : '';
   };
