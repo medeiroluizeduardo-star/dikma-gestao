@@ -5,7 +5,7 @@
 // aparelho e só o que mudou no servidor); os demais pedem só o que as regras deixam: os próprios registros, as ações
 // em que são responsáveis e, o supervisor, os da área.
 import { doc, setDoc, updateDoc, collection, query, where, writeBatch, serverTimestamp } from '../vendor/firebase.js';
-import { veTudoU, criaU } from '../contas/sesmt.js';
+import { veTudoU, criaU, listaItens } from '../contas/sesmt.js';
 import { supConjs } from '../contas/segcalc.js';
 import { interno as I } from './data.js';
 
@@ -62,7 +62,7 @@ export function sesSalvarReg(atual, dados, fotos = [], acoesNovas = []) {
   const r = atual ? doc(I.db, 'sesreg', atual.id) : doc(collection(I.db, 'sesreg'));
   const b = writeBatch(I.db); const x = { ...dados };
   if (x.data) x.mes = x.data.slice(0, 7);
-  const tipo = x.tipo || (atual && atual.tipo); const lista = tipo === 'cam' ? 'obs' : 'itens';
+  const tipo = x.tipo || (atual && atual.tipo); const lista = listaItens(tipo);
   if (acoesNovas.length) x[lista] = (x[lista] || (atual && atual[lista]) || []).map(o => ({ ...o }));
   for (const a of acoesNovas) {
     const ar = doc(collection(I.db, 'sesacoes'));

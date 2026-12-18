@@ -1174,19 +1174,23 @@ service cloud.firestore {
         && d.por is string && txtOk(d, 'porNome', 0, 120);
     }
     function sesRegOk(d) {
-      return sesBase(d, d.data) && d.mes == d.data.split('-')[0] + '-' + d.data.split('-')[1] && d.tipo in ['sopsif', 'fps', 'cant', 'cam', 'trab', 'plano']
+      return sesBase(d, d.data) && d.mes == d.data.split('-')[0] + '-' + d.data.split('-')[1] && d.tipo in ['sopsif', 'fps', 'cant', 'cam', 'trab', 'plano', 'dcp', 'cap']
         && d.keys().hasOnly(['tipo', 'cat', 'data', 'mes', 'hora', 'area', 'conj', 'local', 'num', 'desc', 'resp', 'respUid', 'plano', 'prazo', 'status', 'conclEm',
           'itens', 'pct', 'obs', 'obsG', 'partic', 'recom', 'ativ', 'freq', 'nome', 'obj', 'inds', 'metas', 'etapas', 'pctExec',
+          'ocorr', 'empresa', 'pergs', 'pessoas', 'colab', 'mat', 'troca', 'nota',
           'fotos', 'minis', 'hist', 'por', 'porNome', 'em', 'atualizadoEm', 'atualizadoPor', 'apagado'])
         && txtOk(d, 'num', 0, 40) && txtOk(d, 'desc', 0, 3000) && txtOk(d, 'local', 0, 120) && txtOk(d, 'nome', 0, 200) && txtOk(d, 'ativ', 0, 200)
         && d.get('itens', []) is list && d.get('itens', []).size() <= 80 && d.get('etapas', []) is list && d.get('etapas', []).size() <= 40
         && (d.tipo != 'cant' || d.get('cat', '') in ['s5', 'nr18', 'nr24'])
-        && (d.tipo != 'cam' || (d.get('obs', []) is list && d.get('obs', []).size() <= 40));
+        && (d.tipo != 'cam' || (d.get('obs', []) is list && d.get('obs', []).size() <= 40))
+        && (d.tipo != 'dcp' || (txtOk(d, 'ocorr', 1, 200) && txtOk(d, 'empresa', 0, 120) && d.get('pergs', []) is list && d.get('pergs', []).size() <= 10
+            && d.get('pessoas', []) is list && d.get('pessoas', []).size() <= 80))
+        && (d.tipo != 'cap' || (txtOk(d, 'colab', 1, 120) && txtOk(d, 'mat', 0, 30) && d.get('troca', '') is string && (d.get('nota', '') == '' || d.get('nota', '') is number)));
     }
     function sesAcaoOk(d) {
       return sesBase(d, d.aberta) && d.keys().hasOnly(['origem', 'item', 'desc', 'area', 'conj', 'resp', 'respUid', 'aberta', 'prazo', 'status', 'evid', 'conclEm',
           'fotos', 'minis', 'hist', 'por', 'porNome', 'em', 'atualizadoEm', 'atualizadoPor', 'apagado'])
-        && d.origem is map && d.origem.get('tipo', '') in ['sopsif', 'fps', 'cant', 'cam', 'trab', 'plano', 'avulsa']
+        && d.origem is map && d.origem.get('tipo', '') in ['sopsif', 'fps', 'cant', 'cam', 'trab', 'plano', 'dcp', 'avulsa']
         && txtOk(d, 'desc', 1, 2000) && txtOk(d, 'resp', 1, 120) && txtOk(d, 'evid', 0, 2000)
         && d.prazo is string && d.prazo.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
     }
@@ -1210,7 +1214,7 @@ service cloud.firestore {
         && request.resource.data.por == resource.data.por && request.resource.data.em == resource.data.em && request.resource.data.tipo == resource.data.tipo
         && (segTrata()
             || (segRegistra() && resource.data.por == request.auth.uid
-                && (resource.data.tipo in ['fps', 'cant', 'cam'] ? request.time < resource.data.em + duration.value(24, 'h') : !sesFinal(resource.data.status))));
+                && (resource.data.tipo in ['fps', 'cant', 'cam', 'dcp'] ? request.time < resource.data.em + duration.value(24, 'h') : !sesFinal(resource.data.status))));
       allow delete: if false;
     }
     match /sesacoes/{id} {

@@ -3007,3 +3007,7 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .p-ind-rot{letter-spacing:.06em}
 .card>header h2{letter-spacing:.005em}
 .btn{border-radius:var(--r-s)}
+/* SESMT › DCP: participantes em linha (registro, nome, área) */
+.ses-pessoas { display: grid; gap: 6px; }
+.ses-pessoa { display: grid; grid-template-columns: 28px 110px minmax(0, 1fr) 160px auto; gap: 6px; align-items: center; }
+@media (max-width: 640px) { .ses-pessoa { grid-template-columns: 24px minmax(0, 1fr) auto; } .ses-pessoa input[id^="ses_pm"], .ses-pessoa input[id^="ses_pa"] { grid-column: 2; } .ses-pessoa input[id^="ses_pn"] { grid-column: 2; grid-row: 1; } .ses-pessoa .btn { grid-column: 3; grid-row: 1; } }

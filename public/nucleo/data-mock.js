@@ -7,7 +7,7 @@ import { codLider, matsPorNome, matDaPessoa, pontoParaMedicao } from '../contas/
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
 import { veRegSeg, fotosDoReg } from '../contas/segcalc.js';
 import { TIPOS_INSP, notaInsp } from '../contas/inspecoes.js';
-import { veU as veSesU, CHECK_PADRAO, conformidade, origemDe, novaAcao } from '../contas/sesmt.js';
+import { veU as veSesU, CHECK_PADRAO, conformidade, origemDe, novaAcao, listaItens, PERGUNTAS_DCP } from '../contas/sesmt.js';
 import { aplicarCampos } from '../contas/limpeza.js';
 import { mapaFeriados, aplicarNaSemana } from '../contas/feriados.js';
 import { incrementosFt, cfgFotos, metaFoto, refCel } from '../contas/fotos.js';
@@ -1131,7 +1131,7 @@ export async function segExcluir(col, r) {
 // ---------- SESMT e Segurança (demonstração) ----------
 // Registros e ações de exemplo (nomes fictícios), guardados só neste navegador. Cada pessoa vê o que as regras
 // deixariam ver (contas/sesmt.js › veU). Os registros "apagados" (só o administrador) ficam marcados, como no banco.
-const LSE = 'coqueria-demo-sesmt-v1';
+const LSE = 'coqueria-demo-sesmt-v2';
 let SES = null, sesVer = 0, sesMemo = { k: '', v: null };
 const sesPersist = () => { try { localStorage.setItem(LSE, JSON.stringify(SES)); } catch (e) { /* sem espaço: fica só nesta aba */ } };
 const sesCh = () => { sesVer++; sesPersist(); changed(); };
@@ -1156,7 +1156,13 @@ function sesExemplo() {
     base('sr10', 'trab', dia(-4), BAT, { ativ: 'DDS com o turno B', desc: 'Tema: trabalho em altura.', resp: 'Técnico de Segurança', respUid: 'segr', prazo: dia(-3), freq: '', status: 'aberta', conclEm: '' }),
     base('sr11', 'trab', dia(6), BAT, { ativ: 'Auditoria de permissões de trabalho', desc: '', resp: 'Técnico de Segurança', respUid: 'segr', prazo: dia(8), freq: 'mensal', status: 'aberta', conclEm: '' }),
     { ...base('sr12', 'plano', dia(-30), PAT, { nome: 'Zero queda de altura nas passarelas', obj: 'Eliminar os pontos de queda nas passarelas do pátio.', desc: 'Levantamento, correção e padrão de inspeção.', resp: 'Supervisor da Preparação (Segurança)', respUid: 'segt', prazo: dia(30), inds: 'Pontos de queda corrigidos', metas: '100% dos pontos corrigidos até o prazo', status: 'andamento',
-      etapas: [{ t: 'Levantar os pontos de risco', resp: 'Técnico de Segurança', prazo: dia(-20), feita: true }, { t: 'Corrigir guarda-corpos', resp: 'Manutenção', prazo: dia(-1), feita: false }, { t: 'Criar a inspeção semanal', resp: 'Técnico de Segurança', prazo: dia(15), feita: false }] }), ...ADM }
+      etapas: [{ t: 'Levantar os pontos de risco', resp: 'Técnico de Segurança', prazo: dia(-20), feita: true }, { t: 'Corrigir guarda-corpos', resp: 'Manutenção', prazo: dia(-1), feita: false }, { t: 'Criar a inspeção semanal', resp: 'Técnico de Segurança', prazo: dia(15), feita: false }] }), ...ADM },
+    base('sr13', 'dcp', dia(-5), BAT, { ocorr: 'Queda de material em área de terceiros', empresa: 'Empresa de exemplo', resp: 'Supervisor da Preparação (Segurança)', respUid: 'segt', status: 'concluida',
+      pergs: PERGUNTAS_DCP.map((p, k) => ({ p, r: ['Sim, na limpeza embaixo das correias.', 'Sim: isolamento da área e bloqueio.', 'Sim, em parte.', 'Revisar o procedimento de limpeza embaixo de correias.', 'Não.'][k] })),
+      pessoas: [{ mat: '90011', nome: 'COLABORADOR EXEMPLO UM', area: 'BATERIA' }, { mat: '90012', nome: 'COLABORADOR EXEMPLO DOIS', area: 'BATERIA' }, { mat: '', nome: 'COLABORADOR EXEMPLO TRÊS', area: 'BATERIA' }] }),
+    base('sr14', 'cap', dia(-40), PAT, { colab: 'COLABORADOR NOVO UM', mat: '90021', resp: 'LÍDER DE EXEMPLO', troca: '', nota: '', status: 'aberta', obs: '' }),
+    base('sr15', 'cap', dia(-95), PAT, { colab: 'COLABORADOR NOVO DOIS', mat: '90022', resp: 'LÍDER DE EXEMPLO', troca: dia(-6), nota: 140, status: 'concluida', obs: 'Trocado pelo técnico.' }),
+    base('sr16', 'cap', dia(-80), BAT, { colab: 'COLABORADOR NOVO TRÊS', mat: '', resp: 'LÍDER DE EXEMPLO', troca: dia(-2), nota: 128, status: 'concluida', obs: '' })
   ];
   const ac = (id, reg, item, desc, resp, respUid, prazo, status, extra = {}) => ({ id, ...novaAcao({ origem: reg ? origemDe(reg) : undefined, item, desc, area: reg ? reg.area : PAT.area, conj: reg ? reg.conj : 'patio', resp, respUid, prazo }, reg ? reg.data : dia(-6)), status, ...TEC, em: ms(reg ? reg.data : dia(-6), 11), hist: h(reg ? reg.data : dia(-6), 'Ação aberta'), ...extra });
   const R = id => regs.find(r => r.id === id);
@@ -1193,7 +1199,7 @@ function sesFotos(col, reg, fotos) { return fotos.map((f, i) => { const id = seg
 export function sesSalvarReg(atual, dados, fotos = [], acoesNovas = []) {
   iniciarSes(); const id = atual ? atual.id : segId('sr'); const x = { ...dados };
   if (x.data) x.mes = x.data.slice(0, 7);
-  const tipo = x.tipo || atual.tipo; const lista = tipo === 'cam' ? 'obs' : 'itens';
+  const tipo = x.tipo || atual.tipo; const lista = listaItens(tipo);
   if (acoesNovas.length) x[lista] = (x[lista] || atual[lista] || []).map(o => ({ ...o }));
   for (const a of acoesNovas) { const aid = segId('sa'); x[lista][a.i].acao = aid; SES.acoes.push({ ...a.dados, origem: { ...a.dados.origem, id }, id: aid, ...sesQuem(), em: Date.now() }); }
   const reg = atual ? { ...atual, ...x } : { ...x, id, ...sesQuem() };

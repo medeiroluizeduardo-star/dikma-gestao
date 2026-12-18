@@ -185,6 +185,12 @@ function areasDaPlanilha(abas) {
   }
   return m;
 }
+// Conjunto da maioria das áreas conhecidas (só quando 80% ou mais são do mesmo conjunto).
+function conjDasAreas(areaPlan) {
+  const n = {}; let tot = 0; for (const a of areaPlan.values()) { const k = setDaArea(a); if (k) { n[k] = (n[k] || 0) + 1; tot++; } }
+  const [k, q] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || ['', 0];
+  return tot && q / tot >= 0.8 ? k : '';
+}
 // Conjunto pelo título da planilha ou pelo nome do arquivo ("... - BATERIA", "MATRIZ ... PATIO").
 function conjDoTexto(t) { const k = ' ' + chaveCol(t) + ' '; return / bateria /.test(k) ? 'bateria' : / patio /.test(k) ? 'patio' : ''; }
 const ehNAtexto = v => ['NA', 'NAOSEAPLICA', 'NAOAPLICA'].includes(chaveTipo(v));
@@ -200,7 +206,8 @@ function lerMatriz(abas, arquivo) {
     for (const c of ['mat', 'nome', 'turno', 'funcao', 'admissao', 'supervisor', 'area']) { const i = cab.findIndex(x => COLS[c].includes(x)); if (i >= 0) col[c] = i; }
     const ini = sub.map((x, c) => (REALIZ.includes(x) ? c : -1)).filter(c => c >= 0);
     const grupos = ini.map((c, j) => { const fim = ini[j + 1] ?? Math.min(sub.length, c + 5); const cols = []; for (let x = c + 1; x < fim; x++) if (COLS.validade.includes(sub[x])) cols.push(x); return { tipo: tipoOficial(ls[h][c]), c, cols }; }).filter(g => g.tipo);
-    const conj = conjDoTexto(ls.slice(0, h).flat().join(' ')) || conjDoTexto(arquivo || '');
+    // Pátio ou Bateria: pelo título ou pelo nome do arquivo; senão, pelas áreas da aba Colaborador/Área (a maioria).
+    const conj = conjDoTexto(ls.slice(0, h).flat().join(' ')) || conjDoTexto(arquivo || '') || conjDasAreas(areaPlan);
     const itens = [], erros = [], avisos = [], donoMat = new Map(); let nNA = 0;
     for (let r = h + 2; r < ls.length; r++) {
       const l = ls[r] || []; const v = c => (col[c] == null ? null : l[col[c]]);

@@ -129,3 +129,63 @@ test('responsáveis: lista do sistema e os já usados, sem repetir', () => {
   assert.deepEqual(l.map(x => [x.nome, x.uid]), [['Ana', 'u1'], ['Bruno', ''], ['Carla', 'u3']]);
   assert.deepEqual(S.respsDoSistema([tec, nada, { ...tec, uid: 'b', papel: 'bloqueado' }, sup]).map(x => x.uid), ['sup', 'tec']);
 });
+
+// ---- DCP e Troca de capacete (pedido de 18/12: planilhas DCP e aba TROCA DE CAPACETE da matriz) ----
+const vazias = n => Array.from({ length: n }, () => []);
+const DCP_ABAS = [
+  { nome: 'DCP PAG 1', linhas: [...vazias(4), [null, null, null, null, null, null, 'DCP - DIVILGAÇÃO COM PARTICIPAÇÃO'], [], [null, null, null, null, null, null, 'Ocorrência: Queda de material'],
+    [null, null, null, null, null, null, 'Data:', new Date(Date.UTC(2026, 10, 19, 12))], [], [null, null, null, null, null, null, 'Supervisor /Lider:  Fulano Exemplo', null, null, null, null, null, 'Área: PREPARAÇÃO'], [], [null, null, null, null, null, null, 'PERGUNTAS'], [],
+    [null, null, null, null, null, null, '1 - Existe em nossas atividades situação/risco semelhante ao da ocorrência? Quais?'], [null, null, null, null, null, null, 'Sim, na limpeza das correias'], [],
+    [null, null, null, null, null, null, '2 - Temos controle sobre o risco da atividade semelhante a da ocorrência? Quais?'], [],
+    [null, null, null, null, null, null, '4 - Será necessário incluir/criar/revisar algum procedimento? Qual?'], [null, null, null, null, null, null, 'Revisar o PRO de limpeza']] },
+  { nome: 'DCP PAG 2', linhas: [[], [], [null, null, null, null, null, 'PARTICIPANTES ', null, null, 'DATA:'], [], [null, null, null, null, null, 'ordem', 'Registro', 'Nome ', 'Área'],
+    [null, null, null, null, null, 1, 70000001, 'Pessoa Exemplo Um', 'Preparação'], [null, null, null, null, null, 2, null, 'Pessoa Exemplo Dois', null], [null, null, null, null, null, 3]] }
+];
+test('DCP: lê o formulário preenchido (ocorrência, data, líder, área, respostas e participantes)', () => {
+  const r = S.lerDCP(DCP_ABAS);
+  assert.equal(r.dcp.ocorr, 'Queda de material');
+  assert.equal(r.dcp.data, '2026-11-19');
+  assert.equal(r.dcp.resp, 'Fulano Exemplo');
+  assert.equal(r.dcp.areaTxt, 'PREPARAÇÃO');
+  assert.equal(r.dcp.pergs.length, 3);
+  assert.equal(r.dcp.pergs[0].r, 'Sim, na limpeza das correias');
+  assert.equal(r.dcp.pergs[1].r, '');
+  assert.equal(r.dcp.pergs[2].r, 'Revisar o PRO de limpeza');
+  assert.deepEqual(r.dcp.pessoas, [{ mat: '70000001', nome: 'PESSOA EXEMPLO UM', area: 'PREPARAÇÃO' }, { mat: '', nome: 'PESSOA EXEMPLO DOIS', area: '' }]);
+  assert.equal(S.lerDCP([{ nome: 'x', linhas: [['DCP', 'outra coisa']] }]), null, 'planilha sem o formulário');
+});
+test('DCP: o que falta para salvar e a providência vira uma ação só', () => {
+  const x = { tipo: 'dcp', data: '2026-12-10', area: 'PREPARAÇÃO', ocorr: '', resp: '', pergs: S.PERGUNTAS_DCP.map(p => ({ p, r: '' })), pessoas: [{ nome: '' }] };
+  assert.deepEqual(S.faltaReg(x, '2026-12-18'), ['Preencha a ocorrência divulgada.', 'Escolha o supervisor ou líder que divulgou.', 'Inclua pelo menos um participante.']);
+  x.ocorr = 'Queda'; x.resp = 'Líder'; x.pessoas = [{ nome: 'A' }]; x.pergs[3].plano = { desc: 'Revisar procedimento', resp: 'Técnico', prazo: '' };
+  assert.deepEqual(S.faltaReg(x, '2026-12-18'), ['Pergunta 4: preencha o prazo.']);
+  x.pergs[3].plano.prazo = '2026-12-30';
+  assert.deepEqual(S.faltaReg(x, '2026-12-18'), []);
+  const ger = S.acoesAGerar({ ...x, id: 'D1' }, '2026-12-18');
+  assert.equal(ger.length, 1); assert.equal(ger[0].i, 3); assert.equal(ger[0].dados.origem.tipo, 'dcp');
+  x.pergs[3].acao = 'A1';
+  assert.equal(S.acoesAGerar({ ...x, id: 'D1' }, '2026-12-18').length, 0, 'não duplica');
+  assert.equal(S.listaItens('dcp'), 'pergs');
+});
+test('Troca de capacete: lê a aba, dias na área, ranking pela nota e sem repetir', () => {
+  const abas = [{ nome: 'TROCA DE CAPACETE', linhas: [['TROCA DE CAPACETE'], [], ['COLABORADOR', 'DATA DE INICIO NA ÁREA', 'LÍDER', 'ÁREA', 'DATA DE TROCA', 'OBSERVAÇÃO', 'NOTA', 'RANKING'],
+    ['Pessoa A', 46189, 'Líder X', 'TRATAMENTO DE GÁS', 46276, 'TROCADO', null, null], ['Pessoa B', '17/07/2026', 'Líder X', 'PREPARAÇÃO', null, '', 140, 3], ['Pessoa C', null, 'Líder Y', 'PREPARAÇÃO', null, '', 135, 5]] }];
+  const r = S.lerCapacete(abas);
+  assert.equal(r.itens.length, 2); assert.equal(r.erros.length, 1);
+  assert.deepEqual(r.itens.map(i => [i.colab, i.data, i.troca, i.nota]), [['PESSOA A', '2026-06-16', '2026-09-11', ''], ['PESSOA B', '2026-07-17', '', 140]]);
+  assert.equal(S.diasCapacete({ data: '2026-06-16', troca: '2026-09-11' }, '2026-12-18'), 87);
+  assert.equal(S.diasCapacete({ data: '2026-12-08', troca: '' }, '2026-12-18'), 10);
+  const rk = S.rankingCapacete([{ id: 'a', nota: 140 }, { id: 'b', nota: 150 }, { id: 'c', nota: 140 }, { id: 'd', nota: '' }]);
+  assert.deepEqual([rk.get('b'), rk.get('a'), rk.get('c'), rk.get('d')], [1, 2, 2, undefined]);
+  assert.equal(S.chaveCapacete({ colab: 'Pessoa  A', data: '2026-06-16' }), S.chaveCapacete({ colab: 'PESSOA A', data: '2026-06-16' }));
+  assert.deepEqual(S.faltaReg({ tipo: 'cap', data: '2026-06-16', area: 'X', colab: 'A', troca: '2026-06-01', nota: '' }, '2026-12-18'), ['A data de troca não pode ser antes do início na área.']);
+});
+test('Painel: DCP, troca de capacete e interações + DCP por líder', () => {
+  const regs = [{ id: 'd1', tipo: 'dcp', data: '2026-12-10', area: 'A', resp: 'Líder Um', status: 'concluida', pessoas: [{ nome: 'x' }, { nome: 'y' }] },
+    { id: 'c1', tipo: 'cap', data: '2026-10-01', area: 'A', troca: '', status: 'aberta' }, { id: 'c2', tipo: 'cap', data: '2026-09-01', area: 'A', troca: '2026-12-05', status: 'concluida' }];
+  const inter = [{ data: '2026-12-11', area: 'A', porNome: 'LÍDER UM' }, { data: '2026-12-12', area: 'A', resp: 'Líder Dois' }, { data: '2025-01-01', area: 'A', porNome: 'Fora' }];
+  const P = S.painel(regs, [], { de: '2026-12-01', ate: '2026-12-31' }, '2026-12-18', inter);
+  assert.deepEqual(P.dcp, { total: 1, participantes: 2, acoes: 0 });
+  assert.equal(P.cap.aguardando, 1); assert.equal(P.cap.trocados, 1); assert.equal(P.cap.diasAguardando, 78);
+  assert.deepEqual(P.porLider.map(l => [l.nome, l.inter, l.dcp, l.ult]), [['Líder Um', 1, 1, '2026-12-11'], ['Líder Dois', 1, 0, '2026-12-12']]);
+});
