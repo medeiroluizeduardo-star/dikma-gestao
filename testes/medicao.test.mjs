@@ -127,6 +127,12 @@ test('medição do contrato: previsto, realizado limitado ao contratado, feriado
   assert.deepEqual(g.fora, [{ cargo: 'Almoxarife', n: 2 }]);
   assert.equal(g.tot.falta['2026-11-03'], -2);
   assert.equal(indiceMes(g), Math.round(g.tot.sReal / g.tot.sPrev * 1000) / 10);
+  // Ausências (codDe): quem não trabalhou entra em aus com o código; '' fica de fora (desligado, emprestado)
+  const g2 = gradePessoas({ k: 'teste', cfgConj: { fun: { ...cfg.fun, coord: { adm: 0.5 } } }, pessoas, dias, util, turnoDe: p => !!p.t, presente: (p, dt) => !(p.id === '4' && dt === '2026-11-03'), codDe: p => (p.id === '4' ? 'FT' : '') });
+  const op2 = g2.linhas.find(l => l.id === 'opT');
+  assert.deepEqual(op2.aus['2026-11-03'], [{ nome: 'D', v: 'FT' }]); assert.equal(op2.real['2026-11-03'], 0); // a conta não muda
+  assert.equal(g2.linhas.find(l => l.id === 'execA').aus['2026-11-03'], undefined);
+  assert.equal(op.aus['2026-11-03'], undefined); // sem codDe, sem lista
   assert.equal(fteLinha({ turno: 0, tot: { real: 38 } }), 2);
 });
 

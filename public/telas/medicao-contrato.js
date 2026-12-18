@@ -9,7 +9,7 @@ import { tomDia, resumoFuncoes, linhaVisivel } from '../contas/medicao-visao.js'
 import { mesMais } from '../contas/contrato.js';
 import { emprestimos, conjDoDia } from '../contas/escala-mes.js';
 import { medDia, validacaoDe, textoValidacao, compararDia, pontoMudou } from '../contas/ponto.js';
-import { presente as presenteCod } from '../contas/situacao.js';
+import { presente as presenteCod, NOMES_CODIGO } from '../contas/situacao.js';
 import { fmtNum } from '../contas/contrato.js';
 import { today, add, foraDaCoqueria, setDaArea, AREA_S, SET_KEYS } from '../contas/cal.js';
 import { colabsDoSet, escala, regimeDe, sitDiaK, fichaDe } from '../calc/presenca.js';
@@ -104,7 +104,11 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const psEmp = emp.filter(e => e.k === k && e.k0 !== k).flatMap(e => (pessoasDe(e.k0, ym) || []).filter(p => p.id === e.id).map(p => ({ ...p, k0: e.k0 })));
     const presK = (p, dt) => { const k0 = p.k0 || k; if (conjDoDia(emp, k0, p.id, dt) !== k) return false;
       if (!p.k0) return presente0(p, dt); const v = sitDiaK(p.k0, p.c, dt); return v.por !== 'admissao' && v.v !== 'HE' && presenteCod(v.v); };
-    const pes = gradePessoas({ k, ym, cfgConj: cf, pessoas: [...ps, ...psEmp], dias, util, turnoDe, presente: presK, aj });
+    // Quem não trabalhou no dia, com o código (falta, atestado, folga...): a lista das ausências na janela do dia.
+    // Fica de fora quem ainda não era admitido, já foi desligado ou está emprestado para outro conjunto.
+    const codDe = (p, dt) => { const k0 = p.k0 || k; if (conjDoDia(emp, k0, p.id, dt) !== k) return '';
+      const s = sitDiaK(k0, p.c, dt); if (s.por === 'admissao' || s.v === 'DS') return ''; return s.v || 'P'; };
+    const pes = gradePessoas({ k, ym, cfgConj: cf, pessoas: [...ps, ...psEmp], dias, util, turnoDe, presente: presK, codDe, aj });
     // Lançamentos do conjunto pela área do próprio lançamento (17/12/2026): o reserva cadastrado no Pátio que trabalhou
     // na Bateria conta na Bateria. O tipo (vaga) vem do cadastro de toda a frota.
     const frota = eq.frota.filter(f => f.conj === k);
@@ -269,6 +273,14 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const tb = ds.length ? `<div class="mdg-wrap"><table class="mdg"><thead><tr><th class="mdg-f">Dia</th><th class="n">Previsto</th><th class="n">Realizado</th><th class="n">Diferença</th></tr></thead><tbody>${ds.map(dt => `<tr><th class="mdg-f">${dd(dt)} <span class="muted small">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(dt + 'T12:00:00').getDay()]}</span></th><td class="n">${nd(l.prev[dt])}</td><td class="n"><button type="button" class="mdg-c ${tomDia(l.real[dt], l.prev[dt])}" data-act="mdCel" data-k="${x.k}" data-f="${esc(l.id)}" data-d="${dt}" data-t="p">${nd(l.real[dt])}</button></td><td class="n${(l.real[dt] || 0) < (l.prev[dt] || 0) ? ' mdg-neg' : ''}">${nd((l.real[dt] || 0) - (l.prev[dt] || 0))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum dia com previsto ou gente contada.</p>';
     sheet(`${l.nome} · ${NOME_CJ[x.k]}`, `<p>Contratado: <b>${nd(l.adm + l.turno)}</b> · previsto no mês: <b>${nd(l.tot.prev)}</b> · realizado: <b>${nd(l.tot.real)}</b></p>${tb}<p class="muted small">Toque num realizado para ver quem foi contado.</p>`, [], () => {}, { fechar: 'Fechar' });
   };
+  // Ausências do dia agrupadas pelo código (faltas primeiro, folgas por último)
+  const ORD_AUS = ['FT', 'AT', 'AF', 'SP', 'AB', 'TR', 'FE', 'HE', 'F'];
+  const ausDoDia = ls => {
+    if (!ls || !ls.length) return '<p class="muted small">Nenhuma ausência desta função no dia.</p>';
+    const g = new Map(); for (const a of ls) (g.get(a.v) || g.set(a.v, []).get(a.v)).push(a.nome);
+    const ord = [...g.keys()].sort((a, b) => ((ORD_AUS.indexOf(a) + 1) || 50) - ((ORD_AUS.indexOf(b) + 1) || 50) || a.localeCompare(b));
+    return `<p class="small m0"><b>Ausências (${ls.length}):</b></p>${ord.map(c => { const ns = g.get(c).sort(); return `<p class="small"><b>${esc(c === 'HE' ? 'Só hora extra' : NOMES_CODIGO[c] || c)} (${ns.length}):</b> ${ns.map(n => esc(n)).join(' · ')}</p>`; }).join('')}`;
+  };
   acoes.mdCel = (t, d) => {
     const x = dadosConj(d.k, U().mes); if (!x) return;
     const dt = d.d; const dBR = `${dt.slice(8, 10)}/${dt.slice(5, 7)}`;
@@ -288,7 +300,8 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const quem = (l.quem[dt] || []).slice().sort();
     const ajK = `${d.k}|${l.id}|${dt}`; const aj = ((docMes(U().mes) || {}).d || {}).aj || {}; const a = aj[ajK];
     const info = `<p>Previsto: <b>${nd(l.prev[dt])}</b> · presentes: <b>${nd(l.pres[dt] || 0)}</b> · realizado: <b>${nd(l.real[dt])}</b>${a ? ` · ajuste: <b>${a.v > 0 ? '+' : ''}${nd(a.v)}</b> (${esc(a.mot || '')})` : ''}</p>
-      ${quem.length ? `<p class="small"><b>Contados (${quem.length}):</b> ${quem.map(n => esc(n)).join(' · ')}</p>` : '<p class="muted small">Ninguém desta função presente no dia.</p>'}`;
+      ${quem.length ? `<p class="small"><b>Contados (${quem.length}):</b> ${quem.map(n => esc(n)).join(' · ')}</p>` : '<p class="muted small">Ninguém desta função presente no dia.</p>'}
+      ${ausDoDia(l.aus[dt])}`;
     if (!editaMedicao() || fechado()) { sheet(`${l.nome} · ${dBR}`, info + (fechado() ? '<p class="muted small">Medição fechada: ajustes travados.</p>' : ''), [], () => {}, { fechar: 'Fechar' }); return; }
     formSheet(`${l.nome} · ${dBR}`, NOME_CJ[d.k], `${info}<div class="p-form"><label class="sel"><span>Ajuste (gordura +, desconto −)</span><input class="in" id="mdAjV" inputmode="decimal" value="${a ? String(a.v).replace('.', ',') : ''}" placeholder="Ex.: 1 ou -1"></label>
       <label class="sel"><span>Motivo</span><select class="in" id="mdAjM">${['Gordura (reforço de outra área)', 'ASO vencido', 'Pessoa de outra área cobrindo', 'Correção da presença', 'Outro'].map(m => `<option ${a && a.mot === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
