@@ -149,7 +149,7 @@ export function filtrarAt(lista, f = {}, cfg = CFG_PADRAO) {
   return (lista || []).filter(a => !a.apagado
     && (!f.conj || a.conj === f.conj)
     && (!f.tipo || (f.tipo === 'decl') === ehDecl(a.tipo))
-    && (!f.st || (f.st === 'semfoto' ? !a.nf && !a.fotosApagadasEm : f.st === 'prazo' ? foraDoPrazo(a, cfg) : (a.st || 'conferir') === f.st))
+    && (!f.st || (f.st === 'semfoto' ? !a.nf && !a.fotosApagadasEm : f.st === 'prazo' ? foraDoPrazo(a, cfg) : f.st === 'semorig' ? a.st === 'conferido' && !a.orig && !ehDecl(a.tipo) : (a.st || 'conferir') === f.st))
     && (!dc || (a.ini <= dFim && (a.fim || a.ini) >= dIni))
     && (!q || String(a.nome || '').toUpperCase().includes(q) || String(a.mat || '').includes(q)))
     .sort((a, b) => String(b.ini).localeCompare(String(a.ini)) || String(a.nome).localeCompare(String(b.nome)));
@@ -226,4 +226,15 @@ export function avisosAtestados({ lista, hoje, hora, cfg }) {
     const p = por.get(a.por); if (semFoto) p.semFoto++; if (rec) p.recusados++;
   }
   return { rh, autores: [...por.values()] };
+}
+
+// Histórico da pessoa (17/12/2026): os documentos dela (pela matrícula; sem matrícula, pelo nome) nos últimos 12 meses,
+// do mais novo para o mais antigo, e o total de dias de atestado aceitos (recusados e declarações não somam).
+export function historicoPessoa(lista, a, hoje) {
+  if (!a) return { l: [], dias: 0 };
+  const desde = String(Number(hoje.slice(0, 4)) - 1) + hoje.slice(4);
+  const mesma = x => (a.mat ? String(x.mat || '') === String(a.mat) : limpa(x.nome).toUpperCase() === limpa(a.nome).toUpperCase());
+  const l = (lista || []).filter(x => x && !x.apagado && mesma(x) && (x.fim || x.ini || '') >= desde).sort((x, y) => String(y.ini).localeCompare(String(x.ini)));
+  const dias = l.filter(x => x.st !== 'recusado' && !ehDecl(x.tipo)).reduce((n, x) => n + (+x.dias || 0), 0);
+  return { l, dias };
 }

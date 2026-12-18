@@ -131,3 +131,12 @@ export function conferirMetas(metasTxt, iccTxt) {
   }
   return { metas, valores };
 }
+// ICCP (Pátio) e ICCC (Bateria) automáticos (17/12/2026): da foto do fechamento da Medição (medFech/{mês}.snap), em %
+// = realizado ÷ previsto de pessoas. Só mês fechado; aberto devolve {} e vale o valor informado em Metas e valores.
+export function iccDaMedicao(fech) {
+  const f = fech || {}; if (f.st !== 'fechado' || !f.snap) return {};
+  const pct = s => (s && Number(s.prev) > 0 ? Math.round(Number(s.real) / Number(s.prev) * 1000) / 10 : null);
+  const out = {}; const p = pct(f.snap.patio), b = pct(f.snap.bateria);
+  if (p != null) out.iccp = p; if (b != null) out.iccc = b;
+  return out;
+}

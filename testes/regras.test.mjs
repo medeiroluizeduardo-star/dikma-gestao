@@ -1945,6 +1945,13 @@ test('Gestão › Escala do mês (escmes): supervisor monta só nas áreas dele,
   await assertSucceeds(setDoc0(ref('tecPatio'), { ...env('tecPatio'), st: 'rascunho', devMot: 'Falta gente na rota 2', devNome: 'T', devEm: 'z' }), 'técnico devolve com o motivo');
   await assertFails(deleteDoc(ref('geCoordP')), 'coordenador não apaga');
   await assertSucceeds(deleteDoc(ref('admin')), 'o administrador apaga');
+  // movimentação para outra área por período (movs)
+  const mv = { C001: { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|ROTA 1', ap: 'FINAL DO PÁTIO', para: 'FINAL DO PÁTIO|ROTA 1', ini: '2027-01-10', fim: '2027-01-20', mot: 'reforço', nome: 'FULANO' } };
+  await assertFails(setDoc0(ref('opLiderGeSup'), plano('opLiderGeSup', { movs: mv })), 'supervisor não movimenta para outra área');
+  await assertSucceeds(setDoc0(ref('geCoordP'), plano('geCoordP', { movs: mv })), 'coordenador movimenta para outra área por período');
+  await assertSucceeds(setDoc0(ref('geCoordP'), plano('geCoordP', { movs: mv, st: 'enviado', envNome: 'C', envEm: 'x' })), 'envia com a movimentação');
+  await assertFails(setDoc0(ref('tecPatio'), plano('tecPatio', { movs: {}, st: 'enviado', envNome: 'C', envEm: 'x', apTec: 'tecPatio', apTecNome: 'T', apTecEm: 'x' })), 'quem aprova não tira a movimentação');
+  await assertSucceeds(setDoc0(ref('tecPatio'), plano('tecPatio', { movs: mv, st: 'enviado', envNome: 'C', envEm: 'x', apTec: 'tecPatio', apTecNome: 'T', apTecEm: 'x' })), 'técnico aprova com a movimentação');
 });
 test('Gestão › Reconhecimento (reconh): supervisor lança, líder indica, supervisor confirma, coordenador apaga', async () => {
   const ref = (u, id = 'rc1') => doc(db(u), 'reconh', id);
@@ -2498,4 +2505,18 @@ test('Pré-uso (preuso, preusoFoto, crachas): celular de campo grava; Operação
   await assertFails(getDocs(collection(db(null), 'preusoPub')), 'sem login não lista');
   await assertFails(getDocs(collection(db('eqOpSup'), 'preusoPub')), 'ninguém lista os resumos');
   await assertFails(getDoc(doc(db(null), 'preuso', 'p1')), 'sem login não lê o checklist completo');
+  // Checklist de quem é de fora, sem login (preusoExt, 17/12): só cria, campos limitados; a equipe lê e dá o visto.
+  const ext = (x = {}) => ({ eq: 'MP-01', tipo: 'MINI PÁ', nome: 'VISITANTE TESTE', empresa: 'EMPRESA X', doc: '', turno: 'ADM', r: { 1: 'C', 8: 'N' }, nc: { 8: 'freio fraco' }, st: 'ressalva', nnc: 1, orig: 'externo', em: serverTimestamp(), ...x });
+  await assertSucceeds(setDoc(doc(db(null), 'preusoExt', 'x1'), ext()), 'sem login cria o checklist externo');
+  await assertFails(setDoc(doc(db(null), 'preusoExt', 'x2'), ext({ orig: 'interno' })), 'tem de ser marcado como externo');
+  await assertFails(setDoc(doc(db(null), 'preusoExt', 'x3'), ext({ por: 'alguem' })), 'sem campo fora da lista');
+  await assertFails(setDoc(doc(db(null), 'preusoExt', 'x4'), ext({ nome: 'AB' })), 'nome com pelo menos 3 letras');
+  await assertFails(setDoc(doc(db(null), 'preusoExt', 'x5'), ext({ st: 'liberado' })), 'situação só ok/ressalva/reprovado');
+  await assertFails(getDoc(doc(db(null), 'preusoExt', 'x1')), 'sem login não lê de volta');
+  await assertFails(getDocs(collection(db(null), 'preusoExt')), 'sem login não lista');
+  await assertFails(setDoc(doc(db(null), 'preusoExt', 'x1'), ext({ st: 'ok' })), 'sem login não muda o que já foi enviado');
+  await assertSucceeds(getDocs(collection(db('eqOpLider'), 'preusoExt')), 'a equipe do pré-uso lista');
+  await assertFails(getDocs(collection(db('puCampo'), 'preusoExt')), 'o celular de campo não lista');
+  await assertSucceeds(updateDoc(doc(db('eqOpLider'), 'preusoExt', 'x1'), { visto: { por: 'eqOpLider', nome: 'L', em: 1 } }), 'o líder dá o visto');
+  await assertFails(updateDoc(doc(db('eqOpLider'), 'preusoExt', 'x1'), { st: 'ok' }), 'ninguém muda as respostas');
 });

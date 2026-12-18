@@ -436,10 +436,10 @@ function seletorJuntas(v) {
 // Programação: Folha do líder e Etiquetas QR. Colaboradores: Impressão das fichas. Indicadores: Resumos para imprimir.
 // RH: Folha de frequência → Importar planilhas. Indicadores › Pessoas: Indicadores da frequência → Resumo da frequência.
 // Administração: Painel do sistema → Saúde do sistema, Conferência, Consumo do banco, Erros, Uso das abas, Alterações e Limpeza; Plano padrão → Gerador de meses.
-const ATALHOS = { prog: [['imprimir', 'Folha do líder', 'print'], ['etiquetas', 'Etiquetas QR', 'qr']], gcolab: [['gimpr', 'Impressão das fichas', 'print']],
+const ATALHOS = { apontar: [['imprimir', 'Folha do líder', 'print'], ['etiquetas', 'Etiquetas QR', 'qr']], gcolab: [['gimpr', 'Impressão das fichas', 'print']],
   afreq: [['aimport', 'Importar planilhas', 'planilha']],
   cfgeral: [['cfsaude', 'Saúde do sistema', 'ok'], ['cfconf', 'Conferência do cadastro', 'lupa'], ['cfuso', 'Consumo do banco', 'medidor'], ['cferros', 'Erros nos aparelhos', 'celular'], ['cfabas', 'Uso das abas', 'painel'], ['cfhist', 'Alterações', 'relogio'], ['cflimpa', 'Limpeza de dados', 'lixo'], ['cflgpd', 'LGPD', 'escudo']], plano: [['gerador', 'Gerador de meses', 'gerador']] };
-const VOLTA = { prog: ['Programação', 'prog'], gcolab: ['Colaboradores', 'users'], cfgeral: ['Painel do sistema', 'grade'], plano: ['Plano padrão', 'plano'], painel: ['Atividades', 'painel'], epainel: ['Equipamentos', 'equip'], afreq: ['Frequência', 'freq'], fpainel: ['Pessoas', 'percent'] };
+const VOLTA = { apontar: ['Apontar', 'apontar'], gcolab: ['Colaboradores', 'users'], cfgeral: ['Painel do sistema', 'grade'], plano: ['Plano padrão', 'plano'], painel: ['Atividades', 'painel'], epainel: ['Equipamentos', 'equip'], afreq: ['Frequência', 'freq'], fpainel: ['Pessoas', 'percent'] };
 // Indicadores: em cada aba, "Imprimir resumo" (a página do resumo, quando a aba tem uma; senão imprime a própria aba) e
 // "Exportar para o Excel" (ui/indicadores-acoes.js; o Histórico usa a planilha de 12 meses dele).
 const RESUMO_DE = { painel: 'resumo', epainel: 'eresumo', fpainel: 'fresumo' };
@@ -461,9 +461,9 @@ function atalhosDe(v) {
   if (ind) return `<div class="row-gap atalhos">${ind}</div>`;
   // Volta: para a aba pai ou, se a pessoa não a vê (Resumos de quem só tem Equipamentos), para o item marcado no menu.
   const p = v.pai && (tem(v.pai) ? v.pai : abaMarcada(v.id));
-  // Programação: Folha do líder, Etiquetas QR e Exportar Excel num botão só (abre a lista).
-  if (v.id === 'prog') {
-    const it = [...ATALHOS.prog.filter(([id]) => tem(id)).map(([id, n, ic]) => `<button type="button" class="btn sm ghost" data-go="${id}">${I[ic] || ''} ${n}</button>`), !framed && !isMobile() ? `<button type="button" class="btn sm ghost" data-act="csv">${I.dl} Exportar Excel</button>` : ''].filter(Boolean);
+  // Apontar: Folha do líder, Etiquetas QR e (na Semana) Exportar Excel num botão só (abre a lista). Vieram da Programação (17/12/2026).
+  if (v.id === 'apontar') {
+    const it = [...ATALHOS.apontar.filter(([id]) => tem(id)).map(([id, n, ic]) => `<button type="button" class="btn sm ghost" data-go="${id}">${I[ic] || ''} ${n}</button>`), !framed && !isMobile() && UI.apPer === 'semana' ? `<button type="button" class="btn sm ghost" data-act="csv">${I.dl} Exportar Excel</button>` : ''].filter(Boolean);
     return it.length ? `<details class="atal-dd"><summary class="btn sm">${I.print} Imprimir / Exportar</summary><div class="atal-menu">${it.join('')}</div></details>` : '';
   }
   const bt = ATALHOS[v.id] ? ATALHOS[v.id].filter(([id]) => tem(id)) : VOLTA[v.pai] && p && tem(p) ? [[p, ...VOLTA[v.pai]]] : [];

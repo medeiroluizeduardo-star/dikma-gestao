@@ -121,3 +121,31 @@ test('meses e férias no mês', () => {
   assert.equal(textoFerias(['2027-01-03', '2027-01-09']), '2 dias');
   assert.equal(textoFerias([]), '');
 });
+
+test('movimentação entre áreas por período: vale só aprovada e só nos dias do período', async () => {
+  const { movsDoMesEscala, erroMov } = await import('../public/contas/escala-mes.js');
+  const m = { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|ROTA 1', ap: 'FINAL DO PÁTIO', para: 'FINAL DO PÁTIO|ROTA 2', ini: '2026-12-30', fim: '2027-01-02', mot: 'reforço' };
+  const per = { ini: '2026-12-16', fim: '2027-01-15' };
+  assert.equal(erroMov(m, per), '');
+  assert.match(erroMov({ ...m, ap: 'RECEBIMENTO' }, per), /mesma área/);
+  assert.match(erroMov({ ...m, fim: '2027-02-01' }, per), /dentro do período/);
+  const doc = { set: 'patio', mes: '2026-12', st: 'enviado', movs: { C1: m } };
+  assert.deepEqual(movsDoMesEscala([doc], '2027-01'), {}, 'enviada ainda não vale');
+  const ap = { ...doc, st: 'aprovado' };
+  assert.deepEqual(Object.keys(movsDoMesEscala([ap], '2026-12')), ['C1|2026-12-30', 'C1|2026-12-31']);
+  const jan = movsDoMesEscala([ap], '2027-01');
+  assert.deepEqual(Object.keys(jan), ['C1|2027-01-01', 'C1|2027-01-02']);
+  assert.equal(jan['C1|2027-01-01'].st, 'aprovado'); assert.equal(jan['C1|2027-01-01'].para, 'FINAL DO PÁTIO|ROTA 2');
+});
+
+test('empréstimo para outro conjunto: não muda a presença e a Medição conta no destino', async () => {
+  const { movsDoMesEscala, emprestimos, conjDoDia } = await import('../public/contas/escala-mes.js');
+  const doc = { st: 'aprovado', movs: { c1: { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|R1', ap: 'BATERIA 1', para: 'BATERIA 1|', k: 'bateria', ini: '2026-12-05', fim: '2026-12-07', mot: 'reforço', nome: 'X' },
+    c2: { ao: 'RECEBIMENTO', de: 'RECEBIMENTO|R1', ap: 'PREPARAÇÃO', para: 'PREPARAÇÃO|P1', ini: '2026-12-05', fim: '2026-12-05', mot: 'm', nome: 'Y' } } };
+  const mv = movsDoMesEscala([doc], '2026-12');
+  assert.ok(mv['c2|2026-12-05']); assert.ok(!mv['c1|2026-12-05']);
+  const e = emprestimos({ patio: [doc], bateria: [{ st: 'rascunho', movs: { z: { k: 'patio', ini: '2026-12-01', fim: '2026-12-02' } } }] });
+  assert.equal(e.length, 1); assert.equal(e[0].k, 'bateria');
+  assert.equal(conjDoDia(e, 'patio', 'c1', '2026-12-06'), 'bateria');
+  assert.equal(conjDoDia(e, 'patio', 'c1', '2026-12-08'), 'patio');
+});

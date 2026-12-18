@@ -62,7 +62,7 @@ export const VIEWS = [
   // Pré-uso (telas/preuso.js, 16/12/2026): o operador faz o checklist no celular de campo (perfil Pré-uso, que só vê
   // esta aba) lendo o QR do crachá e do equipamento; quem é da Operação consulta, dá o visto e confirma a parada.
   { id: 'epreuso', nome: 'Pré-uso', ic: 'ok', grp: 'Equipamentos', mod: 'operacao', req: () => !!perfil('operacao'), tela: 'PU' },
-  { id: 'einsp', nome: 'Checklist do equipamento', ic: 'capacete', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
+  { id: 'einsp', nome: 'Inspeção 5S do equipamento', ic: 'capacete', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
   { id: 'esdia', nome: 'Escala do dia', ic: 'presenca', grp: 'Efetivo', mod: 'operacao', req: opSets, filtros: 'msa', conj: true },
   // Escala do mês na Operação (a mesma tela da Gestão): o Técnico de Processo e o coordenador da Operação aprovam ali
   // a escala enviada (aprovação dupla, contas/escala-mes.js).
@@ -70,9 +70,8 @@ export const VIEWS = [
   // A aba Atestados da Operação (esatest) saiu em 2026-12-01 a pedido: atestados só no RH › Atestados. O líder continua
   // lançando o atestado (com foto) pela Escala do dia, tocando na pessoa no dia do AT.
   // ---- Gestão: planejar, acompanhar e analisar ----
-  { id: 'prog', nome: 'Programação', ic: 'prog', grp: 'Planejar', mod: 'gestao', req: geSets, filtros: 'msa', conj: true },
-  { id: 'imprimir', nome: 'Folha do líder', ic: 'print', grp: 'Planejar', mod: 'gestao', req: geSets, fora: true, pai: 'prog', filtros: 'ms', conj: true },
-  { id: 'etiquetas', nome: 'Etiquetas QR das rotas', ic: 'qr', grp: 'Planejar', mod: 'gestao', req: () => geSets() && (acompanha('gestao') || admDe('ativ')), fora: true, pai: 'prog', filtros: 'a', conj: true },
+  { id: 'imprimir', nome: 'Folha do líder', ic: 'print', grp: 'Atividades', mod: 'operacao', req: opSets, fora: true, pai: 'apontar', filtros: 'ms', conj: true },
+  { id: 'etiquetas', nome: 'Etiquetas QR das rotas', ic: 'qr', grp: 'Atividades', mod: 'operacao', req: () => opSets() && (acompanha('operacao') || acompanha('gestao') || admDe('ativ')), fora: true, pai: 'apontar', filtros: 'a', conj: true },
   { id: 'esdim', nome: 'Dimensionamento', ic: 'organograma', grp: 'Planejar', mod: 'gestao', req: geSets, filtros: 'msa', conj: true, junto: 'efetivo' },
   { id: 'esbal', nome: 'Balanço e ausências', ic: 'balanca', grp: 'Planejar', mod: 'gestao', req: geSets, filtros: 'msa', conj: true, junto: 'efetivo' },
   // Escala do mês (telas/escala-mes.js): em que rota cada pessoa trabalha no mês, quadro por rota. Supervisor, coordenador
@@ -155,32 +154,32 @@ export const VIEWS = [
   // ---- Administração: ajustes de todos os módulos. 'Completa' vê tudo; 'Dos módulos', só os dos módulos em que é Gestor ----
   // Conferência, Consumo do banco, Erros, Uso das abas e Limpeza abrem por botões no topo do Painel do sistema; Gerador de meses, no topo do Plano padrão.
   // Fotos (regras e arquivo), Fichas (tipos e importar) e Acessos (usuários e perfis) ocupam um lugar só no menu, com seletor no topo.
-  { id: 'cfgeral', nome: 'Painel do sistema', ic: 'grade', grp: 'Sistema', mod: 'administracao', ord: 1, req: () => isAdmin(), tela: 'CF' },
-  { id: 'cfsaude', nome: 'Saúde do sistema', ic: 'ok', grp: 'Sistema', mod: 'administracao', ord: 1.1, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
-  { id: 'cfconf', nome: 'Conferência do cadastro', ic: 'lupa', grp: 'Sistema', mod: 'administracao', ord: 1.2, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
-  { id: 'cfuso', nome: 'Consumo do banco de dados', ic: 'medidor', grp: 'Sistema', mod: 'administracao', ord: 1.4, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
-  { id: 'cferros', nome: 'Erros nos aparelhos', ic: 'celular', grp: 'Sistema', mod: 'administracao', ord: 1.5, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
-  { id: 'cfabas', nome: 'Uso das abas', ic: 'painel', grp: 'Sistema', mod: 'administracao', ord: 1.52, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
-  { id: 'cfhist', nome: 'Registro de alterações', ic: 'relogio', grp: 'Sistema', mod: 'administracao', ord: 1.55, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
-  { id: 'cflgpd', nome: 'LGPD · descarte por prazo', ic: 'escudo', grp: 'Sistema', mod: 'administracao', ord: 1.65, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
-  { id: 'cflimpa', nome: 'Limpeza de dados', ic: 'lixo', grp: 'Sistema', mod: 'administracao', ord: 1.6, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cfgeral', nome: 'Painel do sistema', ic: 'grade', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1, req: () => isAdmin(), tela: 'CF' },
+  { id: 'cfsaude', nome: 'Saúde do sistema', ic: 'ok', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.1, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cfconf', nome: 'Conferência do cadastro', ic: 'lupa', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.2, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cfuso', nome: 'Consumo do banco de dados', ic: 'medidor', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.4, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cferros', nome: 'Erros nos aparelhos', ic: 'celular', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.5, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cfabas', nome: 'Uso das abas', ic: 'painel', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.52, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cfhist', nome: 'Registro de alterações', ic: 'relogio', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.55, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cflgpd', nome: 'LGPD · descarte por prazo', ic: 'escudo', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.65, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
+  { id: 'cflimpa', nome: 'Limpeza de dados', ic: 'lixo', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.6, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
   // Processos e rotina (telas/processos.js): os processos do analista e a rotina do dia (era Processos do Meu painel).
-  { id: 'cfproc', nome: 'Processos e rotina', ic: 'prog', grp: 'Sistema', mod: 'administracao', ord: 1.8, req: () => isAdmin(), tela: 'PR' },
-  { id: 'cffun', nome: 'Funções', ic: 'etiqueta', grp: 'Sistema', mod: 'administracao', ord: 1.9, req: () => isAdmin(), tela: 'FN' },
-  { id: 'cfescala', nome: 'Escalas e turnos', ic: 'turno', grp: 'Operação', mod: 'administracao', ord: 2, req: () => admDe('escala'), tela: 'CF' },
-  { id: 'config', nome: 'Rotas e configurações', ic: 'rota', grp: 'Operação', mod: 'administracao', ord: 3, req: () => admDe('ativ') },
-  { id: 'plano', nome: 'Plano padrão', ic: 'plano', grp: 'Operação', mod: 'administracao', ord: 4, req: () => admDe('ativ') },
-  { id: 'gerador', nome: 'Gerador de meses', ic: 'gerador', grp: 'Operação', mod: 'administracao', ord: 5, req: () => admDe('ativ'), fora: true, pai: 'plano' },
-  { id: 'cffotos', nome: 'Fotos das atividades', ic: 'cam', grp: 'Operação', mod: 'administracao', ord: 5.5, req: () => isAdmin(), tela: 'CF', junto: 'fotos' },
-  { id: 'cfarqfotos', nome: 'Relatórios e arquivo de fotos', ic: 'arquivo', grp: 'Operação', mod: 'administracao', ord: 5.6, req: () => isAdmin(), tela: 'CF', junto: 'fotos' },
-  { id: 'econfig', nome: 'Equipamentos', ic: 'equip', grp: 'Operação', mod: 'administracao', ord: 6, req: () => admDe('equip'), tela: 'EQ' },
-  { id: 'gtipos', nome: 'Tipos de ocorrência', ic: 'etiqueta', grp: 'Operação', mod: 'administracao', ord: 7, req: () => admDe('fichas'), tela: 'GE', junto: 'fichas' },
-  { id: 'sgconfig', nome: 'Segurança', ic: 'escudo', grp: 'Operação', mod: 'administracao', ord: 8.5, req: () => admDe('seg'), tela: 'SG' },
+  { id: 'cfproc', nome: 'Processos e rotina', ic: 'prog', grp: 'Regras do negócio', mod: 'administracao', ord: 3.1, req: () => isAdmin(), tela: 'PR' },
+  { id: 'cffun', nome: 'Funções', ic: 'etiqueta', grp: 'Pessoas e acessos', mod: 'administracao', ord: 9.5, req: () => isAdmin(), tela: 'FN' },
+  { id: 'cfescala', nome: 'Escalas e turnos', ic: 'turno', grp: 'Regras do negócio', mod: 'administracao', ord: 3, req: () => admDe('escala'), tela: 'CF' },
+  { id: 'config', nome: 'Rotas e configurações', ic: 'rota', grp: 'Cadastros', mod: 'administracao', ord: 5, req: () => admDe('ativ') },
+  { id: 'plano', nome: 'Plano padrão', ic: 'plano', grp: 'Cadastros', mod: 'administracao', ord: 5.1, req: () => admDe('ativ') },
+  { id: 'gerador', nome: 'Gerador de meses', ic: 'gerador', grp: 'Cadastros', mod: 'administracao', ord: 5.2, req: () => admDe('ativ'), fora: true, pai: 'plano' },
+  { id: 'cffotos', nome: 'Fotos das atividades', ic: 'cam', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.7, req: () => isAdmin(), tela: 'CF', junto: 'fotos' },
+  { id: 'cfarqfotos', nome: 'Relatórios e arquivo de fotos', ic: 'arquivo', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.71, req: () => isAdmin(), tela: 'CF', junto: 'fotos' },
+  { id: 'econfig', nome: 'Equipamentos', ic: 'equip', grp: 'Cadastros', mod: 'administracao', ord: 5.3, req: () => admDe('equip'), tela: 'EQ' },
+  { id: 'gtipos', nome: 'Tipos de ocorrência', ic: 'etiqueta', grp: 'Cadastros', mod: 'administracao', ord: 5.4, req: () => admDe('fichas'), tela: 'GE', junto: 'fichas' },
+  { id: 'sgconfig', nome: 'Segurança', ic: 'escudo', grp: 'Cadastros', mod: 'administracao', ord: 5.5, req: () => admDe('seg'), tela: 'SG' },
   // Checklists do SESMT (FPS, 5S, NR-18, NR-24): o administrador e o Gestor da Segurança com a Administração 'Dos módulos'.
-  { id: 'sescheck', nome: 'Checklists do SESMT', ic: 'texto', grp: 'Operação', mod: 'administracao', ord: 8.6, req: () => admDe('seg'), tela: 'SE' },
-  { id: 'gimport', nome: 'Importar dados das fichas', ic: 'dl', grp: 'Operação', mod: 'administracao', ord: 8, req: () => isAdmin(), tela: 'GE', junto: 'fichas' },
-  { id: 'usuarios', nome: 'Usuários e acessos', ic: 'users', grp: 'Acessos', mod: 'administracao', ord: 9, req: () => isAdmin(), tela: 'CF', junto: 'acessos' },
-  { id: 'perfis', nome: 'Perfis e permissões', ic: 'key', grp: 'Acessos', mod: 'administracao', ord: 10, req: () => isAdmin(), tela: 'CF', junto: 'acessos' }
+  { id: 'sescheck', nome: 'Checklists do SESMT', ic: 'texto', grp: 'Cadastros', mod: 'administracao', ord: 5.6, req: () => admDe('seg'), tela: 'SE' },
+  { id: 'gimport', nome: 'Importar dados das fichas', ic: 'dl', grp: 'Cadastros', mod: 'administracao', ord: 5.45, req: () => isAdmin(), tela: 'GE', junto: 'fichas' },
+  { id: 'usuarios', nome: 'Usuários e acessos', ic: 'users', grp: 'Pessoas e acessos', mod: 'administracao', ord: 9, req: () => isAdmin(), tela: 'CF', junto: 'acessos' },
+  { id: 'perfis', nome: 'Perfis e permissões', ic: 'key', grp: 'Pessoas e acessos', mod: 'administracao', ord: 9.1, req: () => isAdmin(), tela: 'CF', junto: 'acessos' }
 ];
 // Subtítulo (topo) das abas de Equipamentos, fichas e Frequência.
 export const SUB_E = {
@@ -221,9 +220,9 @@ export const SUB_S = {
   sescheck: 'Itens das inspeções FPS, 5S, NR-18 e NR-24 e o requisito interno de cada um'
 };
 // Nome curto oficial de cada aba: o mesmo no menu lateral, na barra de baixo do celular e no "Mais". O título da tela usa o nome completo.
-const CURTO = { gcolab: 'Fichas', sgtrein: 'Treinamentos', afreq: 'Frequência', esdia: 'Escala', esbal: 'Balanço', esdim: 'Efetivo', esmes: 'Escala do mês', opmes: 'Escala do mês', eshe: 'Horas extras', etiquetas: 'Etiquetas', elanc: 'Lançamentos', eequipe: 'Equipe', einsp: 'Checklist', eaval: 'Avaliação', eanal: 'Análises', resumo: 'Resumos', gimpr: 'Impressão', cfsaude: 'Saúde', cfconf: 'Conferência', cfescala: 'Escalas', cfuso: 'Consumo do banco', cferros: 'Erros', cfabas: 'Uso das abas', cflimpa: 'Limpeza', cflgpd: 'LGPD', cfhist: 'Alterações', usuarios: 'Usuários', perfis: 'Perfis', aimport: 'Importar', aponto: 'Ponto', gimport: 'Importar fichas', gtipos: 'Fichas', config: 'Rotas', plano: 'Plano padrão', gerador: 'Gerador de meses', cffotos: 'Fotos', cfarqfotos: 'Arquivo de fotos', sgpainel: 'Segurança', sgconfig: 'Segurança', fresumo: 'Resumo', eresumo: 'Resumo', fpainel: 'Pessoas', painel: 'Atividades', epainel: 'Equipamentos', qpainel: 'Queda zero', gpainel: 'Fichas', ivisao: 'Visão geral', ihist: 'Evolução', gmed: 'Medição do contrato', mpainel: 'Painel', mconf: 'Conferência', mefetivo: 'Efetivo real', mequip: 'Equipamentos', mfecha: 'Fechamento', gagenda: 'Agenda', sespainel: 'Painel SESMT', sesacoes: 'Planos de ação', sessop: 'SOPSIF', sescam: 'Caminhada', sescheck: 'Checklists SESMT', greco: 'Reconhecimento', cfproc: 'Processos', oms: 'OMs', ompainel: 'OMs' };
+const CURTO = { gcolab: 'Fichas', sgtrein: 'Treinamentos', afreq: 'Frequência', esdia: 'Escala', esbal: 'Balanço', esdim: 'Efetivo', esmes: 'Escala do mês', opmes: 'Escala do mês', eshe: 'Horas extras', etiquetas: 'Etiquetas', elanc: 'Lançamentos', eequipe: 'Equipe', einsp: 'Inspeção 5S', eaval: 'Avaliação', eanal: 'Análises', resumo: 'Resumos', gimpr: 'Impressão', cfsaude: 'Saúde', cfconf: 'Conferência', cfescala: 'Escalas', cfuso: 'Consumo do banco', cferros: 'Erros', cfabas: 'Uso das abas', cflimpa: 'Limpeza', cflgpd: 'LGPD', cfhist: 'Alterações', usuarios: 'Usuários', perfis: 'Perfis', aimport: 'Importar', aponto: 'Ponto', gimport: 'Importar fichas', gtipos: 'Fichas', config: 'Rotas', plano: 'Plano padrão', gerador: 'Gerador de meses', cffotos: 'Fotos', cfarqfotos: 'Arquivo de fotos', sgpainel: 'Segurança', sgconfig: 'Segurança', fresumo: 'Resumo', eresumo: 'Resumo', fpainel: 'Pessoas', painel: 'Atividades', epainel: 'Equipamentos', qpainel: 'Queda zero', gpainel: 'Fichas', ivisao: 'Visão geral', ihist: 'Evolução', gmed: 'Medição do contrato', mpainel: 'Painel', mconf: 'Conferência', mefetivo: 'Efetivo real', mequip: 'Equipamentos', mfecha: 'Fechamento', gagenda: 'Agenda', sespainel: 'Painel SESMT', sesacoes: 'Planos de ação', sessop: 'SOPSIF', sescam: 'Caminhada', sescheck: 'Checklists SESMT', greco: 'Reconhecimento', cfproc: 'Processos', oms: 'OMs', ompainel: 'OMs' };
 // Nome no seletor do topo das abas juntas (junto).
-export const NOME_JUNTO = { esdia: 'Escala do dia', eshe: 'Horas extras', esjus: 'Justificativas', esatest: 'Atestados', elanc: 'Lançamentos', eequipe: 'Equipe e frota', einsp: 'Checklist', eaval: 'Avaliação mensal', eanal: 'Análises', usuarios: 'Usuários', perfis: 'Perfis', epainel: 'Indicadores', fpainel: 'Frequência', gpainel: 'Fichas', cffotos: 'Regras das fotos', cfarqfotos: 'Arquivo e relatórios', gtipos: 'Tipos de ocorrência', gimport: 'Importar planilha', esdim: 'Por rota', esbal: 'Balanço da semana', sesfps: 'FPS', sescant: 'Canteiro (5S, NR-18, NR-24)', sestrab: 'Plano de trabalho', sesplano: 'Plano de segurança' };
+export const NOME_JUNTO = { esdia: 'Escala do dia', eshe: 'Horas extras', esjus: 'Justificativas', esatest: 'Atestados', elanc: 'Lançamentos', eequipe: 'Equipe e frota', einsp: 'Inspeção 5S', eaval: 'Avaliação mensal', eanal: 'Análises', usuarios: 'Usuários', perfis: 'Perfis', epainel: 'Indicadores', fpainel: 'Frequência', gpainel: 'Fichas', cffotos: 'Regras das fotos', cfarqfotos: 'Arquivo e relatórios', gtipos: 'Tipos de ocorrência', gimport: 'Importar planilha', esdim: 'Por rota', esbal: 'Balanço da semana', sesfps: 'FPS', sescant: 'Canteiro (5S, NR-18, NR-24)', sestrab: 'Plano de trabalho', sesplano: 'Plano de segurança' };
 // Nome do seletor (leitor de tela) de cada grupo de abas juntas.
 export const ROTULO_JUNTO = { ieq: 'Equipamentos', ipes: 'Pessoas', efetivo: 'Efetivo', fotos: 'Fotos', fichas: 'Fichas', horas: 'Horas e justificativas', opeq: 'Equipamentos', geeq: 'Equipamentos', acessos: 'Acessos', sesinsp: 'Inspeções do SESMT', sesplan: 'Planejamento do SESMT' };
 // Nome no menu das abas juntas: o mesmo, qualquer que seja a primeira que a pessoa vê.
@@ -232,7 +231,7 @@ export const nomeCurto = v => (v && (MENU_JUNTO[v.junto] || CURTO[v.id] || v.nom
 // Os 6 módulos (seletor de módulo). key = mod das abas; inicio = aba que abre ao entrar no módulo.
 export const MODS = {
   operacao: { nome: 'Operação', curto: 'Operação', sub: 'Apontar, aprovação, equipamentos e escala', key: 'operacao', inicio: 'apontar' },
-  gestao: { nome: 'Gestão', curto: 'Gestão', sub: 'Programação, efetivo e fichas', key: 'gestao', inicio: 'prog' },
+  gestao: { nome: 'Gestão', curto: 'Gestão', sub: 'Escala, efetivo e fichas', key: 'gestao', inicio: 'esmes' },
   // SESMT e Segurança (era a Segurança, 14/12/2026): abre no Painel do SESMT; o painel antigo da Segurança está em Indicadores.
   seguranca: { nome: 'SESMT e Segurança', curto: 'SESMT', sub: 'SESMT, planos de ação, inspeções, anomalias e treinamentos', key: 'seguranca', inicio: 'sespainel' },
   rh: { nome: 'RH', curto: 'RH', sub: 'Colaboradores, frequência e férias', key: 'rh', inicio: 'afreq' },
@@ -258,7 +257,7 @@ export const viewsDoModulo = () => {
 export const abasDoMenu = () => { const vs = new Set(); return viewsDoModulo().filter(v => !v.fora && (!v.junto || (!vs.has(v.junto) && vs.add(v.junto)))); };
 // Abas juntas com esta (para o seletor do topo); vazio se não for junta ou se a pessoa só vê uma.
 export const juntasDe = v => { if (!v || !v.junto) return []; const l = viewsDoModulo().filter(x => x.junto === v.junto); return l.length > 1 ? l : []; };
-// Item do menu que fica marcado com esta aba aberta: a aba pai (Folha do líder → Programação) ou a junta que está no menu.
+// Item do menu que fica marcado com esta aba aberta: a aba pai (Folha do líder → Apontar) ou a junta que está no menu.
 export function abaMarcada(id) {
   const v = VIEWS.find(x => x.id === id) || {};
   if (v.pai) return abaMarcada(v.pai);
@@ -266,13 +265,15 @@ export function abaMarcada(id) {
   return id;
 }
 // Abas que foram juntadas ou tiradas: links antigos, avisos do celular e o que ficou salvo no aparelho caem na aba nova.
-const VIEW_NOVA = { cfpainel: 'cfproc', sgobra: 'sganom', gocorr: 'gcolab', gcontrole: 'gcolab', epar: 'elanc', apainel: 'afreq', relfoto: 'painel', escala: 'esdia', gcomigo: 'gcolab', gnovaoc: 'gcolab', aferias: 'rferias', gtrat: 'prog', causas: 'prog' };
+const VIEW_NOVA = { cfpainel: 'cfproc', sgobra: 'sganom', gocorr: 'gcolab', gcontrole: 'gcolab', epar: 'elanc', apainel: 'afreq', relfoto: 'painel', escala: 'esdia', gcomigo: 'gcolab', gnovaoc: 'gcolab', aferias: 'rferias', gtrat: 'apontar', causas: 'apontar', prog: 'apontar' };
 function normalizarView() {
   const v0 = UI.view; if (!VIEW_NOVA[v0]) return;
   UI.view = VIEW_NOVA[v0];
   if (v0 === 'gocorr' && UI.g) { UI.g.mat = null; UI.g.filtro = 'pend'; }
   if (v0 === 'gcomigo' && UI.g) { UI.g.mat = null; UI.g.filtro = 'comigo'; }
   if (v0 === 'epar' && UI.e) { UI.e.aba = 'par'; UI.e.pf = 'aberta'; }
+  // A Programação saiu em 17/12/2026: a mesma visão (programado × realizado) é o Apontar › Semana.
+  if (v0 === 'prog') UI.apPer = 'semana';
 }
 // Em que módulo fica a aba (null = Avisos no celular, que existe em todos).
 export function moduloDaView(id) {
@@ -300,7 +301,7 @@ export const filtrosDe = id => { const f = aba(id).filtros || ''; return { mes: 
 // Barra de baixo (celular): até 4 atalhos do módulo + Mais, na ordem de uso. Nome e ícone são os do menu lateral.
 const BARRA = {
   operacao: () => (aprovador() && !isAdmin() ? ['apontar', 'aprovar', 'pend', 'esdia', 'elanc'] : ['apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
-  gestao: () => ['prog', 'gcolab', 'esdim', 'gagenda', 'eaval'],
+  gestao: () => ['esmes', 'gcolab', 'esdim', 'gagenda', 'eaval'],
   seguranca: () => ['sespainel', 'sesacoes', 'sescam', 'sganom', 'sginter', 'sginsp', 'sgcartao', 'sgtrein'],
   rh: () => ['rcolab', 'rferias', 'afreq'],
   indicadores: () => ['ivisao', 'painel', 'epainel', 'qpainel', 'sgpainel', 'fpainel', 'gpainel'],

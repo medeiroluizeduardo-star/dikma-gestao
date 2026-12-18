@@ -54,7 +54,7 @@ function vLista(ehRH) {
   const u = U(); const c = cfg(); const l = todos();
   const n = AT.contagensAt(l, c);
   const inss = ehRH ? AT.alertasINSS(l, TODAY, c) : [];
-  const fs = [['conferir', 'A conferir', n.conferir], ['semfoto', 'Sem foto', n.semfoto], ['prazo', 'Fora do prazo', n.prazo], ['recusado', 'Recusados', n.recusado], ['conferido', 'Conferidos', null], ['', 'Todos', null]];
+  const fs = [['conferir', 'A conferir', n.conferir], ['semfoto', 'Sem foto', n.semfoto], ['prazo', 'Fora do prazo', n.prazo], ['recusado', 'Recusados', n.recusado], ['conferido', 'Conferidos', null], ['semorig', 'Original pendente', null], ['', 'Todos', null]];
   const f = AT.filtrarAt(l, { st: u.st, tipo: u.tipo, conj: u.conj, q: u.q, comp: ehRH && u.st === 'conferido' ? u.comp : '' }, c);
   const nDecl = l.filter(a => AT.ehDecl(a.tipo)).length;
   const tps = [['', 'Todos', l.length], ['at', 'Atestados', l.length - nDecl], ['decl', 'Declarações', nDecl]];
@@ -79,6 +79,14 @@ function vLista(ehRH) {
 function selComp(id, atual) {
   const l = []; for (let i = -1; i <= 12; i++) l.push(addMonth(competenciaDe(TODAY), -i));
   return `<select class="in" id="${id}">${l.map(c => `<option value="${c}" ${c === atual ? 'selected' : ''}>${monthLabel(c)} (16/${add(c + '-01', -1).slice(5, 7)} a 15/${c.slice(5, 7)})</option>`).join('')}</select>`;
+}
+
+// Histórico da pessoa nos últimos 12 meses (só para o RH): ajuda a ver repetição e o caminho do INSS.
+function histPessoa(a) {
+  const h = AT.historicoPessoa(todos(), a, TODAY); const outros = h.l.filter(x => x.id !== a.id);
+  if (!outros.length) return '<p class="muted small m0">Nenhum outro documento desta pessoa nos últimos 12 meses.</p>';
+  return `<details class="legdet"><summary>Histórico da pessoa · ${h.l.length} documentos em 12 meses · ${h.dias} dia${h.dias === 1 ? '' : 's'} de atestado</summary>
+    <ul class="at-inss-l">${outros.map(x => `<li><button type="button" class="btn ghost link" data-act="atAbrir" data-id="${esc(x.id)}">${periodo(x)}</button> · ${esc(x.tipo)} · ${etqs(x)}</li>`).join('')}</ul></details>`;
 }
 
 // Detalhe: os dados, as fotos (tocar abre e fica registrado quem abriu) e o que cada um pode fazer.
@@ -108,6 +116,7 @@ function vDetalhe(a) {
     <h2 class="p-t2">${ehD ? 'Declaração' : 'Atestado'} · ${esc(title(a.nome))}</h2>
     ${info}
     <div><span class="ag-rot">Foto ou PDF ${ehD ? 'da declaração' : 'do atestado'}</span>${fotos ? `<div class="sgfotos">${fotos}</div><div class="row-gap"><button type="button" class="btn sm" data-act="atBaixar" data-id="${esc(a.id)}">${I.dl} Baixar ${ehD ? 'a declaração' : 'o atestado'}</button></div><p class="muted small m0">Tocar abre a foto ou o PDF; quem abre ou baixa fica registrado (Administração › LGPD).</p>` : `<p class="muted small m0">${a.fotosApagadasEm ? 'A foto saiu pelo prazo da LGPD (12 meses depois do último dia).' : 'Sem foto nem PDF ainda.'}</p>`}</div>
+    ${ehRH ? histPessoa(a) : ''}
     ${!pode && a.por === ME.uid ? '<p class="muted small m0">Já foi conferido pelo RH: só o RH muda agora.</p>' : ''}
     ${bt.length ? `<div class="row-gap">${bt.join('')}</div>` : ''}
   </div></div>`;

@@ -188,3 +188,47 @@ export function textoFerias(dias) {
   const ini = dias[0], fim = dias[dias.length - 1];
   return ini === fim ? `${ini.slice(8)}/${ini.slice(5, 7)}` : `${ini.slice(8)} a ${fim.slice(8)}/${fim.slice(5, 7)}`;
 }
+
+// ---- Movimentação entre áreas por período (17/12/2026) ----
+// Na escala do mês, a pessoa pode ir para uma rota de OUTRA área do conjunto por um período (ex.: do Recebimento para o
+// Final do Pátio de 10 a 20/12). Fica em escmes.movs = { idDaPessoa: { ao, de: 'ÁREA|ROTA', ap, para: 'ÁREA|ROTA',
+// ini, fim, mot, nome } } e NÃO muda o cadastro. Com a escala aprovada (técnico + coordenador), vale sozinha em cada dia
+// do período como uma movimentação aprovada da Escala do dia (mesmo formato de mover-rota.js, com esc: true): a Escala
+// do dia, o Apontar e o Efetivo já mostram a pessoa no destino; terminado o período, ela volta à rota de origem.
+export const MAX_MOVS = 60;
+// Confere uma movimentação. '' = ok, senão a mensagem.
+export function erroMov(m, per) {
+  if (!m || !m.ap || !m.para || !m.ini || !m.fim) return 'Escolha o destino e o período.';
+  if (m.ao === m.ap) return 'Para trocar de rota dentro da mesma área, use "Mover para…" no quadro.';
+  if (m.fim < m.ini) return 'O fim precisa ser depois do início.';
+  if (per && (m.ini < per.ini || m.fim > per.fim)) return 'A movimentação precisa ficar dentro do período da escala.';
+  return '';
+}
+// Movimentações aprovadas que caem no mês ym, no formato do campo mov da presença: { 'id|AAAA-MM-DD': valor }.
+// docs = documentos escmes do conjunto (o do mês e os anteriores, porque o período pode atravessar o mês).
+export function movsDoMesEscala(docs, ym) {
+  const out = {}; const ini0 = ym + '-01', fim0 = fimDoMes(ym);
+  for (const d of docs || []) {
+    if (!aprovada(d) || !d.movs) continue;
+    for (const [id, m] of Object.entries(d.movs)) {
+      if (!m || !m.ini || !m.fim || m.k) continue; // m.k = outro conjunto: não muda a presença (ver emprestimos)
+      let dt = m.ini > ini0 ? m.ini : ini0; const fim = m.fim < fim0 ? m.fim : fim0;
+      for (; dt <= fim; dt = somaDias(dt, 1)) out[id + '|' + dt] = { id, dt, de: m.de, para: m.para, ao: m.ao, ap: m.ap, st: 'aprovado', esc: true, mot: m.mot || 'Escala do mês', nome: 'Escala do mês', ok: d.apCoord || '', okNome: d.apCoordNome || '' };
+    }
+  }
+  return out;
+}
+
+// Movimentação para OUTRO conjunto (17/12/2026, resposta P6 "entre conjuntos"): m.k = conjunto de destino. A pessoa
+// continua na Escala do dia e na presença do conjunto de origem (o líder de lá lança); o custo (Medição) vai para o
+// conjunto de destino nos dias do período. docs = { conjunto: [docs escmes] }; devolve [{ id, k0, k, ao, ap, ini, fim, mot, nome }].
+export function emprestimos(docsPorConj) {
+  const out = [];
+  for (const [k0, docs] of Object.entries(docsPorConj || {})) for (const d of docs || []) {
+    if (!d || !aprovada(d) || !d.movs) continue;
+    for (const [id, m] of Object.entries(d.movs)) if (m && m.k && m.k !== k0 && m.ini && m.fim) out.push({ id, k0, k: m.k, ao: m.ao, ap: m.ap, ini: m.ini, fim: m.fim, mot: m.mot || '', nome: m.nome || '' });
+  }
+  return out;
+}
+// Em que conjunto a pessoa conta no dia (Medição): o do empréstimo aprovado, senão o de origem.
+export const conjDoDia = (lista, k0, id, dt) => { const e = (lista || []).find(x => x.k0 === k0 && x.id === id && x.ini <= dt && dt <= x.fim); return e ? e.k : k0; };

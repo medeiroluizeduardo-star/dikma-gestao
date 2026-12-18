@@ -143,3 +143,31 @@ test('medição do contrato: equipamentos em horas reais e horas extras diurnas/
   const h = gradeHE({ cfgConj: {}, pessoas: [{ mat: '77', cargo: 'Auxiliar' }], med, dias, turnoDe: () => false });
   assert.equal(h.diurnas.linhas.find(l => l.id === 'execA').tot, 8); assert.equal(h.noturnas.linhas.find(l => l.id === 'execA').tot, 2); assert.equal(h.noturnas.s, 2);
 });
+
+test('hora extra feita em outro conjunto conta no destino (origem → destino, sem duplicar)', () => {
+  const dias = ['2026-12-05'];
+  const med = { '2026-12-05': new Map([['77', { cod: 'P', he: 120, heN: 0 }], ['88', { cod: 'P', he: 60, heN: 0 }]]) };
+  const pessoas = [{ id: 'a', nome: 'A', mat: '77', cargo: 'Auxiliar' }, { id: 'b', nome: 'B', mat: '88', cargo: 'Auxiliar', k0: 'bateria' }];
+  const destino = p => (p.mat === '77' ? 'bateria' : p.k0 || 'patio');
+  const origem = p => p.k0 || 'patio';
+  const pat = gradeHE({ cfgConj: {}, pessoas, med, dias, turnoDe: () => false, destino, k: 'patio', origem });
+  const bat = gradeHE({ cfgConj: {}, pessoas, med, dias, turnoDe: () => false, destino, k: 'bateria', origem });
+  assert.equal(pat.diurnas.s, 0); // A (Pátio) fez as 2 h na Bateria
+  assert.equal(bat.diurnas.s, 3); // 2 h de A + 1 h de B (da própria Bateria)
+  assert.equal(pat.diurnas.s + bat.diurnas.s, 3); // total do mês igual, só mudou de conjunto
+  assert.deepEqual(bat.transf, [{ nome: 'A', mat: '77', dt: '2026-12-05', h: 2, de: 'patio', para: 'bateria' }]);
+});
+
+test('porArea: pessoa-dia, HE pela área onde foi feita e equipamento pela área do lançamento', async () => {
+  const { porArea } = await import('../public/contas/medicao-contrato.js');
+  const conjDe = a => (a.startsWith('BAT') ? 'bateria' : 'patio');
+  const pessoas = [{ id: '1', mat: '10', c: { area: 'RECEBIMENTO' } }, { id: '2', mat: '20', c: { area: 'BATERIA 1' }, k0: 'bateria' }];
+  const med = { '2026-12-01': new Map([['10', { he: 120 }], ['20', { he: 60 }]]) };
+  const r = porArea({ k: 'patio', pessoas, dias: ['2026-12-01'], presente: p => p.id === '1', med,
+    areaHE: (p) => (p.id === '1' ? 'FINAL DO PÁTIO' : p.id === '2' ? 'PREPARAÇÃO' : ''), conjDe,
+    lanc: [{ data: '2026-12-01', area: 'RECEBIMENTO', hoper: 8, he: 0 }, { data: '2026-12-01', area: 'BATERIA 1', hoper: 5 }] });
+  const by = Object.fromEntries(r.map(x => [x.area, x]));
+  assert.equal(by['RECEBIMENTO'].pd, 1); assert.equal(by['RECEBIMENTO'].eqh, 8);
+  assert.equal(by['FINAL DO PÁTIO'].he, 2); assert.equal(by['PREPARAÇÃO'].he, 1);
+  assert.ok(!by['BATERIA 1']);
+});

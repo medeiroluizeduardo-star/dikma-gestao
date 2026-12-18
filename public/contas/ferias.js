@@ -53,3 +53,36 @@ export function feriasSemCadastro(lista, cadastro) {
   const mats = new Set((cadastro || []).map(c => String(c.mat))), nomes = new Set((cadastro || []).map(c => normNome(c.nome)));
   return (lista || []).filter(f => !(f.mat && mats.has(String(f.mat))) && !nomes.has(normNome(f.nome)));
 }
+
+// ---- Período aquisitivo, concessivo e saldo (17/12/2026) ----
+// A cada 12 meses de casa (período aquisitivo) a pessoa ganha 30 dias, que precisam começar até o fim dos 12 meses
+// seguintes (período concessivo, a "data limite"). Os gozos (períodos com início) pagam o aquisitivo mais antigo
+// em aberto. Sem descontar faltas (o RH ajusta na ficha, se for o caso).
+const anoMais = (d, n) => { const [a, m, dd] = d.split('-').map(Number); const x = new Date(Date.UTC(a + n, m - 1, dd)); if (x.getUTCDate() !== dd) x.setUTCDate(0); return x.toISOString().slice(0, 10); };
+export const SIT_SALDO = { vencido: 'Vencidas', logo: 'Vencem em 90 dias', gozar: 'A gozar', aquisicao: 'Em aquisição', quitado: 'Quitadas' };
+// adm = 'AAAA-MM-DD' · periodos = [{ inicio, dias }] · hoje. Devolve os aquisitivos (do mais antigo ao mais novo):
+// [{ ini, fim, lim, gozados, saldo, sit }] (sit em SIT_SALDO).
+export function saldoFerias(adm, periodos, hoje) {
+  if (!adm || !/^\d{4}-\d{2}-\d{2}$/.test(adm) || adm > hoje) return [];
+  const aq = [];
+  for (let ini = adm, n = 0; ini <= hoje && n < 60; ini = anoMais(adm, ++n)) {
+    const fim = somar(anoMais(adm, n + 1), -1); aq.push({ ini, fim, lim: somar(anoMais(adm, n + 2), -1), gozados: 0 });
+  }
+  const gozos = (periodos || []).filter(f => f && f.inicio && +f.dias > 0 && !f.apagado).sort((a, b) => (a.inicio < b.inicio ? -1 : 1));
+  for (const g of gozos) {
+    let resto = +g.dias;
+    for (const a of aq) { if (resto <= 0) break; const livre = 30 - a.gozados; if (livre <= 0) continue; const u = Math.min(livre, resto); a.gozados += u; resto -= u; }
+  }
+  const em90 = somar(hoje, 90);
+  return aq.map(a => {
+    const saldo = 30 - a.gozados;
+    const sit = saldo <= 0 ? 'quitado' : a.fim >= hoje ? 'aquisicao' : a.lim < hoje ? 'vencido' : a.lim <= em90 ? 'logo' : 'gozar';
+    return { ...a, saldo: Math.max(0, saldo), sit };
+  });
+}
+// Resumo da pessoa: o aquisitivo que manda (o mais antigo com saldo já adquirido; senão o em aquisição) e o saldo total adquirido.
+export function resumoSaldo(aqs) {
+  const abertos = (aqs || []).filter(a => a.saldo > 0 && a.sit !== 'aquisicao');
+  const atual = abertos[0] || (aqs || []).find(a => a.sit === 'aquisicao') || null;
+  return { atual, saldo: abertos.reduce((s, a) => s + a.saldo, 0), sit: atual ? atual.sit : 'quitado', nVencidos: abertos.filter(a => a.sit === 'vencido').length };
+}

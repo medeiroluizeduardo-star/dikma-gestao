@@ -43,3 +43,16 @@ test('filtros da lista: de férias agora, nos próximos 60 dias e data limite', 
 test('períodos sem ninguém no cadastro aparecem à parte', () => {
   assert.deepEqual(feriasSemCadastro(ferias, cadastro).map(f => f.id), ['e']);
 });
+
+test('saldo de férias: aquisitivo, concessivo e gozos pagando o mais antigo', async () => {
+  const { saldoFerias, resumoSaldo } = await import('../public/contas/ferias.js');
+  const a = saldoFerias('2023-03-10', [{ inicio: '2024-06-01', dias: 30 }, { inicio: '2025-08-01', dias: 15 }], '2026-12-17');
+  assert.deepEqual(a.map(x => [x.ini, x.fim, x.lim, x.saldo, x.sit]), [
+    ['2023-03-10', '2024-03-09', '2025-03-09', 0, 'quitado'],
+    ['2024-03-10', '2025-03-09', '2026-03-09', 15, 'vencido'],
+    ['2025-03-10', '2026-03-09', '2027-03-09', 30, 'logo'],
+    ['2026-03-10', '2027-03-09', '2028-03-09', 30, 'aquisicao']]);
+  const r = resumoSaldo(a);
+  assert.equal(r.saldo, 45); assert.equal(r.sit, 'vencido'); assert.equal(r.nVencidos, 1); assert.equal(r.atual.ini, '2024-03-10');
+  assert.deepEqual(saldoFerias('', [], '2026-12-17'), []);
+});

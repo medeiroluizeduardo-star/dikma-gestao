@@ -347,6 +347,11 @@ export async function puPublico(id) {
   if (id === 'c_demoabcdefg2') return { eq: 'PC-01', tipo: 'PÁ CARREGADEIRA', op: 'Operador', data: today(), hora: '06:12', turno: 'Turno', st: 'ok', nnc: 0 };
   return null;
 }
+// Checklist de quem é de fora (demonstração): guarda na memória da página.
+const puExtMock = [];
+export function puExterno(item) { puExtMock.unshift({ id: 'px' + Date.now().toString(36) + (puN++), ...item, em: Date.now() }); changed(); return Promise.resolve(); }
+export async function puExternos() { return puExtMock.slice(); }
+export function puExtVisto(id, visto) { const x = puExtMock.find(p => p.id === id); if (x) x.visto = visto; changed(); return Promise.resolve(); }
 export async function crachaLer(cod) { puExemplos(); return ((cache.crachas || {}).d || {})[cod] || null; }
 export function crachasWatch() { puExemplos(); }
 export function crachaSalvar(cod, dados) { puExemplos(); cache.crachas ||= { loaded: true, d: {} }; cache.crachas.d[cod] = { ...(cache.crachas.d[cod] || {}), id: cod, ...dados }; changed(); return Promise.resolve(); }

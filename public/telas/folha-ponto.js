@@ -6,7 +6,7 @@
 // O líder confere as diferenças da equipe na Escala do dia (telas/ponto-lider.js) e o RH valida aqui, por área.
 import { SETS, SET_KEYS, AREA_S, add, ddmm, diaSemCurto } from '../contas/cal.js';
 import { competenciaDe, diasDaCompetencia } from '../contas/planilhas-adm.js';
-import { lerApuracao, tirarAntesDaAdmissao, pontoParaBanco, pontoParaLider, pontoParaMedicao, matsPorNome, matDaPessoa, diferencasDoDia, numerosDoDia, resumoDia, resumoPessoaPonto, compararDia, horasTexto, nomeCod, TIPOS_DIF, EXPLICA, difHE, SIT_PONTO, extratoDia, validacaoDe, semValidacao, textoValidacao, LADO_VAL, medDia, MOTIVOS_PONTO } from '../contas/ponto.js';
+import { lerApuracao, tirarAntesDaAdmissao, pontoParaBanco, pontoParaLider, pontoParaMedicao, matsPorNome, matDaPessoa, diferencasDoDia, numerosDoDia, resumoDia, resumoPessoaPonto, compararDia, horasTexto, nomeCod, TIPOS_DIF, EXPLICA, difHE, SIT_PONTO, extratoDia, linhasPeriodo, validacaoDe, semValidacao, textoValidacao, LADO_VAL, medDia, MOTIVOS_PONTO } from '../contas/ponto.js';
 import { estadoEf, podeEf } from '../contas/efetivo-dia.js';
 import { indiceAdmissao } from '../contas/acessos.js';
 import { vazio, carregando, indicadores, tabela, etiqueta, passo, recolhido, botaoAcao } from '../ui/padrao.js';
@@ -358,7 +358,50 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   const abrirPessoa = mat => { const u = U(); if (!mat) return; const ae = /** @type {HTMLElement} */ (document.activeElement); if (ae && ae.blur) ae.blur(); u.pessoa = mat; u.pcomp ||= competenciaDe(u.dia); render(); scrollTo(0, 0); };
   const buscaPessoa = (valor = '') => campoBusca('ptPessoaQ', valor, opcoesPessoas, { placeholder: 'Digite o nome ou a matrícula', aoEscolher: v => { if (v && v !== U().pessoa) abrirPessoa(v); } });
   const cardBuscaPessoa = () => `<div class="card"><header><h2>Ponto de um colaborador</h2><p>Busque pelo nome ou pela matrícula para ver todos os registros de ponto da pessoa na competência (16 a 15), dia a dia, sem depender do dia aberto.</p></header>
-    <div class="body">${buscaPessoa()}</div></div>`;
+    <div class="body">${buscaPessoa()}<div class="row-gap">${botaoAcao('Ver por período (todas as pessoas)', 'data-act="ptPer"')}</div></div></div>`;
+
+  /* ---------- Por período: uma linha por pessoa e dia, com filtros de área, pessoa e datas (17/12/2026) ---------- */
+  let PER = null; // { ch, docs, erro }
+  function vPeriodo() {
+    const u = U(); const f = u.per; const ate = f.ate > add(TODAY, -1) ? add(TODAY, -1) : f.ate;
+    const dias = []; for (let d = f.de; d <= ate && dias.length < 62; d = add(d, 1)) dias.push(d);
+    const ch = f.de + '|' + ate;
+    if (!PER || PER.ch !== ch) { PER = { ch, docs: null }; DB.pontoPeriodo(f.de, ate).then(x => { if (PER.ch === ch) PER.docs = x || {}; }, e => { if (PER.ch === ch) { PER.docs = {}; PER.erro = (e && e.code) || 'erro'; } }).finally(render); }
+    const { carr, pessoas } = pessoasDe(dias, true);
+    const areas = [...new Set(pessoas.map(p => p.area).filter(Boolean))].sort();
+    const topo = `<div class="card"><header class="row-gap"><h2>Ponto por período</h2>${botaoAcao('Voltar ao dia', 'data-act="ptPerSair"')}</header><div class="body lbar">
+      <label class="sel"><span>De</span><input class="in" type="date" id="ptPerDe" value="${esc(f.de)}" max="${add(TODAY, -1)}"></label>
+      <label class="sel"><span>Até</span><input class="in" type="date" id="ptPerAte" value="${esc(ate)}" max="${add(TODAY, -1)}"></label>
+      <label class="sel"><span>Área</span><select class="in" id="ptPerArea"><option value="">Todas</option>${areas.map(a => `<option value="${esc(a)}" ${a === f.area ? 'selected' : ''}>${esc(AREA_S[a] || title(a))}</option>`).join('')}</select></label>
+      <label class="sel"><span>Pessoa</span><input class="in" id="ptPerQ" value="${esc(f.q || '')}" placeholder="Nome ou matrícula"></label>
+      <label class="sel"><span>Mostrar</span><select class="in" id="ptPerSo"><option value="">Todos os dias</option><option value="he" ${f.so === 'he' ? 'selected' : ''}>Só com hora extra</option><option value="ft" ${f.so === 'ft' ? 'selected' : ''}>Só faltas</option><option value="dif" ${f.so === 'dif' ? 'selected' : ''}>Ponto diferente da escala</option></select></label>
+      ${botaoAcao('Excel do período', 'data-act="ptPerExcel"')}</div><p class="muted small" style="padding:0 16px 12px">Até 62 dias. Dados do ponto do Senior importado; a escala é a do dia no sistema. Quem mudou e quando: veja a validação na coluna Validação e o histórico da ficha.</p></div>`;
+    if (!PER.docs || carr) return topo + carregando();
+    if (PER.erro) return topo + vazio('Não foi possível ler o ponto', `O servidor recusou a leitura (${PER.erro}).`);
+    const l = filtrarPer(linhasPeriodo({ dias, pessoas, docs: PER.docs }), f);
+    const nHE = l.reduce((t, x) => t + x.he, 0), nFT = l.filter(x => x.falta).length;
+    const inds = indicadores([{ rotulo: 'Linhas (pessoa-dia)', valor: String(l.length) }, { rotulo: 'Pessoas', valor: String(new Set(l.map(x => x.mat)).size) }, { rotulo: 'Faltas no ponto', valor: String(nFT), situacao: nFT ? 'atencao' : 'ok' }, { rotulo: 'Horas extras (ponto)', valor: horasTexto(nHE) }]);
+    const LIM = 400;
+    const tab = l.length ? tabela([{ t: 'Data' }, { t: 'Pessoa' }, { t: 'Batidas' }, { t: 'Situação do ponto' }, { t: 'HE', n: true }, { t: 'Escala do dia' }, { t: 'Validação' }], l.slice(0, LIM).map(x => {
+      const v = valDe(x.p, x.d);
+      return [`${diaSemCurto(x.d)} ${ddmm(x.d)}`, nomeBt(x.p), `<span class="mono small">${esc(x.b)}</span>`, esc(x.sits || nomeCod(x.cod)) + (x.falta ? ' ' + etiqueta('falta', 'atencao') : ''), x.he ? horasTexto(x.he) : '', esc(x.esc), v ? `<span class="small">${esc(textoValidacao(v))}</span>` : '<span class="muted">—</span>'];
+    }), { rotulo: 'Ponto por período' }) + (l.length > LIM ? `<p class="muted small">Mostrando ${LIM} de ${l.length}. Use os filtros ou o Excel para ver tudo.</p>` : '') : vazio('Nada neste período com esses filtros');
+    return topo + inds + `<div class="card"><div class="tw">${tab}</div></div>`;
+  }
+  function filtrarPer(l, f) {
+    const q = semAc(f.q || '').trim();
+    return l.filter(x => (!f.area || x.area === f.area) && (!q || semAc(x.nome).includes(q) || String(x.mat).includes(q))
+      && (!f.so || (f.so === 'he' ? x.he > 0 : f.so === 'ft' ? x.falta : f.so === 'dif' ? !!x.esc && !!x.cod && x.esc !== nomeCod(x.cod) : true)));
+  }
+  acoes.ptPer = () => { const u = U(); const comp = competenciaDe(u.dia); const ds = diasDaCompetencia(comp); u.per = { de: ds[0], ate: add(TODAY, -1) < ds[ds.length - 1] ? add(TODAY, -1) : ds[ds.length - 1], area: '', q: '', so: '' }; render(); scrollTo(0, 0); };
+  acoes.ptPerSair = () => { U().per = null; render(); };
+  acoes.ptPerExcel = async () => {
+    const f = U().per; if (!f || !PER || !PER.docs) return;
+    const ate = f.ate > add(TODAY, -1) ? add(TODAY, -1) : f.ate; const dias = []; for (let d = f.de; d <= ate && dias.length < 62; d = add(d, 1)) dias.push(d);
+    const l = filtrarPer(linhasPeriodo({ dias, pessoas: pessoasDe(dias, true).pessoas, docs: PER.docs }), f);
+    await baixarExcel(`ponto-${f.de}-a-${ate}`, [{ nome: 'Ponto por período', linhas: [['Data', 'Matrícula', 'Nome', 'Conjunto', 'Área', 'Batidas', 'Situação do ponto', 'Falta', 'Horas extras (h)', 'Escala do dia', 'Validação'],
+      ...l.map(x => { const v = valDe(x.p, x.d); return [dataBR(x.d), x.mat, title(x.nome), conjN(x.conj), AREA_S[x.area] || x.area, x.b, x.sits || nomeCod(x.cod), x.falta ? 'sim' : '', Math.round(x.he / 6) / 10, x.esc, v ? textoValidacao(v) : '']; })] }]);
+  };
 
   /* ---------- 7. o mês da pessoa (competência 16 a 15) ---------- */
   // Dias da competência escolhida na tela da pessoa (anda sozinha, ‹ ›), até ontem.
@@ -513,6 +556,10 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     if (id === 'ptArq' && el.files && el.files[0]) { lerArquivo(el.files[0]); el.value = ''; }
     if (id === 'ptTipo') { U().tipo = el.value; render(); }
     if (id === 'ptPend') { U().pend = el.checked; render(); }
+    if (U().per && ['ptPerDe', 'ptPerAte', 'ptPerArea', 'ptPerQ', 'ptPerSo'].includes(id)) {
+      const f = U().per; const k = { ptPerDe: 'de', ptPerAte: 'ate', ptPerArea: 'area', ptPerQ: 'q', ptPerSo: 'so' }[id]; f[k] = el.value;
+      if (f.ate < f.de) f.ate = f.de; if (f.de && add(f.de, 61) < f.ate) f.ate = add(f.de, 61); render();
+    }
   });
   document.addEventListener('input', e => { const el = /** @type {HTMLInputElement} */ (e.target); if (el && el.id === 'ptQ') { U().q = el.value; (X.agendar || render)(); } });
 
@@ -520,6 +567,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     if (!pode()) return vazio('Só o RH · Administrativo e o administrador', 'O ponto tem os horários de cada pessoa (dado pessoal).');
     if (DB.pontoLiderWatch) for (const k of SET_KEYS) DB.pontoLiderWatch(k);
     if (U().pessoa) return `<div class="stackcol">${vPessoa(U().pessoa)}</div>`;
+    if (U().per) return `<div class="stackcol">${vPeriodo()}</div>`;
     const d = vDia();
     return `<div class="stackcol">${cardBuscaPessoa()}${passos(d.docDia, d.altas, d.areas)}${legenda()}${cardImportar()}${d.h}</div>`;
   }

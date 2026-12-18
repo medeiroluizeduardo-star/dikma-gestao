@@ -52,6 +52,23 @@ export const MODELO_PADRAO = {
     ['Vazamento de óleo', 'Paralisar o equipamento, providenciar a contenção, acionar o supervisor/líder e reportar à manutenção.']
   ]
 };
+// Checklist do tipo do equipamento (17/12/2026): o FO-RED-001 vale para caminhões e máquinas, mas alguns itens só
+// existem num grupo. Caminhões (média/alta pressão, hiper vácuo, caçamba): mangueiras e pistola (5), tubulações e
+// mangotes (18). Máquinas (mini pá, retro, mini retro): pinos e buchas (19), enxada/concha/bico de pato/garfo (22).
+// Tipo desconhecido: o formulário inteiro. Os números dos itens continuam os do papel.
+const semAcentoU = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+export function grupoTipo(tipo) {
+  const t = semAcentoU(tipo);
+  if (/CAMINH|PRESS|VACUO|CACAMBA|HIPER/.test(t)) return 'caminhao';
+  if (/MINI ?PA|CARREGADEIRA|RETRO|ESCAVADEIRA/.test(t)) return 'maquina';
+  return '';
+}
+export const SO_GRUPO = { 5: 'caminhao', 18: 'caminhao', 19: 'maquina', 22: 'maquina' };
+export const GRUPO_NOME = { caminhao: 'Caminhões (média/alta pressão, hiper vácuo, caçamba)', maquina: 'Máquinas (mini pá, retro, mini retro)' };
+export function modeloDoTipo(tipo, modelo = MODELO_PADRAO) {
+  const g = grupoTipo(tipo); if (!g) return modelo;
+  return { ...modelo, grupo: g, itens: modelo.itens.filter(i => !SO_GRUPO[i.n] || SO_GRUPO[i.n] === g) };
+}
 export const RESPOSTAS = { C: 'Conforme', N: 'Não conforme', X: 'Não aplicável' };
 export const ST = { ok: 'Liberado', ressalva: 'Liberado com ressalva', reprovado: 'Reprovado: não usar', pendente: 'Sem checklist' };
 export const ST_COR = { ok: 'ok', ressalva: 'atencao', reprovado: 'critico', pendente: 'info' };
@@ -156,3 +173,25 @@ export function juntarHist(ant, novo) {
 }
 export const situacaoPublica = (p, agora) => (p && p.data && agora - momento(p) <= JORNADA_H * 3600e3 ? p.st || 'ok' : 'pendente');
 export const turnoDe = op => (op && op.escala === '4x4' ? 'Turno' : 'ADM');
+
+// Checklist preenchido por quem é de fora da Dikma, sem login (17/12/2026, resposta P1 do plano: "Sim"). Vai para a
+// coleção preusoExt (só cria; quem tem login no pré-uso lê). Sem fotos: o impeditivo não conforme fica com o aviso
+// "sem foto (externo)" para a equipe conferir. x = { eq, tipo, nome, empresa, doc, turno, r, nc }.
+export const LIM_EXT = { nome: 60, empresa: 60, doc: 20 };
+export function conferirExterno(x, modelo = MODELO_PADRAO) {
+  const nome = limpa(x.nome).slice(0, LIM_EXT.nome), empresa = limpa(x.empresa).slice(0, LIM_EXT.empresa), docu = limpa(x.doc).slice(0, LIM_EXT.doc);
+  const eq = limpa(x.eq).toUpperCase().slice(0, 30);
+  if (!eq) return { ok: false, erro: 'Equipamento não identificado: leia o QR do equipamento de novo.' };
+  if (nome.length < 3) return { ok: false, erro: 'Informe o seu nome.' };
+  if (empresa.length < 2) return { ok: false, erro: 'Informe a sua empresa.' };
+  const r = x.r || {}; const faltam = modelo.itens.filter(i => !['C', 'N', 'X'].includes(r[i.n])).map(i => i.n);
+  if (faltam.length) return { ok: false, erro: `Responda todos os itens (falta${faltam.length > 1 ? 'm' : ''}: ${faltam.join(', ')}).`, faltam };
+  const av = avaliar(r, modelo); const nc = {};
+  for (const n of av.ncs) {
+    const d = limpa((x.nc || {})[n]).slice(0, LIM.desc);
+    if (d.length < 3) return { ok: false, erro: `Descreva o problema do item ${n}.`, faltam: [n] };
+    nc[n] = d;
+  }
+  const rr = {}; for (const i of modelo.itens) rr[i.n] = r[i.n];
+  return { ok: true, item: { eq, tipo: limpa(x.tipo).slice(0, 40), nome, empresa, doc: docu, turno: ['ADM', 'Turno'].includes(x.turno) ? x.turno : '', r: rr, nc, st: av.st, nnc: av.ncs.length, orig: 'externo' } };
+}

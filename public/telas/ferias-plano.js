@@ -9,7 +9,7 @@ import { UI, meEm } from '../nucleo/estado.js';
 import { PES, carregarModulo } from '../nucleo/modulos.js';
 import { editaAdm } from '../contas/acessos.js';
 import { AREA_GERAL } from '../contas/pessoas.js';
-import { indiceFeriasPessoa } from '../contas/ferias.js';
+import { indiceFeriasPessoa, saldoFerias, resumoSaldo, SIT_SALDO } from '../contas/ferias.js';
 import { UNIDADES, unidadeDe } from '../contas/colab-rh.js';
 import { normNome } from '../contas/planilhas-adm.js';
 import { quadroDoMes, conflitosDoMes, pendenciasFerias, planoDoAno, periodosDaJanela, semanasDoPlano, segundaDe, somarDias, diasEntre, pessoaDoPeriodo, turmaCurta, nomeMes, mesCurto, somarMeses, mesSugerido, MAX_TURMA_PADRAO } from '../contas/ferias-plano.js';
@@ -80,10 +80,10 @@ export function vFerias() {
     { rotulo: 'Avisos a entregar', valor: String(nAviso), situacao: nAviso ? 'atencao' : 'ok' }]);
   const filtro = `<div class="p-form co-filtros"><label class="p-campo co-busca"><span>Buscar</span><input type="search" id="fpQ" placeholder="Nome ou matrícula" value="${esc(F.q)}"></label><label class="p-campo"><span>Unidade</span><select id="fpUn"><option value="">Todas</option>${UNIDADES.map(u => `<option value="${u}" ${F.un === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label><label class="p-campo"><span>Área de atuação</span><select id="fpFa"><option value="">Todas as áreas</option>${areas.map(a => `<option value="${esc(a)}" ${F.fa === a ? 'selected' : ''}>${esc(PES.areaNome(a))}</option>`).join('')}</select></label>
     <div class="fp-max"><p class="m0 small"><b>Máximo por turma:</b> ${maxTurma()} ${maxTurma() === 1 ? 'pessoa' : 'pessoas'} da mesma área e turma de férias ao mesmo tempo</p>${edita() ? '<button type="button" class="btn sm ghost" data-act="fpMax">Alterar</button>' : ''}</div></div>`;
-  const aba = ['mes', 'ano', 'pend'].includes(F.aba) ? F.aba : 'mes';
-  const corpo = aba === 'ano' ? vAno() : aba === 'pend' ? vPend(P) : vMes();
+  const aba = ['mes', 'ano', 'pend', 'saldo'].includes(F.aba) ? F.aba : 'mes';
+  const corpo = aba === 'ano' ? vAno() : aba === 'pend' ? vPend(P) : aba === 'saldo' ? vSaldo() : vMes();
   return `${topo}<div class="card"><div class="body stackcol">${filtro}
-    ${abas([['mes', 'Mês'], ['ano', 'Plano do ano'], ['pend', `Pendências (${P.length})`]], aba, 'fp-aba', 'Férias')}
+    ${abas([['mes', 'Mês'], ['ano', 'Plano do ano'], ['saldo', 'Saldo e vencimento'], ['pend', `Pendências (${P.length})`]], aba, 'fp-aba', 'Férias')}
     ${corpo}</div></div>`;
 }
 
@@ -182,6 +182,34 @@ acoes.fpProgramar = () => {
 
 // ---- Pendências ----
 const ACAO = { vencido: 'Planejar', lim30: 'Planejar', lim60: 'Planejar', lim90: 'Planejar', depoisLimite: 'Abrir', aviso: 'Registrar aviso', semSub: 'Definir', conflito: 'Ver o mês' };
+// ---- Saldo e vencimento (17/12/2026): aquisitivo, concessivo e saldo de cada um, pela admissão da ficha ----
+const TOM_SALDO = { vencido: 'critico', logo: 'atencao', gozar: 'info', aquisicao: 'neutro', quitado: 'ok' };
+const ORD_SALDO = ['vencido', 'logo', 'gozar', 'aquisicao', 'quitado'];
+function vSaldo() {
+  const c = ctx(); const ano = TODAY.slice(0, 4);
+  const ativos = c.L.filter(p => (!p.dem || p.dem > TODAY) && daArea(c.grupoDe(p)) && doNome(p));
+  const ls = ativos.map(p => { const fs = c.feriasDe(p); const aq = saldoFerias(p.adm || '', fs, TODAY); return { p, fs, r: resumoSaldo(aq), semAdm: !p.adm }; });
+  const n = k => ls.filter(x => !x.semAdm && x.r.sit === k).length;
+  const fsAno = ls.flatMap(x => x.fs);
+  const real = fsAno.filter(f => f.inicio && f.termino && f.inicio.slice(0, 4) === ano && f.termino < TODAY).length;
+  const prog = fsAno.filter(f => f.inicio && f.inicio.slice(0, 4) === ano && (f.termino || f.inicio) >= TODAY).length;
+  const prev = fsAno.filter(f => !f.inicio && f.mesPlanejado && String(f.mesPlanejado).slice(0, 4) >= ano).length;
+  const topo = indicadores([
+    { rotulo: 'Férias vencidas', valor: String(n('vencido')), situacao: n('vencido') ? 'critico' : 'ok' },
+    { rotulo: 'Vencem em 90 dias', valor: String(n('logo')), situacao: n('logo') ? 'atencao' : 'ok' },
+    { rotulo: `Realizadas em ${ano}`, valor: String(real) },
+    { rotulo: 'Programadas · previstas', valor: `${prog} · ${prev}` }]);
+  const ord = ls.slice().sort((a, b) => (a.semAdm - b.semAdm) || (ORD_SALDO.indexOf(a.r.sit) - ORD_SALDO.indexOf(b.r.sit)) || String((a.r.atual || {}).lim || '').localeCompare(String((b.r.atual || {}).lim || '')));
+  const linhas = ord.slice(0, 400).map(x => {
+    const a = x.r.atual;
+    return [linkFicha(x.p, {}) + `<div class="muted small">${esc(turmaTxt(c.grupoDe(x.p)))}</div>`, x.p.adm ? dBR(x.p.adm) : '<span class="muted">sem admissão</span>',
+      a ? `${dBR(a.ini)} a ${dBR(a.fim)}` : '—', a && a.sit !== 'aquisicao' ? dBR(a.lim) : '—', x.semAdm ? '—' : `<b>${x.r.saldo}</b> dia${x.r.saldo === 1 ? '' : 's'}`,
+      x.semAdm ? etiqueta('Sem admissão na ficha', 'neutro') : etiqueta(SIT_SALDO[x.r.sit] + (x.r.nVencidos > 1 ? ` (${x.r.nVencidos})` : ''), TOM_SALDO[x.r.sit])];
+  });
+  return `${topo}<p class="muted small m0">Período aquisitivo = cada 12 meses desde a admissão (30 dias de direito). Os dias precisam começar até a data limite (12 meses depois). Os períodos lançados pagam o aquisitivo mais antigo. Programadas = com data marcada; previstas = só com o mês planejado. Faltas que reduzem o direito não são descontadas: confira na ficha.</p>
+    ${tabela([{ t: 'Colaborador' }, { t: 'Admissão' }, { t: 'Período aquisitivo' }, { t: 'Gozar até' }, { t: 'Saldo' }, { t: 'Situação' }], linhas, { rotulo: 'Saldo de férias' })}${ord.length > 400 ? `<p class="muted small">Mostrando 400 de ${ord.length}. Use a busca ou a área.</p>` : ''}`;
+}
+
 function vPend(P) {
   if (!P.length) return vazio('Nada pendente', 'Ninguém com limite vencendo sem férias, avisos em dia e turmas dentro do máximo.');
   const c = ctx();

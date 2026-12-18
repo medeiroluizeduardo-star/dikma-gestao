@@ -958,6 +958,13 @@ export function puSalvar(id, dados, fotos = []) {
   }
   return fim;
 }
+// Checklist de quem é de fora da Dikma, sem login (preusoExt): só cria. A equipe do pré-uso lê os últimos e dá o visto.
+export function puExterno(item) { return addDoc(collection(db, 'preusoExt'), { ...item, em: serverTimestamp() }); }
+export async function puExternos(n = 50) {
+  const qs = await getDocs(query(collection(db, 'preusoExt'), orderBy('em', 'desc'), limit(n)));
+  return qs.docs.map(dePu);
+}
+export const puExtVisto = (id, visto) => updateDoc(doc(db, 'preusoExt', id), { visto });
 // Consulta sem login: lê só aquele resumo (null se não houver).
 export async function puPublico(id) { const s = await getDoc(doc(db, 'preusoPub', id)); return s.exists() ? s.data() : null; }
 // Visto do supervisor, tratativa de um item ou parada confirmada (campos = { visto } | { 'trat.N': {...} } | { parada }).

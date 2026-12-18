@@ -6,9 +6,12 @@ import * as PU from '../contas/preuso.js';
 import { DB, esc, title } from '../nucleo/base.js';
 import { UI } from '../nucleo/estado.js';
 import { dBR } from '../contas/formato.js';
+import { acoes } from '../nucleo/acoes.js';
 
 const VALE_MIN = 15; // o link lido vale para a consulta por 15 minutos (depois, só a tela de entrada)
 let C = null; // { id, carregando, r, erro }
+let F = null; // checklist de quem é de fora: { id, aberto, busy, erro, feito }
+let RENDER = () => {};
 
 function alvo() {
   const l = UI.puLink; if (!l || !(l.c || l.e) || Date.now() - (l.t || 0) > VALE_MIN * 60e3) return null;
@@ -29,7 +32,7 @@ export function respostas(p) {
 
 // Cartão para a tela de entrada ('' quando não veio de um QR do pré-uso). aoCarregar redesenha a tela.
 export function consultaPublica(aoCarregar) {
-  const a = alvo(); if (!a) return '';
+  const a = alvo(); if (!a) return ''; RENDER = aoCarregar;
   if (!C || C.id !== a.id) {
     C = { id: a.id, carregando: true, r: null, erro: '' };
     Promise.resolve().then(() => DB.puPublico(a.id)).then(r => { C.r = r; }, () => { C.erro = 'Não foi possível consultar agora. Confira o sinal e abra o QR de novo.'; })
@@ -46,5 +49,44 @@ export function consultaPublica(aoCarregar) {
   return `<div class="pu-pub" role="status"><p class="muted small m0">Consulta do pré-uso (QR)</p>
     <div class="pu-banner pu-${st}"><b>${esc(PU.ST[st])}</b><span>${quem}</span></div>${corpo}
     ${p && st !== 'pendente' ? respostas(p) : ''}
-    <p class="muted small m0">As fotos ficam para quem tem login.</p></div>`;
+    <p class="muted small m0">As fotos ficam para quem tem login.</p>${a.c ? '' : formExterno(a, p)}</div>`;
 }
+
+// ---- Checklist preenchido por quem é de fora da Dikma, sem login (17/12/2026) ----
+// Só no QR do equipamento. Grava em preusoExt (só cria; não lê de volta). Sem fotos.
+function formExterno(a, p) {
+  if (!F || F.id !== a.id) F = { id: a.id, aberto: false, busy: false, erro: '', feito: null };
+  if (F.feito) return `<div class="pu-banner pu-${F.feito.st}" role="status"><b>Checklist enviado: ${esc(PU.ST[F.feito.st])}</b><span>Obrigado. A equipe da Dikma recebe agora.${F.feito.st === 'reprovado' ? ' Não use o equipamento.' : ''}</span></div>`;
+  if (!F.aberto) return `<button type="button" class="btn pri" data-act="puExtAbrir">Sou de fora da Dikma: preencher o checklist</button>`;
+  const M = PU.modeloDoTipo(p && p.tipo);
+  const itens = M.itens.map(i => `<fieldset class="pu-ext-it" data-n="${i.n}"><legend>${i.n}. ${esc(i.nome)}${i.imp ? ' <small class="muted">(impeditivo)</small>' : ''}</legend>
+    <p class="muted small m0">${esc(i.met)}</p>
+    <div class="pu-ext-op">${Object.entries(PU.RESPOSTAS).map(([v, t]) => `<label><input type="radio" name="pux${i.n}" value="${v}"> ${esc(t)}</label>`).join('')}</div>
+    <input class="in" data-puxnc="${i.n}" maxlength="${PU.LIM.desc}" placeholder="Se não conforme: o que está errado?"></fieldset>`).join('');
+  return `<form class="stackform pu-ext" id="fPuExt" novalidate><h3 class="m0">Checklist de pré-uso · ${esc(a.eq)}</h3>
+    <p class="muted small m0">Para quem é de fora da Dikma. Vai direto para a equipe do equipamento. Sem fotos.</p>
+    <label class="sel"><span>Seu nome</span><input class="in" id="puxNome" maxlength="${PU.LIM_EXT.nome}" autocomplete="name" required></label>
+    <label class="sel"><span>Empresa</span><input class="in" id="puxEmp" maxlength="${PU.LIM_EXT.empresa}" required></label>
+    <label class="sel"><span>Documento ou matrícula (opcional)</span><input class="in" id="puxDoc" maxlength="${PU.LIM_EXT.doc}"></label>
+    <label class="sel"><span>Horário</span><select class="in" id="puxTurno"><option value="ADM">ADM</option><option value="Turno">Turno</option></select></label>
+    ${itens}
+    ${F.erro ? `<p class="err m0" role="alert">${esc(F.erro)}</p>` : ''}
+    <button type="button" class="btn pri big" data-act="puExtEnviar" ${F.busy ? 'disabled' : ''}>${F.busy ? 'Enviando…' : 'Enviar checklist'}</button></form>`;
+}
+const val = id => { const e = /** @type {HTMLInputElement|null} */ (document.getElementById(id)); return e ? e.value : ''; };
+acoes.puExtAbrir = () => { if (F) { F.aberto = true; F.erro = ''; } RENDER(); };
+acoes.puExtEnviar = async () => {
+  const a = alvo(); if (!a || !F || F.busy) return;
+  const r = {}, nc = {};
+  document.querySelectorAll('#fPuExt .pu-ext-it').forEach(el => {
+    const n = /** @type {HTMLElement} */ (el).dataset.n; const m = /** @type {HTMLInputElement|null} */ (el.querySelector('input[type=radio]:checked'));
+    if (m) r[n] = m.value; const d = /** @type {HTMLInputElement|null} */ (el.querySelector('[data-puxnc]')); if (d && d.value.trim()) nc[n] = d.value;
+  });
+  const p = C && C.r; const M = PU.modeloDoTipo(p && p.tipo);
+  const c = PU.conferirExterno({ eq: a.eq, tipo: (p && p.tipo) || '', nome: val('puxNome'), empresa: val('puxEmp'), doc: val('puxDoc'), turno: val('puxTurno'), r, nc }, M);
+  const erroEl = document.querySelector('#fPuExt .err');
+  if (!c.ok) { F.erro = c.erro; if (erroEl) erroEl.textContent = c.erro; else { const e = document.createElement('p'); e.className = 'err m0'; e.setAttribute('role', 'alert'); e.textContent = c.erro; document.querySelector('[data-act="puExtEnviar"]')?.before(e); } return; }
+  F.busy = true; const bt = /** @type {HTMLButtonElement|null} */ (document.querySelector('[data-act="puExtEnviar"]')); if (bt) { bt.disabled = true; bt.textContent = 'Enviando…'; }
+  try { await DB.puExterno(c.item); F.feito = { st: c.item.st }; } catch (e) { F.erro = 'Não foi possível enviar agora. Confira o sinal e tente de novo.'; }
+  F.busy = false; RENDER();
+};

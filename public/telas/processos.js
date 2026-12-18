@@ -21,8 +21,10 @@ const dm = s => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '');
 const diaNome = s => `${WD[new Date(s + 'T12:00:00Z').getUTCDay()]}, ${dm(s)}`;
 const v$ = id => (document.getElementById(id) || {}).value || '';
 // Abas que cada processo pode abrir (atalho no cartão e na tarefa).
-const ABAS = { '': 'Nenhuma', gmed: 'Gestão › Medição', cfarqfotos: 'Relatórios e arquivo de fotos', prog: 'Gestão › Programação', quedazero: 'Operação › Queda zero', elanc: 'Operação › Lançamentos e paradas', sganom: 'Segurança › Anomalias', ivisao: 'Indicadores › Visão geral' };
-const NOME_ABA = { gmed: 'Abrir Medição', cfarqfotos: 'Abrir fotos', prog: 'Abrir Programação', quedazero: 'Abrir Queda zero', elanc: 'Abrir Lançamentos', sganom: 'Abrir Anomalias', ivisao: 'Abrir Indicadores' };
+const ABAS = { '': 'Nenhuma', gmed: 'Gestão › Medição', cfarqfotos: 'Relatórios e arquivo de fotos', apontar: 'Operação › Apontar', quedazero: 'Operação › Queda zero', elanc: 'Operação › Lançamentos e paradas', sganom: 'Segurança › Anomalias', ivisao: 'Indicadores › Visão geral' };
+const NOME_ABA = { gmed: 'Abrir Medição', cfarqfotos: 'Abrir fotos', apontar: 'Abrir Apontar', quedazero: 'Abrir Queda zero', elanc: 'Abrir Lançamentos', sganom: 'Abrir Anomalias', ivisao: 'Abrir Indicadores' };
+// Aba do atalho; a Programação saiu em 17/12/2026 (processos gravados antes apontam para o Apontar).
+const abaP = a => { const x = a === 'prog' ? 'apontar' : a; return x && NOME_ABA[x] ? x : ''; };
 
 /* ---------- dados ---------- */
 let gravouDesde = false;
@@ -43,7 +45,7 @@ function itemTarefa(t, { comData = false, marcarDia = false } = {}) {
   const meta = [t.p.id, CONJ[t.p.conj], t.passos.length ? `${t.feitos}/${t.passos.length} passos` : '', comData ? diaNome(t.data) : '', t.obs ? 'com observação' : ''].filter(Boolean).map(esc).join(' · ');
   const bts = marcarDia
     ? `<span class="pr-bts"><button type="button" class="btn sm" data-act="prMarca" data-id="${esc(t.id)}" data-v="feita">Feita</button><button type="button" class="btn sm ghost" data-act="prMarca" data-id="${esc(t.id)}" data-v="nfeita">Não feita</button></span>`
-    : `<span class="pr-bts">${t.p.aba && NOME_ABA[t.p.aba] ? `<button type="button" class="btn sm ghost" data-go="${esc(t.p.aba)}">${esc(NOME_ABA[t.p.aba])}</button>` : ''}<button type="button" class="btn sm" data-act="prAbrir" data-id="${esc(t.id)}">Abrir</button></span>`;
+    : `<span class="pr-bts">${abaP(t.p.aba) ? `<button type="button" class="btn sm ghost" data-go="${esc(abaP(t.p.aba))}">${esc(NOME_ABA[abaP(t.p.aba)])}</button>` : ''}<button type="button" class="btn sm" data-act="prAbrir" data-id="${esc(t.id)}">Abrir</button></span>`;
   return `<div class="tr-it pr-it${fechada(t) ? ' fechada' : ''}">${marcarDia ? '' : `<button type="button" class="pr-chk${ok ? ' on' : ''}" data-act="prMarca" data-id="${esc(t.id)}" data-v="${ok ? 'aberta' : 'feita'}" aria-pressed="${ok}" aria-label="${ok ? 'Desmarcar' : 'Marcar como feita'}: ${esc(t.titulo)}">${ok ? I.ok : ''}</button>`}
     <span class="tr-it-t"><b>${esc(t.titulo)}</b><small>${meta}</small></span><span class="tr-it-s">${estEtq(t)}</span>${bts}</div>`;
 }
@@ -86,7 +88,7 @@ function vProcessos() {
       ${p.passos.length ? `<ol class="pr-passos">${p.passos.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="muted small m0">Sem passos cadastrados.</p>'}
       <div class="pr-resp"><div><span class="eyebrow">Dikma</span><b>${esc(p.dikma || '') || '<span class="muted">não definido</span>'}</b></div><div><span class="eyebrow">Arcelor</span><b>${esc(p.arcelor || '') || '<span class="muted">não definido</span>'}</b></div>
       ${p.freq !== 'demanda' ? `<div><span class="eyebrow">Últimos ${JANELA} dias</span><b>${a.feitas} de ${a.n} feitas</b>${a.nfeitas ? `<small class="muted"> · ${a.nfeitas} não feita${a.nfeitas > 1 ? 's' : ''}</small>` : ''}</div>` : ''}</div>
-      <div class="row-gap">${p.aba && NOME_ABA[p.aba] ? `<button type="button" class="btn sm ghost" data-go="${esc(p.aba)}">${esc(NOME_ABA[p.aba])}</button>` : ''}<button type="button" class="btn sm ghost" data-act="prEditar" data-id="${esc(p.id)}">Editar</button></div></div></article>`; }).join('')}</div>`;
+      <div class="row-gap">${abaP(p.aba) ? `<button type="button" class="btn sm ghost" data-go="${esc(abaP(p.aba))}">${esc(NOME_ABA[abaP(p.aba)])}</button>` : ''}<button type="button" class="btn sm ghost" data-act="prEditar" data-id="${esc(p.id)}">Editar</button></div></div></article>`; }).join('')}</div>`;
 }
 function vTela() {
   if (!isAdmin()) return vazio('Só para o administrador', 'Processos e rotina é a rotina do analista.');

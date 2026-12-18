@@ -6,6 +6,7 @@ import { efetivoRota, coberturasDoDia, subDeOutroConjunto } from '../contas/hoje
 import { indiceFerias, indiceDesligados, areasDoCadastro } from '../contas/acessos.js';
 import { criarEscala, normRegime, letra, fatorRota, comoEra, escalaDaFicha } from '../contas/escala.js';
 import { aprovadasDoDia, movsDoDia, pessoasDaRota, pessoasDaArea } from '../contas/mover-rota.js';
+import { movsDoMesEscala, mesMais } from '../contas/escala-mes.js';
 import { DB, title } from '../nucleo/base.js';
 import { ME, PL, COLABS, SK, DATAV, podeItem, setsDe, perfil } from '../nucleo/estado.js';
 
@@ -147,9 +148,17 @@ function escalaRotaCalc(r, ini) {
 // Movimentações do dia (contas/mover-rota.js), do conjunto aberto. Só as aprovadas mudam a rota da pessoa no dia.
 let MVM = new Map(), MVv = -1;
 const movCache = () => { if (MVv !== DATAV) { MVM = new Map(); MVv = DATAV; } return MVM; };
-export function movAprovDia(dt) { const m = movCache(); const ch = 'a|' + dt; if (!m.has(ch)) m.set(ch, aprovadasDoDia(DB.movMes(dt.slice(0, 7)), dt)); return m.get(ch); }
-export const movDoDia = dt => movsDoDia(DB.movMes(dt.slice(0, 7)), dt);
-export const movDe = (id, dt) => DB.movMes(dt.slice(0, 7))[id + '|' + dt] || null;
+// Movimentações do mês: as do dia (Escala do dia) por cima das que vêm da Escala do mês aprovada (entre áreas, por período).
+function movMesTudo(m) {
+  const c = movCache(); const ch = 'm|' + m + '|' + SK; if (c.has(ch)) return c.get(ch);
+  const ids = [m, mesMais(m, -1), mesMais(m, -2)].map(x => SK + '_' + x);
+  if (DB.escMesWatch && ME) ids.forEach(id => DB.escMesWatch(SK, id.slice(SK.length + 1)));
+  const docs = ids.map(id => ((DB.cache.escmes || {})[id] || {}).d).filter(Boolean);
+  const r = { ...movsDoMesEscala(docs, m), ...DB.movMes(m) }; c.set(ch, r); return r;
+}
+export function movAprovDia(dt) { const m = movCache(); const ch = 'a|' + dt; if (!m.has(ch)) m.set(ch, aprovadasDoDia(movMesTudo(dt.slice(0, 7)), dt)); return m.get(ch); }
+export const movDoDia = dt => movsDoDia(movMesTudo(dt.slice(0, 7)), dt);
+export const movDe = (id, dt) => movMesTudo(dt.slice(0, 7))[id + '|' + dt] || null;
 // Pessoas na rota no dia (sem movimentação aprovada no dia, as do cadastro).
 export function colabsDaRotaNoDia(area, rota, dt, base) {
   const ap = movAprovDia(dt); if (!ap.size) return base || COLABS.filter(c => c.area === area && c.rota === rota);

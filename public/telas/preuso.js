@@ -105,6 +105,23 @@ function vConsulta(c) {
   </div></div>`;
 }
 
+// Checklists de quem é de fora da Dikma (sem login, coleção preusoExt): os 50 últimos, lidos uma vez ao abrir a aba.
+let EXT = null;
+function cardExternos() {
+  if (!EXT) { EXT = { l: null }; DB.puExternos().then(l => { EXT.l = l; }, () => { EXT.l = []; EXT.erro = true; }).finally(render); }
+  const l = (EXT.l || []).slice(0, 50); if (!l.length) return '';
+  const nv = l.filter(p => !p.visto).length;
+  return recolhido(`Checklists de quem é de fora · ${l.length}${nv ? ` (${nv} sem visto)` : ''}`, tabela([{ t: 'Equipamento' }, { t: 'Quem preencheu' }, { t: 'Quando' }, { t: 'Situação' }, { t: '' }], l.map(p => [
+    `<b class="mono">${esc(p.eq)}</b><div class="muted small">${esc(title(p.tipo || ''))}</div>`, `${esc(title(p.nome))}<div class="muted small">${esc(p.empresa)}${p.doc ? ' · ' + esc(p.doc) : ''}</div>`,
+    p.em ? `${dBR(new Date(p.em).toISOString().slice(0, 10))} ${new Date(p.em).toTimeString().slice(0, 5)}` : '', `${etq(p.st)}${p.visto ? ' ' + etiqueta('Visto', 'ok') : ''}`,
+    `<button class="btn sm" data-act="puExtVer" data-id="${esc(p.id)}">Abrir</button>`]), { rotulo: 'Checklists de quem é de fora' }));
+}
+acoes.puExtVer = (t, d) => {
+  const p = ((EXT && EXT.l) || []).find(x => x.id === d.id); if (!p) return;
+  formSheet(`Checklist externo · ${p.eq}`, `${esc(title(p.nome))} · ${esc(p.empresa)}`, `<div class="pu-banner pu-${p.st}"><b>${esc(PU.ST[p.st] || '')}</b><span>Preenchido sem login, por quem é de fora da Dikma (sem fotos)</span></div>${respostas(p)}`,
+    p.visto ? 'Fechar' : 'Dar o visto', async () => { if (!p.visto) { const v = eu(); await DB.puExtVisto(p.id, v); p.visto = v; render(); } });
+};
+
 function vHoje() {
   const u = U(); const q = PU.quadroDoDia(lista(), frota(), u.dia); const ab = PU.anomaliasAbertas(lista().filter(p => p.data >= add(TODAY, -7)));
   let h = indicadores([
@@ -114,6 +131,7 @@ function vHoje() {
     { rotulo: 'Sem checklist', valor: String(q.n.pendente) }
   ]);
   h += `<div class="card"><div class="body lbar"><label class="sel"><span>Dia</span><input class="in" type="date" id="puDia" value="${esc(u.dia)}" max="${TODAY}"></label><p class="muted small m0">${q.feitos} checklist${q.feitos === 1 ? '' : 's'} no dia · reprovados primeiro</p></div></div>`;
+  h += cardExternos();
   if (ab.length) h += `<div class="card"><header><h2>Anomalias abertas</h2><p>Não conformidades dos últimos 7 dias ainda sem tratativa</p></header><div class="tw">${tabela([{ t: 'Equipamento' }, { t: 'Item' }, { t: 'Anomalia' }, { t: 'Quando' }, { t: '' }],
     ab.slice(0, 60).map(a => [`<b class="mono">${esc(a.p.eq)}</b>`, `${a.n}${M.itens[a.n - 1] && M.itens[a.n - 1].imp ? ' ' + etiqueta('Impeditivo', 'critico') : ''}`, esc(a.desc), `${hora(a.p)}<div class="muted small">${esc(title(a.p.op))}</div>`, `<button class="btn sm" data-act="puVer" data-id="${esc(a.p.id)}">Abrir</button>`]), { rotulo: 'Anomalias abertas' })}</div></div>`;
   if (!q.linhas.length) return h + vazio('Nenhum equipamento aqui', 'Os checklists aparecem quando o operador conclui no celular de campo.');
@@ -190,7 +208,7 @@ function vCrachas() {
 
 function vModelo() {
   return `<div class="card"><header><h2>${esc(M.id)} · revisão ${esc(M.rev)}</h2><p>${esc(M.nome)}. ${esc(M.obs)}</p></header>
-    ${tabela([{ t: 'Item' }, { t: 'O que verificar' }, { t: 'Método e ação' }], M.itens.map(i => [`${i.n}${i.imp ? ' ' + etiqueta('Impeditivo', 'critico') : ''}`, `<b>${esc(i.nome)}</b>`, `${esc(i.met)}<div class="muted small">${esc(i.acao)}</div>`]), { rotulo: 'Itens do checklist' })}</div>
+    ${tabela([{ t: 'Item' }, { t: 'O que verificar' }, { t: 'Método e ação' }], M.itens.map(i => [`${i.n}${i.imp ? ' ' + etiqueta('Impeditivo', 'critico') : ''}`, `<b>${esc(i.nome)}</b>${PU.SO_GRUPO[i.n] ? `<div class="muted small">Só ${PU.SO_GRUPO[i.n] === 'caminhao' ? 'caminhões' : 'máquinas (mini pá, retro, mini retro)'}</div>` : ''}`, `${esc(i.met)}<div class="muted small">${esc(i.acao)}</div>`]), { rotulo: 'Itens do checklist' })}</div>
     <p class="muted small">Impeditivo marcado N (não conforme) reprova o equipamento e pede foto. A numeração segue de 1 a 22 (no papel, rev. 06, o 17 aparece duas vezes e falta o 19).</p>
     ${recolhido('O que fazer em caso de emergência', `<ul class="pu-emerg">${M.emergencia.map(([t, d]) => `<li><b>${esc(t)}:</b> ${esc(d)}</li>`).join('')}</ul>`)}`;
 }
@@ -202,14 +220,15 @@ function vCampo() {
     <p>${fim.st === 'reprovado' ? 'NÃO use o equipamento. Avise o supervisor e a manutenção agora.' : fim.st === 'ressalva' ? 'Pode usar. A anomalia foi registrada para a manutenção.' : 'Checklist registrado. Bom trabalho e cuide bem do seu equipamento.'}</p>
     <button class="btn pri" data-act="puNovo">Novo checklist</button></div>`;
   const lerBt = typeof window !== 'undefined' && 'BarcodeDetector' in window ? `<button class="btn" data-act="puLerQr">${I.qr || ''} Ler QR</button>` : '';
-  const resp = M.itens.filter(i => k.r[i.n]).length;
+  const MD = PU.modeloDoTipo(k.eq && k.eq.tipo); // checklist do tipo do equipamento escolhido
+  const resp = MD.itens.filter(i => k.r[i.n]).length;
   const passo1 = k.cra ? `<div class="pu-escolhido"><b>${esc(title(k.cra.nome))}</b><button class="btn ghost sm" data-act="puTrocar" data-q="cra">Trocar</button></div>
     ${MEUS && MEUS.c === k.cra.c ? vMeus() : '<button type="button" class="btn sm" data-act="puMeus">Meus últimos checklists</button>'}`
     : `<p class="m0">Leia o QR do seu crachá com a câmera do celular.</p>${lerBt}`;
   const eqs = frota();
   const passo2 = k.eq ? `<div class="pu-escolhido"><b class="mono">${esc(k.eq.id)}</b><span>${esc(title(k.eq.tipo || ''))}</span><button class="btn ghost sm" data-act="puTrocar" data-q="eq">Trocar</button></div>`
     : `<p class="m0">Leia o QR colado no equipamento ou escolha na lista.</p><div class="row-gap">${lerBt}<select class="in" id="puEqSel"><option value="">Escolher o equipamento…</option>${eqs.map(f => `<option value="${esc(f.id)}">${esc(f.id)} · ${esc(title(f.tipo || ''))}</option>`).join('')}</select></div>`;
-  const itens = M.itens.map(i => {
+  const itens = MD.itens.map(i => {
     const r = k.r[i.n] || ''; const fts = FOTOS.filter(f => f.n === i.n);
     return `<div class="pu-item${r === 'N' ? ' nc' : ''}${r ? ' feito' : ''}" id="pui${i.n}"><div class="pu-q"><span class="pu-n">${i.n}</span><div class="minw"><b>${esc(i.nome)}</b>${i.imp ? ' <span class="pu-imp">Impeditivo</span>' : ''}<small>${esc(i.met)}</small></div></div>
       <div class="pu-cnx" role="group" aria-label="Resposta do item ${i.n}">${['C', 'N', 'X'].map(x => `<button type="button" class="r${x}" data-pur="${i.n}|${x}" aria-pressed="${r === x}">${x === 'C' ? 'C Conforme' : x === 'N' ? 'N Não conforme' : 'X Não se aplica'}</button>`).join('')}</div>
@@ -225,7 +244,7 @@ function vCampo() {
       <label class="switch"><input type="checkbox" id="puChave" ${k.chave ? 'checked' : ''}><span>A chave está no primeiro estágio</span></label>
       <div class="pu-cnx turno" role="group" aria-label="Horário">${['ADM', 'Turno'].map(t => `<button type="button" data-puturno="${t}" aria-pressed="${k.turno === t}">${t}</button>`).join('')}</div>
       <div class="g2eq"><label class="sel"><span>Horímetro inicial</span><input class="in" id="puHorim" inputmode="decimal" value="${esc(k.horim)}" placeholder="Ex.: 1520,5"></label><label class="sel"><span>Abastecimento (litros)</span><input class="in" id="puLitros" inputmode="decimal" value="${esc(k.litros)}" placeholder="Se abasteceu"></label></div></div></div>
-    <div class="pu-passo pu-passo-t">4 · Itens (${resp} de ${M.itens.length})</div>
+    <div class="pu-passo pu-passo-t">4 · Itens (${resp} de ${MD.itens.length})${MD.grupo ? ` <small class="muted">· ${esc(PU.GRUPO_NOME[MD.grupo])}</small>` : ''}</div>
     ${itens}
     ${recolhido('O que fazer em caso de emergência', `<ul class="pu-emerg">${M.emergencia.map(([t, d]) => `<li><b>${esc(t)}:</b> ${esc(d)}</li>`).join('')}</ul>`)}
     <p class="err" id="puErr" role="alert" hidden></p>
@@ -302,7 +321,7 @@ acoes.puNovo = () => { fim = null; MEUS = null; K = novoK(); FOTOS = []; gravarK
 acoes.puTrocar = (t, d) => { lerK(); K[d.q] = null; if (d.q === 'cra') MEUS = null; gravarK(); render(); };
 acoes.puConcluir = () => {
   const k = lerK(); const err = $('puErr');
-  const r = PU.conferirChecklist({ r: k.r, nc: k.nc, fn: FOTOS.map(f => f.n), chave: k.chave, horim: k.horim, litros: k.litros, turno: k.turno });
+  const r = PU.conferirChecklist({ r: k.r, nc: k.nc, fn: FOTOS.map(f => f.n), chave: k.chave, horim: k.horim, litros: k.litros, turno: k.turno }, PU.modeloDoTipo(k.eq && k.eq.tipo));
   if (!r.ok) { if (err) { err.textContent = r.erro; err.hidden = false; } const el = r.faltam && r.faltam.length ? $('pui' + r.faltam[0]) : null; if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   const fotos = FOTOS.filter(f => r.item.nc[f.n]);
   const a = agora(); const id = DB.puNovoId();
