@@ -79,7 +79,7 @@ test('Conferência: dia sem validação é vermelho; dias antigos, ponto, cargo,
   assert.equal(por('naoval|patio|2026-11-04').nivel, 'critico');
   assert.equal(por('antigo|patio|2026-11').nivel, 'atencao');
   assert.equal(por('rh|patio|2026-11-03|RECEBIMENTO').nivel, 'info');
-  assert.equal(por('ponto|patio|2026-11-03').nivel, 'atencao');
+  assert.equal(por('ponto|patio|2026-11-03').nivel, 'critico'); // diferença com o ponto só sai com decisão
   assert.equal(por('cargo|patio|ANALISTA|A').nivel, 'atencao');
   assert.ok(!as.some(a => a.id.startsWith('cargo|patio|EXECUTANTE')), 'cargo reconhecido não gera alerta');
   assert.equal(por('semmat|patio').det, 'CICLANO');
@@ -96,9 +96,9 @@ test('Conferência: dia sem validação é vermelho; dias antigos, ponto, cargo,
   assert.equal(bloqueios(vs, {}).total, 1, 'só a que falta validar pede justificativa');
   const ord = ordenar(as); assert.equal(ord[0].nivel, 'critico'); assert.equal(ord[ord.length - 1].nivel, 'info');
   const b = bloqueios(as, { 'ponto|patio|2026-11-03': { txt: 'Ponto esqueceu de bater, conferido com o líder' } });
-  assert.equal(b.criticos.length, 2);
-  assert.ok(!b.semJust.some(a => a.id === 'ponto|patio|2026-11-03'), 'justificado não bloqueia');
-  assert.equal(b.total, 2 + as.filter(a => a.nivel === 'atencao').length - 1);
+  assert.equal(b.criticos.length, 3);
+  assert.ok(b.criticos.some(a => a.id === 'ponto|patio|2026-11-03'), 'justificar não tira a diferença com o ponto');
+  assert.equal(b.total, 3 + as.filter(a => a.nivel === 'atencao').length);
 });
 
 test('efetivo real: quadro por função (ADM e turno) × contratado, e quem fica fora da medição', () => {
@@ -244,9 +244,9 @@ test('um número só de pendências, decidir em lote e dias prontos para o RH va
   const alertas = [{ id: 'naoval|patio|2026-12-01', nivel: 'critico' }, { id: 'ponto|patio|2026-12-02', nivel: 'atencao' }, { id: 'cargo|patio|X|A', nivel: 'atencao' }, { id: 'semmat|patio', nivel: 'atencao' }, { id: 'escmes|patio', nivel: 'info' }];
   // 1 dia sem validação (as 2 áreas do dia 01 contam como 1), 4 diferenças sem decisão, 2 avisos (cargo e matrícula)
   assert.deepEqual(pendencias({ areasDias, difsPonto, alertas }), { rh: 1, difs: 4, outros: 2, total: 7 });
-  // o dia justificado por quem confere e o aviso justificado saem da conta
+  // o aviso justificado sai da conta; a diferença com o ponto só sai com decisão
   const just = { 'ponto|patio|2026-12-02': { txt: 'conferido com o líder' }, 'semmat|patio': { txt: 'terceiro' } };
-  assert.deepEqual(pendencias({ areasDias, difsPonto, alertas, just }), { rh: 1, difs: 2, outros: 1, total: 4 });
+  assert.deepEqual(pendencias({ areasDias, difsPonto, alertas, just }), { rh: 1, difs: 4, outros: 1, total: 6 }); // a justificativa não tira diferença com o ponto
   assert.equal(textoPendencias({ rh: 1, difs: 2, outros: 0 }), '1 dia sem validação do RH · 2 diferenças com o ponto');
   assert.equal(textoPendencias({ rh: 0, difs: 0, outros: 0 }), '');
   // grupos: o par (escala, ponto) junta; a validada fica de fora; o maior primeiro
@@ -269,4 +269,12 @@ test('conferir dia a dia: conta os dias marcados que continuam batendo e os que 
   assert.deepEqual(Object.keys(diasDaVista(m, ['patio'])), ['2026-12-01', '2026-12-02']);
   assert.deepEqual(Object.keys(diasDaVista(m, ['patio', 'bateria'])), ['2026-12-01']);
   assert.deepEqual(diasDaVista(m, []), {});
+});
+
+test('medição: hora extra da escala × ponto e ADM em fim de semana viram aviso (18/12/2026)', () => {
+  const as = alertasConj({ k: 'patio', difsHE: [{ dt: '2026-12-05', nome: 'Ana', escala: true, ponto: 0 }, { dt: '2026-12-06', nome: 'Bia', escala: false, ponto: 2.5 }], admFds: [{ dt: '2026-12-06', nome: 'Caio' }] });
+  const he = as.find(a => a.id === 'hedif|patio'); assert.equal(he.nivel, 'atencao'); assert.match(he.titulo, /2 pessoas-dia/);
+  assert.match(he.det, /Na escala e não no ponto.*Ana 05\/12/); assert.match(he.det, /No ponto e não na escala.*Bia 06\/12 \(2,5 h\)/);
+  assert.equal(as.find(a => a.id === 'admfds|patio').nivel, 'info');
+  assert.ok(!alertasConj({ k: 'patio' }).some(a => /^(hedif|admfds)\|/.test(a.id)), 'sem diferença, sem aviso');
 });

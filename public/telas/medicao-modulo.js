@@ -62,7 +62,7 @@ function conferencia(ym, ks = conjsDaVista(vista())) {
   let as = [];
   for (const x of xs) {
     as = as.concat(alertasConj({ k: x.k, nome: NOME_CJ[x.k], areasDias: x.areasDias, difsRH: x.difsRH, difsPonto: x.difsPonto, pessoas: x.contados, depara: x.depara,
-      equip: temEq() ? x.eqAlerta : [], paradasSemCausa: temEq() ? x.parSem : [], eqSemTipo: temEq() ? x.eqSemTipo || [] : [], cfgSalvo: x.cfgSalvo, escMes: escMesDe(x.k, ym) }));
+      equip: temEq() ? x.eqAlerta : [], paradasSemCausa: temEq() ? x.parSem : [], eqSemTipo: temEq() ? x.eqSemTipo || [] : [], cfgSalvo: x.cfgSalvo, escMes: escMesDe(x.k, ym), difsHE: x.difsHE || [], admFds: x.admFds || [] }));
     if (f.st === 'fechado' && f.snap && f.snap[x.k]) {
       const df = difFoto(f.snap[x.k], fotoConj(x));
       if (df.length) as.push({ id: `mudou|${x.k}`, nivel: 'critico', tipo: 'Fechamento', titulo: `${NOME_CJ[x.k]}: os números mudaram depois do fechamento`, det: df.slice(0, 8).join(' · '), ir: 'mpainel' });
@@ -111,6 +111,22 @@ function grafIndice(serie, ym, nome, pAnt) {
     <text class="rot forte" x="${X(ult.d) + 8}" y="${Y(ult.v) + (Math.abs(ult.v - 95) < (hi - lo) / 10 ? 16 : 4)}">${fmtNum(ult.v)}%</text></svg>`;
   return `<div class="mm-graf-box"><p class="small m0"><b>${esc(nome)} dia a dia</b> <span class="muted">(realizado ÷ previsto de cada dia; tracejado = meta${pAnt != null ? ', pontilhado = mês anterior' : ''}; toque num ponto para ver o valor)</span></p>${svg}</div>`;
 }
+// Os mesmos nomes em todas as telas da Medição (ponto 10 da revisão de 18/12/2026)
+const GLOSSARIO = `<dl class="small mm-glos">${[
+  ['Escala do dia, Frequência, Efetivo', 'O mesmo registro: o que o líder lança no dia (P, FT, AT...) e o RH valida por área. É a fonte da presença.'],
+  ['Ponto', 'As marcações do Senior importadas pelo RH. Serve para conferir a escala e é a fonte da hora extra.'],
+  ['Contratado', 'O número de cada função no contrato (Configurar contrato). Vale a partir do mês escolhido.'],
+  ['Previsto', 'O contratado no dia: ADM só em dia útil, turno todo dia. Não é o número de pessoas cadastradas.'],
+  ['Pessoas na função', 'Presentes + ausentes da função naquele dia (pelo cargo da ficha).'],
+  ['Presentes', 'Quem trabalhou: P, atraso, saída antecipada. Falta, atestado, férias, folga e dia só de hora extra não contam.'],
+  ['Realizado', 'O menor entre presentes e previsto, mais o ajuste manual. Gente a mais cobre ausência, mas não passa do previsto.'],
+  ['Faltas (pessoa-dia)', 'Realizado − previsto. Não é o mesmo que as faltas (FT) do ponto: a sobra de pessoas cobre parte delas.'],
+  ['ICCP / ICCC', 'Soma dos realizados ÷ soma dos previstos do mês: ICCP no Pátio, ICCC na Bateria. Meta 95%.'],
+  ['Vaga de equipamento', 'Cada operador de equipamento do contrato vira uma vaga de 9 h por dia útil.'],
+  ['Glosa / abonado', 'Parada que desconta das horas (equipamento, operador ou sem causa) / parada que não desconta.'],
+  ['Ajuste', 'Gordura (+) ou desconto (−) manual num dia e função, com motivo. Aparece no Painel antes de fechar.'],
+  ['Conferida / Fechada', 'Conferida: quem confere checou o mês. Fechada: os números viram uma foto que não muda; só o administrador reabre.']
+].map(([t, d]) => `<dt><b>${t}</b></dt><dd>${d}</dd>`).join('')}</dl>`;
 let jaAbriu = false;
 function vPainel() {
   const ym = U().mes; const c = conferencia(ym);
@@ -164,8 +180,18 @@ function vPainel() {
   const hist = (f.hist || []).slice().reverse().map(h => `<li>${esc(dataHora(h.em))} · <b>${esc(h.nome || '')}</b>: ${esc({ conferir: 'conferiu', voltar: 'voltou para conferência', fechar: 'fechou', reabrir: 'reabriu' }[h.a] || h.a)}${h.mot ? ` (motivo: ${esc(h.mot)})` : ''}</li>`).join('');
   const fechados = antes.filter(m => m.fechado);
   const evo = fechados.length ? tabela([{ t: 'Mês' }, ...vs.flatMap(k => [{ t: INDICE[k], n: true }, { t: `Equip. ${NOME_CJ[k]}`, n: true }])], fechados.map(m => [esc(nomeMes(m.ym)) + (m.ver > 1 ? ` <span class="muted small">v${m.ver}</span>` : ''), ...vs.flatMap(k => { const o = m.por[k]; return [o && o.pct != null ? `<span class="mdg-pct ${tomPct(o.pct)}">${fmtNum(o.pct)}%</span>` : '—', o && o.eqPct != null ? `${fmtNum(o.eqPct)}%` : '—']; })]), { rotulo: 'Evolução dos meses fechados' }) : '<p class="muted small">Nenhum dos 6 meses anteriores foi fechado no sistema ainda.</p>';
-  return topo + mudH + blocos + recolhido('Evolução mês a mês (meses fechados)', evo) + recolhido(st === 'fechado' ? 'Totais do fechamento e comparação com a planilha' : 'Totais e comparação com a planilha', comp)
+  // Fichas a acertar (cargo e matrícula) com prazo até o dia 5, feriados do ano seguinte e os ajustes manuais do mês
+  const fichas = c.alertas.filter(a => a.tipo === 'Cadastro' && vs.includes(a.id.split('|')[1]) && !(c.just[a.id] && c.just[a.id].txt));
+  const hoje = today(); const atrasado = ym === hoje.slice(0, 7) && +hoje.slice(8) > 5;
+  const fichasH = fichas.length && st !== 'fechado' ? `<div class="card mm-alerta ${atrasado ? 'critico' : 'atencao'}"><header><h2>Fichas a acertar até o dia 5 (${fichas.length})</h2><p>${atrasado ? 'O prazo do dia 5 passou. ' : ''}Cargo e matrícula da ficha decidem em que função a pessoa conta e se dá para conferir com o ponto.</p></header><div class="body"><ul class="small">${fichas.map(a => `<li><b>${esc(a.titulo)}</b>${a.det ? `: ${esc(a.det)}` : ''}</li>`).join('')}</ul><button type="button" class="btn sm" data-act="mmIr" data-v="mconf">Ver na Conferência</button></div></div>` : '';
+  const anoSeg = String(+ym.slice(0, 4) + 1); const semFer = +ym.slice(5) >= 11 && ![...escala().feriados].some(d => String(d).startsWith(anoSeg));
+  const ferH = semFer && st !== 'fechado' ? `<div class="card mm-alerta atencao"><div class="body"><p class="m0"><b>Feriados de ${anoSeg} ainda não cadastrados.</b> Sem eles, feriado vira dia útil e aumenta o previsto ADM. Cadastre em Administração › Escalas e turnos.</p></div></div>` : '';
+  const ajs = xs.filter(x => vs.includes(x.k)).flatMap(x => (x.ajs || []).map(a => ({ ...a, k: x.k })));
+  const ajsH = ajs.length ? tabela([{ t: 'Dia' }, { t: 'Função' }, { t: 'Ajuste', n: true }, { t: 'Motivo' }, { t: 'Quem fez' }], ajs.map(a => [esc(dBR(a.dt)) + (vs.length > 1 ? ` <span class="muted small">${NOME_CJ[a.k]}</span>` : ''), esc(a.nomeF), `<b>${a.v > 0 ? '+' : ''}${nd(a.v)}</b>`, esc(a.mot + (a.obs ? ` (${a.obs})` : '')), esc(a.nome || '—') + (a.em ? ` <span class="muted small">${esc(dataHora(a.em))}</span>` : '')]))
+    + `<p class="muted small">Soma: ${nd(ajs.reduce((s0, a) => s0 + a.v, 0))} pessoa-dia. Confira antes de fechar: cada ajuste muda o realizado.</p>` : '';
+  return topo + mudH + fichasH + ferH + blocos + (ajsH ? recolhido(`Ajustes manuais do mês (${ajs.length})`, ajsH) : '') + recolhido('Evolução mês a mês (meses fechados)', evo) + recolhido(st === 'fechado' ? 'Totais do fechamento e comparação com a planilha' : 'Totais e comparação com a planilha', comp)
     + (hist ? recolhido('Histórico do fechamento', `<ul class="small">${hist}</ul>`) : '')
+    + recolhido('Glossário: o que cada palavra quer dizer', GLOSSARIO)
     + `<p class="muted small">Os números vêm da Frequência validada pelo RH (o que o líder lança na Escala do dia e o RH confere). Dia com área sem validação conta como provisório.</p>`;
 }
 
@@ -322,10 +348,11 @@ function vConf() {
     };
     const grade = ls.length ? `<div class="cf-grade"><div class="cf-cab"><div class="cf-esc">Escala <small>(líder → Frequência)</small></div><div class="cf-meio">O que vale?</div><div class="cf-pto">Ponto Senior</div></div>${ls.map(linha).join('')}</div>`
       : vazio(cd.st === 'sem' ? 'Sem ponto deste dia' : 'Nenhuma diferença neste dia', cd.st === 'sem' ? 'Quando o RH importar o ponto, a comparação aparece aqui.' : 'A escala e o ponto batem.');
-    // Justificar o dia (quem confere e não valida a Folha de ponto)
+    // Desde 18/12/2026 a diferença com o ponto não se justifica: precisa de decisão (vale o ponto ou vale a escala).
+    // Justificativa antiga do dia continua aparecendo, só para registro.
     const aPt = alertas.find(a => a.id.startsWith('ponto|') && a.id.endsWith('|' + dt) && (v === 'coq' || a.id.split('|')[1] === v));
     const jp = aPt && just[aPt.id];
-    const justH = aPt && (jp || (ed && !val)) ? `<p class="small m0">${jp ? `Justificativa de ${esc(jp.nome || '')}: ${esc(jp.txt)} ` : ''}${ed ? `<button type="button" class="btn sm" data-act="mmJust" data-id="${esc(aPt.id)}">${jp ? 'Mudar justificativa' : 'Justificar o dia'}</button>` : ''}</p>` : '';
+    const justH = jp ? `<p class="small m0 muted">Justificativa antiga de ${esc(jp.nome || '')}: ${esc(jp.txt)}. A diferença ainda precisa de decisão.</p>` : '';
     const ant = cores.filter(x => x.dt < dt).pop(); const prox = proximoPendente(cores, dt);
     const abDia = doDia.filter(d => !d.val).length;
     // Conferir o dia: só o dia que bate (verde). Marcado e com pendência nova: pede conferir de novo.
