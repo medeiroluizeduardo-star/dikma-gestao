@@ -455,6 +455,23 @@ service cloud.firestore {
       allow create, update: if medEdita() && mes.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && marcaOk() && medFechOk(mes);
       allow delete: if false;
     }
+    // Prévia da medição por período (medPrevia/{id}, contas/medicao-previa.js): só para conferir com o cliente. Não fecha o
+    // mês nem muda a medição oficial. Cria quem edita a Medição, em nome próprio; depois só muda a situação para
+    // "substituida" (saiu versão mais nova do mesmo período). Não se apaga (rastreabilidade).
+    match /medPrevia/{id} {
+      allow read: if medLe();
+      allow create: if medEdita() && marcaOk() && medPreviaOk(request.resource.data);
+      allow update: if medEdita() && marcaOk() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['st', 'atualizadoEm', 'atualizadoPor'])
+        && request.resource.data.st == 'substituida';
+      allow delete: if false;
+    }
+    function medPreviaOk(d) {
+      return d.keys().hasOnly(['cod', 'k', 'tipo', 'ini', 'fim', 'st', 'ver', 'por', 'nome', 'em', 'res', 'atualizadoEm', 'atualizadoPor'])
+        && d.cod is string && d.cod.size() <= 40 && d.k in ['coq', 'patio', 'bateria'] && d.tipo in ['sem', 'qui', 'mes', 'per']
+        && d.ini is string && d.ini.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && d.fim is string && d.fim.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && d.ini <= d.fim
+        && d.st in ['previa', 'atualizada'] && d.ver is int && d.ver >= 1 && d.ver <= 999 && d.por == request.auth.uid
+        && d.nome is string && d.nome.size() <= 80 && d.em is string && d.em.size() <= 20 && d.res is map && d.res.size() <= 2;
+    }
     function medFechOk(mes) {
       let d = request.resource.data; let para = d.get('st', 'aberto');
       let de = resource == null ? 'aberto' : resource.data.get('st', 'aberto');

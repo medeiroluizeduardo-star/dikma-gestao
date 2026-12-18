@@ -1856,6 +1856,25 @@ test('Medição › Fechamento (medFech/{mês}): Confere confere, só o Gestor f
   await assertFails(deleteDoc(ref('admin')), 'ninguém apaga o fechamento');
 });
 
+test('Medição › Prévia por período (medPrevia): quem edita a Medição gera, leitura só lê, nada muda depois além de "substituída"', async () => {
+  const mk = u => ({ atualizadoPor: u, atualizadoEm: serverTimestamp() });
+  const rec = u => ({ cod: 'PV-P-261218-0930', k: 'patio', tipo: 'sem', ini: '2026-12-01', fim: '2026-12-07', st: 'previa', ver: 1, por: u, nome: 'Teste', em: '2026-12-18T09:30', res: { patio: { pes: { prev: 10, real: 9 } } }, ...mk(u) });
+  const ref = (u, id = 'pv1') => doc(db(u), 'medPrevia', id);
+  await assertSucceeds(setDoc0(ref('medConf'), rec('medConf')), 'Confere gera a prévia');
+  await assertSucceeds(getDoc(ref('medLeitor')), 'leitura da Medição lê');
+  await assertFails(getDoc(ref('liderRec')), 'líder não lê');
+  await assertFails(setDoc0(ref('medLeitor', 'pv2'), rec('medLeitor')), 'leitura não gera');
+  await assertFails(setDoc0(ref('medConf', 'pv3'), { ...rec('medConf'), por: 'outro' }), 'em nome de outra pessoa');
+  await assertFails(setDoc0(ref('medConf', 'pv4'), { ...rec('medConf'), st: 'substituida' }), 'já nasce substituída');
+  await assertFails(setDoc0(ref('medConf', 'pv5'), { ...rec('medConf'), ini: '2026-12-09' }), 'início depois do fim');
+  await assertFails(setDoc0(ref('medConf', 'pv6'), { ...rec('medConf'), extra: 1 }), 'campo fora da lista');
+  await assertFails(setDoc0(ref('medConf', 'pv7'), { ...rec('medConf'), atualizadoPor: 'x' }), 'sem a marca certa');
+  await assertFails(updateDoc(ref('medGestor'), { res: {}, ...mk('medGestor') }), 'números não mudam depois');
+  await assertFails(updateDoc(ref('medGestor'), { st: 'atualizada', ...mk('medGestor') }), 'só pode virar substituída');
+  await assertSucceeds(updateDoc(ref('medGestor'), { st: 'substituida', ...mk('medGestor') }), 'Gestor marca como substituída');
+  await assertFails(deleteDoc(ref('admin')), 'ninguém apaga');
+});
+
 test('Medição: Gestor e Confere do módulo gravam ajustes e o contrato (com a glosa); leitura só lê', async () => {
   const mk = u => ({ atualizadoPor: u, atualizadoEm: serverTimestamp() });
   await assertSucceeds(setDoc0(doc(db('medConf'), 'medicao', '2026-11'), { aj: { 'patio|execA|2026-11-03': { v: -1, mot: 'ASO vencido' } }, ...mk('medConf') }, { merge: true }), 'Confere lança ajuste');
