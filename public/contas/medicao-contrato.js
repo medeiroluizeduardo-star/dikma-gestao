@@ -103,17 +103,20 @@ export function vigenciaNova(cfgConj, k, desde, fun) {
 // Grade de pessoas do mês.
 // pessoas: [{ id, nome, cargo }] · dias: ['AAAA-MM-DD'] · util(dt) → dia útil (não é fim de semana nem feriado)
 // turnoDe(p, dt) → a pessoa está em escala de turno · presente(p, dt) → trabalhou (sem contar o dia só de hora extra)
+// codDe(p, dt) (opcional) → código do dia de quem não trabalhou ('' = não é do conjunto no dia): vai para aus, a lista das ausências
 // aj: { 'id|dt': { v } } ajustes (gordura +, descontos −) · cfgConj e k para o contratado e o de-para.
 // Devolve { linhas: [{ id, nome, adm, turno, prev: {dt}, pres: {dt}, real: {dt}, quem: {dt: [nomes]}, tot }], prev, real, falta, fora }
-export function gradePessoas({ k, ym, cfgConj, pessoas, dias, util, turnoDe, presente, aj = {} }) {
+export function gradePessoas({ k, ym, cfgConj, pessoas, dias, util, turnoDe, presente, codDe, aj = {} }) {
   const dep = (cfgConj && cfgConj.depara) || {};
-  const L = FUNCOES.map(f => ({ ...f, ...contratado(cfgConj, k, f.id, ym || (dias[0] || '').slice(0, 7)), prev: {}, pres: {}, presA: {}, presT: {}, real: {}, quem: {}, aj: {}, tot: { prev: 0, real: 0, falta: 0 } }));
+  const L = FUNCOES.map(f => ({ ...f, ...contratado(cfgConj, k, f.id, ym || (dias[0] || '').slice(0, 7)), prev: {}, pres: {}, presA: {}, presT: {}, real: {}, quem: {}, aus: {}, aj: {}, tot: { prev: 0, real: 0, falta: 0 } }));
   const porId = new Map(L.map(l => [l.id, l]));
   const fora = new Map();
   for (const dt of dias) {
     for (const p of pessoas || []) {
-      if (!presente(p, dt)) continue;
+      const pr = presente(p, dt);
+      if (!pr && !codDe) continue;
       const t = !!turnoDe(p, dt); const id = linhaDe(p.cargo, t, dep);
+      if (!pr) { const v = id && codDe(p, dt); if (v) (porId.get(id).aus[dt] ||= []).push({ nome: p.nome, v }); continue; }
       if (!id) { fora.set(p.cargo || '—', (fora.get(p.cargo || '—') || 0) + 1); continue; }
       const l = porId.get(id); const lado = !l.turno ? 'A' : (!l.adm && !l.fixo) ? 'T' : t ? 'T' : 'A';
       (lado === 'T' ? l.presT : l.presA)[dt] = ((lado === 'T' ? l.presT : l.presA)[dt] || 0) + 1;
