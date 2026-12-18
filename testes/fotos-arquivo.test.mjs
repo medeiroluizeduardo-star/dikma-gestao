@@ -340,3 +340,12 @@ test('registrosOM: um registro por OM, no período e na área, sem as da lixeira
   assert.deepEqual(regs[0].fotos.map(x => x.id).sort(), ['a', 'b']);
   assert.deepEqual(regs[0].colabs, ['Líder']);
 });
+
+test('relatório fotográfico: só as fotos validadas pelo técnico de processo', async () => {
+  const { soValidadas } = await import('../public/contas/fotos-arquivo.js');
+  const f = (id, ...refs) => ({ id, refs });
+  const fotos = [f('a', 'REC|2026-12-07|P1|0'), f('b', 'REC|2026-12-07|P2|0'), f('c', 'REC|2026-12-07|P3|1', 'REC|2026-12-07|P1|1'), f('d')];
+  const vf = { 'REC|2026-12-07': { 'P1|0': { nome: 'Edu' }, 'P2|0': { s: 'R', mot: 'foto errada' }, 'P1|1': { nome: 'Edu' } } };
+  assert.deepEqual(soValidadas(fotos, vf).map(x => x.id), ['a', 'c']);
+  assert.deepEqual(soValidadas(fotos, {}), []);
+});

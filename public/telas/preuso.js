@@ -114,7 +114,7 @@ function cardExternos() {
   return recolhido(`Checklists de quem é de fora · ${l.length}${nv ? ` (${nv} sem visto)` : ''}`, tabela([{ t: 'Equipamento' }, { t: 'Quem preencheu' }, { t: 'Quando' }, { t: 'Situação' }, { t: '' }], l.map(p => [
     `<b class="mono">${esc(p.eq)}</b><div class="muted small">${esc(title(p.tipo || ''))}</div>`, `${esc(title(p.nome))}<div class="muted small">${esc(p.empresa)}${p.doc ? ' · ' + esc(p.doc) : ''}</div>`,
     p.em ? `${dBR(new Date(p.em).toISOString().slice(0, 10))} ${new Date(p.em).toTimeString().slice(0, 5)}` : '', `${etq(p.st)}${p.visto ? ' ' + etiqueta('Visto', 'ok') : ''}`,
-    `<button class="btn sm" data-act="puExtVer" data-id="${esc(p.id)}">Abrir</button>`]), { rotulo: 'Checklists de quem é de fora' }));
+    `<button class="btn sm" data-act="puExtVer" data-id="${esc(p.id)}">Abrir</button>${isAdmin() ? ` <button class="btn sm danger" data-act="puExtApagar" data-id="${esc(p.id)}" aria-label="Apagar o checklist de ${esc(title(p.nome))}">${I.lixo || 'Apagar'}</button>` : ''}`]), { rotulo: 'Checklists de quem é de fora' }));
 }
 acoes.puExtVer = (t, d) => {
   const p = ((EXT && EXT.l) || []).find(x => x.id === d.id); if (!p) return;
@@ -171,6 +171,7 @@ function vDetalhe(p) {
   const bt = [];
   if (pv && !p.visto) bt.push(botaoAcao('Dar o visto', `data-act="puVisto" data-id="${esc(p.id)}"`, I.ok || ''));
   if (podeGerir() && p.st === 'reprovado' && !p.parada) bt.push(`<button class="btn danger" data-act="puParada" data-id="${esc(p.id)}">Confirmar parada do equipamento</button>`);
+  if (isAdmin()) bt.push(`<button class="btn danger" data-act="puApagar" data-id="${esc(p.id)}">${I.lixo || ''} Apagar check list</button>`);
   return `<div class="row-gap"><button class="btn" data-act="puVoltar">← Pré-uso</button></div>
   <div class="card"><div class="body stackcol">
     <div class="pu-banner pu-${p.st}"><b>${esc(PU.ST[p.st] || '')}</b><span><b class="mono">${esc(p.eq)}</b> · ${esc(title(p.op))}</span></div>
@@ -275,6 +276,25 @@ acoes.puMeus = () => {
 acoes.puMeusFechar = () => { MEUS = null; render(); };
 acoes.puVer = (t, d) => { U().sel = d.id; render(); scrollTo(0, 0); };
 acoes.puVoltar = () => { U().sel = null; render(); };
+// Apagar check list (só o administrador; as regras do banco conferem): some o checklist e as fotos dele, sem desfazer.
+acoes.puApagar = (t, d) => {
+  if (!isAdmin()) return;
+  const p = ((DB.cache.preuso || {}).d || {})[d.id]; if (!p) return;
+  formSheet('Apagar check list', `<b class="mono">${esc(p.eq)}</b> · ${esc(title(p.op || ''))} · ${esc(dBR(p.data))} ${esc(p.hora || '')}`,
+    '<p class="m0">O checklist e as fotos dele saem do sistema e <b>não dá para desfazer</b>.</p>', 'Sim, apagar', async () => {
+      await DB.puApagar(p.id); DB.log(`Pré-uso: apagou o checklist de ${p.eq} (${dBR(p.data)} ${p.hora || ''})`, 'administracao');
+      U().sel = null; toast('Check list apagado'); render();
+    });
+};
+acoes.puExtApagar = (t, d) => {
+  if (!isAdmin()) return;
+  const p = ((EXT && EXT.l) || []).find(x => x.id === d.id); if (!p) return;
+  formSheet('Apagar check list externo', `<b class="mono">${esc(p.eq)}</b> · ${esc(title(p.nome))} · ${esc(p.empresa)}`,
+    '<p class="m0">O checklist sai do sistema e <b>não dá para desfazer</b>.</p>', 'Sim, apagar', async () => {
+      await DB.puExtApagar(p.id); EXT.l = EXT.l.filter(x => x.id !== p.id); DB.log(`Pré-uso: apagou o checklist externo de ${p.eq}`, 'administracao');
+      toast('Check list apagado'); render();
+    });
+};
 acoes.puConsFechar = () => { U().cons = null; render(); };
 acoes.puImp = (t, d) => { U().imp = d.t; render(); };
 acoes.puImpVoltar = () => { U().imp = ''; render(); };

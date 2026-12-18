@@ -336,6 +336,8 @@ export function puAtualizar(id, campos) {
   const n = { ...(cache.preuso.d[id] || {}) }; for (const [k, v] of Object.entries(campos)) { if (k.startsWith('trat.')) n.trat = { ...(n.trat || {}), [k.slice(5)]: v }; else n[k] = v; }
   cache.preuso.d[id] = n; changed(); return Promise.resolve();
 }
+export function puApagar(id) { if (cache.preuso && cache.preuso.d) delete cache.preuso.d[id]; for (const [k, f] of puFotosMock) if (f.pid === id) puFotosMock.delete(k); changed(); return Promise.resolve(); }
+export function puExtApagar(id) { const i = puExtMock.findIndex(p => p.id === id); if (i >= 0) puExtMock.splice(i, 1); changed(); return Promise.resolve(); }
 export async function puFotos(pid) { return [...puFotosMock.values()].filter(f => f.pid === pid).sort((a, b) => a.ordem - b.ordem); }
 // Consulta sem login (demonstração): o último checklist do crachá (c_) ou do equipamento (e_); sem exemplos carregados,
 // o crachá de exemplo responde com um checklist liberado de hoje.
@@ -514,9 +516,9 @@ export async function setAprov(docId, area, mes, itens) {
   for (const [k, x] of Object.entries(itens)) a[k] = { ...x, por: me.uid, nome: me.nome, em };
   changed();
 }
-export async function setValFotos(docId, area, mes, chaves, desfazer = false) {
+export async function setValFotos(docId, area, mes, chaves, desfazer = false, extra = null) {
   const em = new Date().toISOString(); const a = (S[cur].vfotos[docId] ||= {});
-  for (const k of chaves) { if (desfazer) delete a[k]; else a[k] = { por: me.uid, nome: me.nome, em }; }
+  for (const k of chaves) { if (desfazer) delete a[k]; else a[k] = { ...(extra || {}), por: me.uid, nome: me.nome, em }; }
   changed();
 }
 // Efetivo do dia (contas/efetivo-dia.js): na demonstração fica só neste navegador. Exemplo: ontem, a 1ª área do Pátio
@@ -768,6 +770,8 @@ export async function abrirEvidencia(id) {
 const conjDe = e => e.conj || setDaArea(e.area) || 'patio';
 export async function listarEvidenciasPeriodo(conj, de, ate) { return EV.filter(e => conjDe(e) === conj && e.dia >= de && e.dia <= ate).map(leve); }
 export async function listarEvidenciasLixeira(conj) { return EV.filter(e => conjDe(e) === conj && e.lixeiraEm && !e.removidaEm).map(leve); }
+// Validação das fotos (aprov/{id}.vf) dos meses: { docId: { 'pid|dia': {...} } }
+export async function valFotosPeriodo(conj, _meses) { return S[conj].vfotos || {}; }
 export async function semanasPeriodo(conj, meses) { return Object.fromEntries(Object.entries(S[conj].semanas).filter(([, w]) => meses.includes(w.mes))); }
 const pausa = () => new Promise(r => setTimeout(r, 30));
 const acharEv = id => { const e = EV.find(x => x.id === id); if (!e) throw new Error('Foto não encontrada: ' + id); return e; };

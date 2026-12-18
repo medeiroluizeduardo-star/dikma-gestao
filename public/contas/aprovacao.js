@@ -85,8 +85,12 @@ export function aprovacaoAtividadesLocal(itens) {
   const ult = ultima(xs.map(x => x.a));
   return { tom: 'ok', texto: `Aprovadas${ult.nome ? ` · ${ult.nome}` : ''}${quando(ult.em)}` };
 }
+// Validação gravada: { por, nome, em } = validada · { s: 'R', mot, ... } = não validada (recusada pelo técnico).
+export const fotoValida = v => !!v && v.s !== 'R';
 export function validacaoFotosLocal(vals) {
   const xs = vals || []; if (!xs.length) return null;
+  const rec = xs.find(v => v && v.s === 'R');
+  if (rec) return { tom: 'bad', texto: `Não validadas${rec.nome ? ` · ${rec.nome}` : ''}${quando(rec.em)}${rec.mot ? `: ${rec.mot}` : ''}` };
   const ok = xs.filter(Boolean);
   if (!ok.length) return { tom: 'neu', texto: 'Aguardando a validação do técnico de processo' };
   if (ok.length < xs.length) return { tom: 'neu', texto: `Validadas em parte: ${ok.length} de ${xs.length} atividades (faltam ${xs.length - ok.length})` };

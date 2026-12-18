@@ -159,6 +159,7 @@ async function verFotosGrupo(doc, is, k, local) {
   const fechar = () => { L.innerHTML = ''; document.removeEventListener('keydown', kd); };
   document.addEventListener('keydown', kd);
   let lista = []; let sel = null; // sel = Set dos ids marcados para apagar (null = fora do modo apagar)
+  let recusando = false; // "Não validar" aberto: pede o motivo
   // Atividades (supervisor) e fotos (técnico de processo): cada uma com a sua linha
   const itensVal = () => is.map(j => ({ est: estAprov(doc, j, k), a: aprovDe(doc, doc.ids[j], k) }));
   const comFoto = () => { const t = is.map(j => doc.ids[j]); const c = t.filter(pid => fotosDaCel(doc, pid, k) > 0); return c.length ? c : lista.length ? t : []; };
@@ -168,7 +169,9 @@ async function verFotosGrupo(doc, is, k, local) {
     const at = aprovacaoAtividadesLocal(itensVal());
     const pids = comFoto(); const vals = pids.map(pid => valFotosDe(doc, pid, k)); const vf = validacaoFotosLocal(vals);
     const falta = pids.filter((_, x) => !vals[x]); const pode = validaFotos(doc.area);
-    const bt = !pode || !pids.length ? '' : falta.length ? `<button type="button" class="btn sm pri" id="fValidar">${I.ok || '✓'} Validar as fotos</button>` : '<button type="button" class="btn sm ghost" id="fDesval">Desfazer</button>';
+    const bt = !pode || !pids.length ? ''
+      : recusando && falta.length ? `<span class="fs-rec"><input class="in" id="fMot" maxlength="140" placeholder="Por que não valida? (ex.: foto não mostra o local)" aria-label="Motivo de não validar as fotos"><button type="button" class="btn sm danger" id="fRecOk">Não validar</button><button type="button" class="btn sm" id="fRecNao">Voltar</button></span>`
+        : falta.length ? `<button type="button" class="btn sm pri" id="fValidar">${I.ok || '✓'} Validar as fotos</button><button type="button" class="btn sm" id="fRecusar">✕ Não validar</button>` : '<button type="button" class="btn sm ghost" id="fDesval">Desfazer</button>';
     el.innerHTML = (at ? linhaVal('Atividades · supervisor', at) : '') + (vf ? linhaVal('Fotos · técnico de processo', vf, bt) : '');
     el.hidden = !el.innerHTML;
   };
@@ -193,6 +196,16 @@ async function verFotosGrupo(doc, is, k, local) {
   $('scrim').onclick = e => {
     e.stopPropagation();
     if (e.target.id === 'scrim' || e.target.closest('[data-close]')) return fechar();
+    if (e.target.closest('#fRecusar')) { recusando = true; desenharVal(); const m = $('fMot'); if (m) m.focus(); return; }
+    if (e.target.closest('#fRecNao')) { recusando = false; desenharVal(); return; }
+    if (e.target.closest('#fRecOk')) {
+      if (!validaFotos(doc.area)) return; const mot = String(($('fMot') || {}).value || '').trim();
+      if (!mot) { toast('Escreva o motivo para não validar'); const m = $('fMot'); if (m) m.focus(); return; }
+      const pids = comFoto().filter(pid => !valFotosDe(doc, pid, k)); if (!pids.length) return;
+      validarFotos(doc, pids, k, false, { s: 'R', mot }); recusando = false;
+      DB.log(`${nome} · ${DAYS[k]} ${ddmm(dt)} → fotos não validadas pelo técnico de processo: ${mot}`, 'operacao');
+      toast('Fotos marcadas como não validadas: ficam fora do relatório'); desenharVal(); render(); return;
+    }
     if (e.target.closest('#fValidar') || e.target.closest('#fDesval')) {
       if (!validaFotos(doc.area)) return; const des = !!e.target.closest('#fDesval');
       const pids = comFoto().filter(pid => des === !!valFotosDe(doc, pid, k)); if (!pids.length) return;

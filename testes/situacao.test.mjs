@@ -289,4 +289,5 @@ test('fotos do local: aprovação das atividades (supervisor) separada da valida
   assert.deepEqual(validacaoFotosLocal([null, undefined]), { tom: 'neu', texto: 'Aguardando a validação do técnico de processo' });
   assert.equal(validacaoFotosLocal([{ nome: 'Edu', em: '2026-12-07T15:20:00.000Z' }, null]).texto, 'Validadas em parte: 1 de 2 atividades (faltam 1)');
   assert.deepEqual(validacaoFotosLocal([{ nome: 'Edu', em: '2026-12-07T15:20:00.000Z' }]), { tom: 'ok', texto: 'Validadas · Edu em 07/12 12:20' });
+  assert.deepEqual(validacaoFotosLocal([{ nome: 'Edu', em: '2026-12-07T15:20:00.000Z' }, { s: 'R', nome: 'Edu', em: '2026-12-07T15:30:00.000Z', mot: 'não mostra o local' }]), { tom: 'bad', texto: 'Não validadas · Edu em 07/12 12:30: não mostra o local' });
 });
