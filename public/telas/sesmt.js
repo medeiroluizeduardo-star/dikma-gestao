@@ -3,7 +3,7 @@
 // Administração › Checklists do SESMT. Carregado sob demanda (nucleo/modulos.js, tela 'SE'); abas em navegacao.js.
 // Contas e permissões: contas/sesmt.js · banco: nucleo/data-ses.js (sesreg, sesacoes, config/sesmt, fotos em segfotos).
 // Celular primeiro: os formulários ocupam a tela inteira e funcionam sem sinal (sobem quando a conexão voltar).
-import { today, add } from '../contas/cal.js';
+import { today, add, SET_KEYS } from '../contas/cal.js';
 import * as S from '../contas/sesmt.js';
 import { listasSeg } from '../contas/segcalc.js';
 import { vazio, carregando, abas, etiqueta, passo, indicadores, tabela } from '../ui/padrao.js';
@@ -17,6 +17,8 @@ import { carregarImg, jpeg, verFotoGrande } from '../ui/fotos.js';
 import { baixarExcel } from '../ui/exportar.js';
 import { papelRelatorio } from '../ui/indicadores-acoes.js';
 import { campoBusca } from '../ui/busca.js';
+import { abasDoXLSX, normNome } from '../contas/planilhas-adm.js';
+import { sheet } from '../ui/janelas.js';
 
 const hoje = () => today();
 const B = () => DB.cache.ses || { loaded: false, regs: [], acoes: [], cfg: null };
@@ -33,11 +35,14 @@ function periodo(p, f) {
   return ['', ''];
 }
 // Filtros de cada aba (guardados no aparelho): período, área, responsável, situação, categoria e busca.
-const PADRAO_F = { sespainel: { p: 'mes' }, sesacoes: { p: 'tudo', status: 'abertas' }, sessop: { p: 'tudo' }, sesfps: { p: '3m' }, sescant: { p: '3m' }, sescam: { p: '3m' }, sesplano: { p: 'tudo' } };
+const PADRAO_F = { sespainel: { p: 'mes' }, sesacoes: { p: 'tudo', status: 'abertas' }, sessop: { p: 'tudo' }, sesfps: { p: '3m' }, sescant: { p: '3m' }, sescam: { p: '3m' }, sesplano: { p: 'tudo' }, sesdcp: { p: '3m' }, sescap: { p: 'tudo' } };
 const F = v => (U().f[v] ||= { p: 'tudo', area: '', resp: '', status: '', cat: '', q: '', de: '', ate: '', ...(PADRAO_F[v] || {}) });
 const filtroDe = v => { const f = F(v); const [de, ate] = periodo(f.p, f); return { ...f, de, ate, hoje: hoje() }; };
 const areas = () => listasSeg(DB.cache.seg && DB.cache.seg.cfg).areas;
 const conjDe = a => (areas().find(x => x.nome === a) || {}).conj || '';
+// Área escrita na planilha ('FINAL PATIO', 'Preparação') → a área do cadastro da Segurança; sem par, o texto em maiúsculas.
+const chArea = t => normNome(String(t || '').replace(/\b(DO|DA|DE|DOS|DAS)\b/gi, ' ')).replace(/[^A-Z0-9]/gi, '').toUpperCase();
+const areaDoTexto = t => { const k = chArea(t); if (!k) return ''; const a = areas().find(x => chArea(x.nome) === k); return a ? a.nome : String(t).replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 60); };
 const resps = () => S.responsaveis(B().cfg, B().regs, B().acoes);
 const regsDe = tipo => B().regs.filter(r => r.tipo === tipo);
 const acoesDe = reg => B().acoes.filter(a => a.origem && a.origem.id === reg.id && a.origem.tipo === reg.tipo);
@@ -73,9 +78,17 @@ const avisoErro = () => (B().erro && !B().regs.length && !B().acoes.length ? `<p
 /* ---------- Painel do SESMT ---------- */
 const pct = p => (p == null ? '—' : String(p).replace('.', ','));
 const barra = (p, cls = '') => `<span class="ses-bar ${cls}" title="${pct(p)}%"><i style="width:${Math.max(0, Math.min(100, p || 0))}%"></i></span>`;
+// Interações da Segurança no período do painel (pede ao banco os meses que faltarem, no máximo 12).
+function interacoes(f) {
+  const seg = DB.cache.seg; if (!seg || !seg.on) return [];
+  const h = hoje(); const de = (f.de || add(h, -330)).slice(0, 7), ate = (f.ate || h).slice(0, 7); const ms = [];
+  for (let m = ate; m >= de && ms.length < 12; m = add(m + '-01', -1).slice(0, 7)) ms.push(m);
+  if (DB.segWatch && ms.some(m => !seg.meses.has(m))) DB.segWatch(ms);
+  return seg.inter || [];
+}
 function vPainel() {
   const v = 'sespainel'; const f = filtroDe(v); const h = hoje();
-  const P = S.painel(B().regs, B().acoes, f, h);
+  const P = S.painel(B().regs, B().acoes, f, h, interacoes(f));
   let x = barraFiltros(v, { cat: Object.entries(S.ORIGENS), status: STATUS_ACAO.slice(0, 5) });
   x += indicadores([
     { rotulo: 'Ações pendentes', valor: String(P.acoes.pendentes), situacao: P.acoes.pendentes ? 'atencao' : 'ok' },
@@ -97,7 +110,10 @@ function vPainel() {
     <div class="card"><header><h2>Inspeções</h2><p>${P.insp.total} no período · conformidade média por categoria</p></header><div class="body"><div class="ses-cats">${Object.entries(S.CATS).map(([k, n]) => { const c = P.insp.porCat[k]; return `<span>${esc(n)} <small class="muted">${c.n}</small></span>${barra(c.media, S.faixa(c.media))}<small>${pct(c.media)}${c.media == null ? '' : '%'}</small>`; }).join('')}</div></div></div>
     <div class="card"><header><h2>Caminhadas seguras</h2><p>No período</p></header><div class="body"><div class="ses-nums">${num('Caminhadas', P.cam.total)}${num('Desvios', P.cam.desvios)}${num('Boas práticas', P.cam.boas)}</div></div></div>
     <div class="card"><header><h2>Planos de segurança</h2><p>Situação hoje</p></header><div class="body"><div class="ses-nums">${num('Em andamento', P.planos.andamento)}${num('Concluídos', P.planos.concluidos)}${num('Vencidos', P.planos.vencidos)}</div></div></div>
+    <div class="card"><header><h2>DCP</h2><p>Divulgações com participação no período</p></header><div class="body"><div class="ses-nums">${num('DCP', P.dcp.total)}${num('Participantes', P.dcp.participantes)}${num('Ações geradas', P.dcp.acoes)}</div></div></div>
+    <div class="card"><header><h2>Troca de capacete</h2><p>Colaboradores novos nas áreas</p></header><div class="body"><div class="ses-nums">${num('Aguardando troca', P.cap.aguardando, P.cap.diasAguardando == null ? '' : `média de ${P.cap.diasAguardando} dias na área`)}${num('Trocados no período', P.cap.trocados, P.cap.diasAteTroca == null ? '' : `média de ${P.cap.diasAteTroca} dias até a troca`)}</div></div></div>
   </div>`;
+  if (P.porLider.length) x += `<div class="card"><header><h2>Interações e DCP por supervisor e líder</h2><p>Interações registradas na Segurança e DCP divulgados no período</p></header><div class="body">${tabela([{ t: 'Supervisor / líder' }, { t: 'Interações', n: 1 }, { t: 'DCP', n: 1 }, { t: 'Total', n: 1 }, { t: 'Último registro' }], P.porLider.slice(0, 40).map(l => [esc(l.nome), l.inter, l.dcp, l.inter + l.dcp, br(l.ult)]), { rotulo: 'Interações e DCP por líder' })}</div></div>`;
   if (P.porArea.length) x += `<div class="card"><header><h2>Comparação entre áreas</h2></header><div class="body">${tabela([{ t: 'Área' }, { t: 'Inspeções', n: 1 }, { t: 'Conformidade', n: 1 }, { t: 'Ações em aberto', n: 1 }, { t: 'Vencidas', n: 1 }, { t: 'Desvios nas caminhadas', n: 1 }], P.porArea.map(a => [esc(a.area), a.insp, a.conf == null ? '—' : pct(a.conf) + '%', a.abertas, a.vencidas ? `<b class="ses-ruim">${a.vencidas}</b>` : 0, a.desvios]), { rotulo: 'Comparação entre áreas' })}</div></div>`;
   if (P.porMes.length > 1) x += `<div class="card"><header><h2>Inspeções mês a mês</h2><p>Para comparar os períodos</p></header><div class="body"><div class="ses-cats">${P.porMes.map(m => `<span>${m.mes.slice(5)}/${m.mes.slice(0, 4)} <small class="muted">${m.n}</small></span>${barra(m.conf, S.faixa(m.conf))}<small>${pct(m.conf)}${m.conf == null ? '' : '%'}</small>`).join('')}</div></div></div>`;
   x += `<div class="ses-barra"><span class="muted small">O resultado das inspeções mostra só o que foi marcado no checklist interno; não atesta conformidade legal.</span><span class="ses-botoes">${botao(`${I.print} Relatório consolidado`, 'data-act="sesRelPainel"')}${botao(`${I.dl} Excel consolidado`, 'data-act="sesExcel" data-v="sespainel"')}</span></div>`;
@@ -167,6 +183,87 @@ function vCaminhadas() {
   return x;
 }
 
+// Nomes dos colaboradores que a pessoa já tem no aparelho (sugestões ao digitar; nada é pedido ao banco por isso).
+function nomesColab() {
+  const m = new Set(); const add1 = c => { const n = String((c && c.nome) || '').trim().toUpperCase(); if (n) m.add(n); };
+  for (const c of (DB.cache.adm && DB.cache.adm.rh) || []) add1(c);
+  for (const c of (DB.cache.g && DB.cache.g.colabs) || []) add1(c);
+  for (const k of SET_KEYS) { const d = DB.dados ? DB.dados(k) : null; for (const l of Object.values((d && d.colabs) || {})) for (const c of l || []) add1(c); }
+  return [...m].sort().slice(0, 3000);
+}
+const arquivo = tipo => `<input type="file" id="sesArq" accept=".xls,.xlsx,.xlsm" data-tipo="${tipo}" hidden>`;
+async function lerArquivo(file) {
+  const XLSX = await import('../vendor/xlsx.js');
+  const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array', cellDates: true });
+  return abasDoXLSX(XLSX, wb);
+}
+// DCP preenchido (o formulário da empresa em Excel): abre o formulário já preenchido para conferir e salvar.
+async function importarDCP(file) {
+  try {
+    const r = S.lerDCP(await lerArquivo(file));
+    if (!r) return toast('Não achei o formulário do DCP nesta planilha (título "DCP - Divulgação com Participação").');
+    const d = r.dcp; const x = rascunho('dcp', null);
+    Object.assign(x, { ocorr: d.ocorr, empresa: d.empresa, data: d.data && d.data <= hoje() ? d.data : x.data, area: areaDoTexto(d.areaTxt), pergs: d.pergs.length ? d.pergs : x.pergs, pessoas: d.pessoas.length ? d.pessoas.map(p => ({ ...p, area: p.area || areaDoTexto(d.areaTxt) })) : x.pessoas });
+    if (d.resp) { const rr = resps().find(q => normNome(q.nome) === normNome(d.resp)); x.resp = rr ? rr.nome : d.resp; x.respUid = rr ? rr.uid : ''; }
+    x.conj = conjDe(x.area);
+    FM = { tipo: 'dcp', reg: null, x, fotos: [] };
+    folha({ titulo: 'Novo DCP', sub: `Importado de ${esc(file.name)}: confira antes de salvar`, corpo: (r.avisos.length ? `<p class="ses-aviso">${r.avisos.map(esc).join('<br>')}</p>` : '') + corpoForm(), rodape: `<button type="button" class="btn pri" data-act="sesSalvar">Salvar</button><button type="button" class="btn" data-sesfechar>Cancelar</button>` });
+  } catch (e) { toast('Não foi possível ler a planilha: ' + ((e && e.message) || e)); }
+}
+// Aba TROCA DE CAPACETE: mostra o resumo (novos, já cadastrados, com erro) e grava só depois de confirmar.
+async function importarCap(file) {
+  try {
+    const r = S.lerCapacete(await lerArquivo(file));
+    if (!r) return toast('Não achei a aba da troca de capacete (colunas COLABORADOR e DATA DE TROCA).');
+    const ja = new Set(regsDe('cap').map(S.chaveCapacete)); const h = hoje();
+    const novos = [], erros = [...r.erros]; let rep = 0;
+    for (const it of r.itens) {
+      const area = areaDoTexto(it.areaTxt) || 'SEM ÁREA';
+      const x = { tipo: 'cap', data: it.data, area, conj: conjDe(area), colab: it.colab, mat: it.mat, resp: it.resp, respUid: '', troca: it.troca && it.troca <= h ? it.troca : '', nota: it.nota, obs: it.obs, status: it.troca ? 'concluida' : 'aberta' };
+      const f = S.faltaReg(x, h); if (f.length) { erros.push(`${it.colab}: ${f[0]}`); continue; }
+      if (ja.has(S.chaveCapacete(x))) { rep++; continue; } ja.add(S.chaveCapacete(x));
+      novos.push({ ...x, fotos: [], minis: [], hist: [S.histItem(ME, `Importado da planilha ${file.name.slice(0, 80)}`)] });
+    }
+    const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+    const sub = `${esc(file.name)} · aba ${esc(r.aba)}<br><b>${pl(novos.length, 'colaborador novo', 'colaboradores novos')}</b> (${novos.filter(x => x.troca).length} já trocaram)${rep ? ` · ${pl(rep, 'já cadastrado', 'já cadastrados')} (ficam como estão)` : ''}${erros.length ? `<br><br>Não entram:<br>${erros.slice(0, 6).map(esc).join('<br>')}${erros.length > 6 ? '<br>…' : ''}` : ''}`;
+    if (!novos.length) return sheet('Importar troca de capacete', sub, [], () => {}, { fechar: 'Fechar' });
+    sheet('Importar troca de capacete', sub, [{ t: `Gravar ${pl(novos.length, 'colaborador', 'colaboradores')}`, v: 'ok', cls: 'pri' }], o => {
+      if (o.v !== 'ok') return;
+      try { DB.sesSalvarSerie(novos); DB.log(`SESMT: importou ${novos.length} troca(s) de capacete da planilha`, 'seguranca'); toast(`${pl(novos.length, 'colaborador importado', 'colaboradores importados')}`); render(); }
+      catch (e) { toast('Não foi possível gravar: ' + ((e && e.message) || e)); }
+    });
+  } catch (e) { toast('Não foi possível ler a planilha: ' + ((e && e.message) || e)); }
+}
+
+/* ---------- DCP (Divulgação com Participação) ---------- */
+function vDcp() {
+  const v = 'sesdcp'; const l = S.filtrar(regsDe('dcp'), filtroDe(v)).sort((a, b) => b.data.localeCompare(a.data));
+  let x = barraFiltros(v);
+  const np = l.reduce((s, r) => s + (r.pessoas || []).length, 0), na = l.reduce((s, r) => s + acoesDe(r).length, 0);
+  x += indicadores([{ rotulo: 'DCP no período', valor: String(l.length) }, { rotulo: 'Participantes', valor: String(np) }, { rotulo: 'Ações geradas', valor: String(na), situacao: na ? 'atencao' : '' }]);
+  x += topoLista(l.length, 'DCP', (S.criaU(ME) ? botao(`${I.plus} Novo DCP`, 'data-act="sesNovo" data-tipo="dcp"', true) + botao(`${I.file} Importar DCP preenchido`, 'data-act="sesImportar" data-tipo="dcp"') : '') + botao(`${I.dl} Excel`, 'data-act="sesExcel" data-v="sesdcp"'));
+  x += l.length ? `<div class="ses-lista">${l.map(r => linha('sesReg', r.id, esc(r.ocorr), `${br(r.data)} · ${esc(r.area)}${r.empresa ? ' · ' + esc(r.empresa) : ''} · ${esc(r.resp)} · ${(r.pessoas || []).length} participante${(r.pessoas || []).length === 1 ? '' : 's'}`, acoesDe(r).length ? etiqueta(`${acoesDe(r).length} ação${acoesDe(r).length === 1 ? '' : 'ões'}`, 'info') : '')).join('')}</div>`
+    : vazio('Nenhum DCP com estes filtros', 'Registre a divulgação da ocorrência para a equipe: as 5 perguntas, a lista de participantes e as ações que saírem da conversa.');
+  return x + arquivo('dcp');
+}
+
+/* ---------- Troca de capacete ---------- */
+function vCap() {
+  const v = 'sescap'; const h = hoje(); const f = filtroDe(v);
+  const todos = S.filtrar(regsDe('cap'), { ...f, de: '', ate: '', status: '' });
+  const l = todos.filter(r => (!f.status || (f.status === 'aguardando' ? !r.troca : !!r.troca)) && (!f.de || (r.troca || r.data) >= f.de) && (!f.ate || (r.troca || r.data) <= f.ate))
+    .sort((a, b) => (!!a.troca - !!b.troca) || (a.troca ? b.troca.localeCompare(a.troca) : a.data.localeCompare(b.data)));
+  const rk = S.rankingCapacete(todos);
+  const ag = todos.filter(r => !r.troca);
+  let x = barraFiltros(v, { status: [['aguardando', 'Aguardando troca'], ['trocado', 'Trocado']] });
+  x += indicadores([{ rotulo: 'Aguardando troca', valor: String(ag.length), situacao: ag.length ? 'atencao' : 'ok' }, { rotulo: 'Trocados', valor: String(todos.length - ag.length), situacao: 'ok' }, { rotulo: 'Maior tempo aguardando', valor: ag.length ? String(Math.max(...ag.map(r => S.diasCapacete(r, h)))) : '—', unidade: ag.length ? 'dias' : '' }]);
+  x += topoLista(l.length, l.length === 1 ? 'colaborador' : 'colaboradores', (S.criaU(ME) ? botao(`${I.plus} Novo colaborador`, 'data-act="sesNovo" data-tipo="cap"', true) + botao(`${I.file} Importar planilha`, 'data-act="sesImportar" data-tipo="cap"') : '') + botao(`${I.dl} Excel`, 'data-act="sesExcel" data-v="sescap"'));
+  x += l.length ? `<div class="ses-lista">${l.map(r => { const d = S.diasCapacete(r, h); const k = rk.get(r.id);
+    return linha('sesReg', r.id, esc(r.colab), `${esc(r.area)} · líder ${esc(r.resp || '—')} · na área desde ${br(r.data)}${r.troca ? ` · trocado em ${br(r.troca)}` : ''}${r.nota !== '' && r.nota != null ? ` · nota ${esc(String(r.nota))}${k ? ` (${k}º)` : ''}` : ''}`, r.troca ? etiqueta(`Trocado · ${d} d`, 'ok') : etiqueta(`Aguardando · ${d} d`, d > 90 ? 'critico' : 'atencao')); }).join('')}</div>`
+    : vazio('Nenhum colaborador com estes filtros', 'Cadastre o colaborador novo na área com o líder e a data de início; registre a troca do capacete e a nota quando ele for liberado.');
+  return x + arquivo('cap');
+}
+
 /* ---------- Plano de trabalho ---------- */
 const SIT_TRAB = { realizada: 'ok', cancelada: 'neutro', atrasada: 'critico', andamento: 'info', pendente: 'atencao' };
 function vTrab() {
@@ -225,7 +322,7 @@ function vChecklists() {
 export function renderView(v) {
   sincronizarResps();
   if (v === 'sescheck') return B().cfgLoaded ? vChecklists() : carregando();
-  return avisoErro() + carregandoOu(() => ({ sespainel: vPainel, sesacoes: vAcoes, sessop: vSopsif, sesfps: () => vInsp('fps'), sescant: () => vInsp('cant'), sescam: vCaminhadas, sestrab: vTrab, sesplano: vPlanos }[v] || vPainel)());
+  return avisoErro() + carregandoOu(() => ({ sespainel: vPainel, sesacoes: vAcoes, sessop: vSopsif, sesfps: () => vInsp('fps'), sescant: () => vInsp('cant'), sescam: vCaminhadas, sestrab: vTrab, sesplano: vPlanos, sesdcp: vDcp, sescap: vCap }[v] || vPainel)());
 }
 export const topo = () => '';
 // O administrador mantém a lista de responsáveis (uid e nome) em config/sesmt: os técnicos não leem os usuários.
@@ -290,18 +387,25 @@ function rascunho(tipo, reg) {
   if (tipo === 'cant') { const c = U().catLista || 's5'; return { ...b, cat: c, local: '', itens: S.itensInsp(B().cfg, c) }; }
   if (tipo === 'cam') return { ...b, hora: new Date().toTimeString().slice(0, 5), local: '', partic: '', recom: '', obs: [] };
   if (tipo === 'trab') return { ...b, ativ: '', desc: '', prazo: '', freq: '', ate: '', conclEm: '', obs: '' };
+  if (tipo === 'dcp') return { ...b, status: 'concluida', resp: '', respUid: '', ocorr: '', empresa: '', pergs: S.PERGUNTAS_DCP.map(p => ({ p, r: '' })), pessoas: [{ mat: '', nome: '', area: '' }] };
+  if (tipo === 'cap') return { ...b, resp: '', respUid: '', colab: '', mat: '', troca: '', nota: '', obs: '' };
   return { ...b, nome: '', obj: '', desc: '', prazo: '', inds: '', metas: '', etapas: [] };
 }
 // Lê os campos da tela para o rascunho (antes de redesenhar uma parte ou de salvar).
 function lerForm() {
   const x = FM.x; const g = (k, id = 'ses_' + k) => { if (document.getElementById(id)) x[k] = val(id); };
-  ['data', 'area', 'num', 'desc', 'plano', 'prazo', 'conclEm', 'local', 'hora', 'partic', 'recom', 'ativ', 'freq', 'ate', 'nome', 'obj', 'inds', 'metas', 'status', 'cat'].forEach(k => g(k));
+  ['data', 'area', 'num', 'desc', 'plano', 'prazo', 'conclEm', 'local', 'hora', 'partic', 'recom', 'ativ', 'freq', 'ate', 'nome', 'obj', 'inds', 'metas', 'status', 'cat', 'ocorr', 'empresa', 'colab', 'mat', 'troca', 'nota'].forEach(k => g(k));
   if (document.getElementById('ses_obsG')) x[x.tipo === 'cam' ? 'obsG' : 'obs'] = val('ses_obsG');
+  if (x.tipo === 'cap') { x.colab = String(x.colab || '').toUpperCase(); x.nota = x.nota === '' || x.nota == null ? '' : Number(x.nota); x.status = x.troca ? 'concluida' : 'aberta'; }
   if (document.getElementById('ses_resp')) { x.resp = val('ses_resp'); x.respUid = uidDe(x.resp); }
   x.conj = conjDe(x.area);
   const lerPlano = (pre, alvo) => { if (!document.getElementById(pre + 'desc')) return; alvo.plano = { desc: val(pre + 'desc'), resp: val(pre + 'resp'), respUid: uidDe(val(pre + 'resp')), prazo: val(pre + 'prazo') }; };
   if (Array.isArray(x.itens)) x.itens.forEach((it, k) => { const o = document.getElementById(`ses_io${k}`); if (o) it.obs = o.value.trim(); if (!it.acao) lerPlano(`ses_ip${k}_`, it); });
   if (x.tipo === 'cam') x.obs.forEach((o, k) => { const t = document.getElementById(`ses_ot${k}`); if (t) o.t = t.value.trim(); const r = document.getElementById(`ses_or${k}`); if (r) o.rec = r.value.trim(); if (o.tipo === 'desvio' && !o.acao) lerPlano(`ses_op${k}_`, o); });
+  if (x.tipo === 'dcp') {
+    x.pergs.forEach((p, k) => { const r = document.getElementById(`ses_pr${k}`); if (r) p.r = r.value.trim(); if (!p.acao) lerPlano(`ses_pp${k}_`, p); });
+    x.pessoas.forEach((p, k) => { for (const [c, id] of [['mat', 'ses_pm'], ['nome', 'ses_pn'], ['area', 'ses_pa']]) { const el = document.getElementById(id + k); if (el) p[c] = el.value.trim().toUpperCase(); } });
+  }
   if (x.tipo === 'plano') x.etapas.forEach((e, k) => { const t = document.getElementById(`ses_et${k}`); if (t) { e.t = t.value.trim(); e.resp = val(`ses_er${k}`); e.prazo = val(`ses_ep${k}`); e.feita = document.getElementById(`ses_ef${k}`).checked; } });
 }
 const blocoPlano = (pre, p, rot) => `<div class="ses-plano"><b>${esc(rot)}</b> <span class="muted small">(opcional: preencha para gerar a ação no Planos de ação)</span>
@@ -349,6 +453,24 @@ function corpoForm() {
     else c += `<div class="row2">${campo('Situação', `<select class="in" id="ses_status">${S.STATUS.map(s => `<option value="${s}" ${s === x.status ? 'selected' : ''}>${S.nomeStatus(s, 'trab')}</option>`).join('')}</select>`)}${campo('Data de realização', data('ses_conclEm', x.conclEm))}</div>`;
     c += campo('Observações', area('ses_obsG', x.obs, 2000, 2));
   }
+  if (t === 'dcp') {
+    c += campo('Ocorrência divulgada', txt('ses_ocorr', x.ocorr, 200, 'placeholder="Ex.: fatalidade, queda de material, princípio de incêndio"'), 1);
+    c += `<div class="row2">${campo('Data', data('ses_data', x.data, `max="${hoje()}"`), 1)}${campo('Empresa / local da ocorrência', txt('ses_empresa', x.empresa, 120))}</div>`;
+    c += `<div class="row2">${campo('Supervisor / líder que divulgou', selResp('ses_resp', x.resp), 1)}${campo('Área', selArea('ses_area', x.area), 1)}</div>`;
+    c += `<h4 class="ses-h4">Perguntas</h4>`;
+    c += x.pergs.map((p, k) => `<div class="ses-item"><div class="ses-item-t"><span class="ses-ck-n">${k + 1}</span><b class="minw">${esc(p.p)}</b></div>${campo('Resposta da equipe', `<textarea class="in" id="ses_pr${k}" rows="2" maxlength="2000">${esc(p.r)}</textarea>`)}${p.acao ? `<p class="small m0">Ação gerada: <button type="button" class="btn sm" data-act="sesAcao" data-id="${esc(p.acao)}">${esc(S.codigo(p.acao))} · ver</button></p>` : k >= 3 || (p.plano && p.plano.desc) ? blocoPlano(`ses_pp${k}_`, p.plano, 'Providência') : ''}</div>`).join('');
+    c += `<h4 class="ses-h4">Participantes <span class="muted small">${x.pessoas.filter(p => p.nome).length}</span></h4>`;
+    c += `<div class="ses-pessoas">${x.pessoas.map((p, k) => `<div class="ses-pessoa"><span class="ses-ck-n">${k + 1}</span><input class="in" id="ses_pm${k}" maxlength="30" value="${esc(p.mat)}" placeholder="Registro" aria-label="Registro do participante ${k + 1}"><input class="in" id="ses_pn${k}" maxlength="120" value="${esc(p.nome)}" placeholder="Nome" aria-label="Nome do participante ${k + 1}" list="sesColabs"><input class="in" id="ses_pa${k}" maxlength="60" value="${esc(p.area)}" placeholder="Área" aria-label="Área do participante ${k + 1}"><button type="button" class="btn sm ghost danger" data-act="sesPessoaTirar" data-k="${k}" aria-label="Tirar o participante ${k + 1}">✕</button></div>`).join('')}</div>`;
+    c += `<datalist id="sesColabs">${nomesColab().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+    c += `<div class="row-gap">${botao(`${I.plus} Participante`, 'data-act="sesPessoaNova"')}<span class="muted small">Até ${S.MAX_PESSOAS} · a lista em papel com as assinaturas sai no Relatório</span></div>`;
+  }
+  if (t === 'cap') {
+    c += `<div class="row2">${campo('Colaborador', txt('ses_colab', x.colab, 120, 'list="sesColabs" style="text-transform:uppercase"'), 1)}${campo('Matrícula', txt('ses_mat', x.mat, 30))}</div><datalist id="sesColabs">${nomesColab().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+    c += `<div class="row2">${campo('Área', selArea('ses_area', x.area), 1)}${campo('Líder', selResp('ses_resp', x.resp))}</div>`;
+    c += `<div class="row2">${campo('Data de início na área', data('ses_data', x.data, `max="${hoje()}"`), 1)}${campo('Data da troca do capacete', data('ses_troca', x.troca, `max="${hoje()}"`))}</div>`;
+    c += campo('Nota', `<input class="in" type="number" id="ses_nota" min="0" max="1000" step="1" value="${esc(String(x.nota ?? ''))}" inputmode="numeric">`);
+    c += campo('Observação', area('ses_obsG', x.obs, 2000, 2));
+  }
   if (t === 'plano') {
     c += campo('Nome do plano', txt('ses_nome', x.nome, 200), 1) + campo('Objetivo', area('ses_obj', x.obj, 2000, 2), 1) + campo('Descrição', area('ses_desc', x.desc, 3000, 2));
     c += `<div class="row2">${campo('Área responsável', selArea('ses_area', x.area), 1)}${campo('Responsável pela execução', selResp('ses_resp', x.resp), 1)}</div>`;
@@ -366,7 +488,7 @@ const confTxt = itens => { const p = S.conformidade(itens); return p == null ? '
 function abrirForm(tipo, reg) {
   if (reg && !S.editaU(ME, reg)) return toast('Você não pode alterar este registro.');
   FM = { tipo, reg: reg || null, x: rascunho(tipo, reg), fotos: [] };
-  const TIT = { sopsif: ['Nova anomalia SOPSIF', 'Editar anomalia SOPSIF'], fps: ['Nova Inspeção FPS', 'Editar Inspeção FPS'], cant: ['Nova inspeção de canteiro', 'Editar inspeção de canteiro'], cam: ['Nova caminhada segura', 'Editar caminhada segura'], trab: ['Programar atividade', 'Editar atividade'], plano: ['Novo plano de segurança', 'Editar plano de segurança'] }[tipo];
+  const TIT = { sopsif: ['Nova anomalia SOPSIF', 'Editar anomalia SOPSIF'], fps: ['Nova Inspeção FPS', 'Editar Inspeção FPS'], cant: ['Nova inspeção de canteiro', 'Editar inspeção de canteiro'], cam: ['Nova caminhada segura', 'Editar caminhada segura'], trab: ['Programar atividade', 'Editar atividade'], plano: ['Novo plano de segurança', 'Editar plano de segurança'], dcp: ['Novo DCP', 'Editar DCP'], cap: ['Troca de capacete', 'Editar troca de capacete'] }[tipo];
   folha({ titulo: TIT[reg ? 1 : 0], sub: reg ? S.rotuloReg(reg) : '', corpo: corpoForm(), rodape: `<button type="button" class="btn pri" data-act="sesSalvar">Salvar</button><button type="button" class="btn" data-sesfechar>Cancelar</button>` });
 }
 function redesenharForm() { lerForm(); const c = $('sesCorpo'); if (!c) return; const y = c.scrollTop; c.innerHTML = corpoForm(); c.scrollTop = y; }
@@ -375,12 +497,14 @@ async function salvarForm() {
   if (x.tipo === 'cant' && !x.cat) x.cat = val('ses_cat');
   const f = S.faltaReg(x, h); if (FM.fotos.length + ((FM.reg && FM.reg.fotos) || []).length > S.MAX_FOTOS) f.push(`No máximo ${S.MAX_FOTOS} fotos.`);
   if (f.length) return erroForm(f);
-  const rot = { data: 'Data', area: 'Área', resp: 'Responsável', status: 'status', prazo: 'Prazo', desc: 'Descrição', plano: 'Plano de ação', num: 'Número', conclEm: 'Data de conclusão', ativ: 'Atividade', nome: 'Nome', obj: 'Objetivo', inds: 'Indicadores', metas: 'Metas', local: 'Local' };
+  const rot = { data: 'Data', area: 'Área', resp: 'Responsável', status: 'status', prazo: 'Prazo', desc: 'Descrição', plano: 'Plano de ação', num: 'Número', conclEm: 'Data de conclusão', ativ: 'Atividade', nome: 'Nome', obj: 'Objetivo', inds: 'Indicadores', metas: 'Metas', local: 'Local', ocorr: 'Ocorrência', empresa: 'Empresa', colab: 'Colaborador', troca: 'Data da troca', nota: 'Nota' };
   const campos = { sopsif: ['tipo', 'data', 'area', 'conj', 'num', 'desc', 'resp', 'respUid', 'plano', 'prazo', 'status', 'conclEm'], fps: ['tipo', 'data', 'area', 'conj', 'local', 'resp', 'respUid', 'itens', 'obs', 'status'], cant: ['tipo', 'cat', 'data', 'area', 'conj', 'local', 'resp', 'respUid', 'itens', 'obs', 'status'],
-    cam: ['tipo', 'data', 'hora', 'area', 'conj', 'local', 'resp', 'respUid', 'partic', 'obs', 'recom', 'obsG', 'status'], trab: ['tipo', 'data', 'area', 'conj', 'ativ', 'desc', 'resp', 'respUid', 'prazo', 'freq', 'status', 'conclEm', 'obs'], plano: ['tipo', 'data', 'area', 'conj', 'nome', 'obj', 'desc', 'resp', 'respUid', 'prazo', 'inds', 'metas', 'etapas', 'status'] }[x.tipo];
+    cam: ['tipo', 'data', 'hora', 'area', 'conj', 'local', 'resp', 'respUid', 'partic', 'obs', 'recom', 'obsG', 'status'], trab: ['tipo', 'data', 'area', 'conj', 'ativ', 'desc', 'resp', 'respUid', 'prazo', 'freq', 'status', 'conclEm', 'obs'], plano: ['tipo', 'data', 'area', 'conj', 'nome', 'obj', 'desc', 'resp', 'respUid', 'prazo', 'inds', 'metas', 'etapas', 'status'],
+    dcp: ['tipo', 'data', 'area', 'conj', 'ocorr', 'empresa', 'resp', 'respUid', 'pergs', 'pessoas', 'status'], cap: ['tipo', 'data', 'area', 'conj', 'colab', 'mat', 'resp', 'respUid', 'troca', 'nota', 'obs', 'status'] }[x.tipo];
   const limpo = o => JSON.parse(JSON.stringify(o));
   const d = {}; for (const k of campos) if (x[k] !== undefined) d[k] = limpo(x[k]);
   if (Array.isArray(d.itens)) d.itens = d.itens.map(i => ({ id: i.id || '', t: i.t, ref: i.ref || '', r: i.r, obs: i.r === 'nc' || i.obs ? i.obs || '' : '', ...(i.acao ? { acao: i.acao } : {}), ...(i.r === 'nc' && !i.acao && i.plano && (i.plano.desc || i.plano.resp) ? { plano: i.plano } : {}) }));
+  if (x.tipo === 'dcp') { d.pessoas = d.pessoas.filter(p => p.nome).map(p => ({ mat: p.mat || '', nome: p.nome, area: p.area || '' })); d.pergs = d.pergs.map(p => ({ p: p.p, r: p.r || '', ...(p.acao ? { acao: p.acao } : {}), ...(!p.acao && p.plano && (p.plano.desc || p.plano.resp) ? { plano: p.plano } : {}) })); }
   if (x.tipo === 'cam') d.obs = d.obs.map(o => ({ tipo: o.tipo, t: o.t, rec: o.rec || '', ...(o.acao ? { acao: o.acao } : {}), ...(o.tipo === 'desvio' && !o.acao && o.plano && (o.plano.desc || o.plano.resp) ? { plano: o.plano } : {}) }));
   if (['fps', 'cant'].includes(x.tipo)) d.pct = S.conformidade(d.itens);
   if (x.tipo === 'sopsif' && d.status !== 'concluida') d.conclEm = '';
@@ -389,13 +513,14 @@ async function salvarForm() {
   // Histórico: o que mudou (registro novo: "Registro criado").
   const novos = FM.reg ? S.mudancas(FM.reg, d, rot, x.tipo) : ['Registro criado'];
   if (FM.fotos.length) novos.push(`${FM.fotos.length} foto${FM.fotos.length === 1 ? '' : 's'} anexada${FM.fotos.length === 1 ? '' : 's'}`);
-  if (FM.reg && JSON.stringify(FM.reg.itens || FM.reg.etapas || (x.tipo === 'cam' ? FM.reg.obs : null)) !== JSON.stringify(d.itens || d.etapas || (x.tipo === 'cam' ? d.obs : null)) && !novos.length) novos.push(x.tipo === 'plano' ? 'Etapas atualizadas' : x.tipo === 'cam' ? 'Observações atualizadas' : 'Checklist atualizado');
+  if (FM.reg && JSON.stringify(FM.reg.itens || FM.reg.etapas || FM.reg.pergs || (x.tipo === 'cam' ? FM.reg.obs : null)) !== JSON.stringify(d.itens || d.etapas || d.pergs || (x.tipo === 'cam' ? d.obs : null)) && !novos.length) novos.push(x.tipo === 'plano' ? 'Etapas atualizadas' : x.tipo === 'cam' ? 'Observações atualizadas' : x.tipo === 'dcp' ? 'Respostas atualizadas' : 'Checklist atualizado');
+  if (FM.reg && x.tipo === 'dcp' && JSON.stringify(FM.reg.pessoas || []) !== JSON.stringify(d.pessoas)) novos.push(`Participantes: ${d.pessoas.length}`);
   if (FM.reg && !novos.length) { fecharFolha(); return; }
   d.hist = S.juntarHist(FM.reg && FM.reg.hist, novos.map(t => S.histItem(ME, t)));
   // Ações geradas (itens não conformes e desvios com plano, ainda sem ação): no mesmo lote, sem duplicar.
   const comId = { ...(FM.reg || {}), ...d, id: FM.reg ? FM.reg.id : '' };
   const ger = S.acoesAGerar(comId, h).map(a => ({ ...a, dados: { ...a.dados, hist: [S.histItem(ME, `Ação aberta a partir de: ${S.rotuloReg(comId)}`)] } }));
-  if (ger.length) { const lista = x.tipo === 'cam' ? 'obs' : 'itens'; d[lista] = d[lista].map(o => { const { plano, ...r } = o; return r; }); d.hist = S.juntarHist(d.hist, [S.histItem(ME, `${ger.length} ação${ger.length === 1 ? '' : 'ões'} gerada${ger.length === 1 ? '' : 's'} no Planos de ação`)]); }
+  if (ger.length) { const lista = S.listaItens(x.tipo); d[lista] = d[lista].map(o => { const { plano, ...r } = o; return r; }); d.hist = S.juntarHist(d.hist, [S.histItem(ME, `${ger.length} ação${ger.length === 1 ? '' : 'ões'} gerada${ger.length === 1 ? '' : 's'} no Planos de ação`)]); }
   try {
     if (x.tipo === 'trab' && !FM.reg && x.freq) {
       const ds = S.datasRepeticao(d.data, x.freq, x.ate); const desloca = d.prazo ? Math.round((Date.parse(d.prazo) - Date.parse(d.data)) / 864e5) : null;
@@ -425,6 +550,12 @@ function detalheReg(r) {
     c += dl([['Data e horário', `${br(r.data)} ${esc(r.hora)}`], ['Área visitada', esc(r.area)], ['Local', esc(r.local)], ['Responsável', esc(r.resp)], ['Participantes', esc(r.partic)], ['Recomendações gerais', esc(r.recom)], ['Observações', esc(r.obsG)]]);
     c += `<h4 class="ses-h4">Observações da caminhada</h4><div class="ses-lista">${(r.obs || []).map((o, k) => `<div class="ses-item ${o.tipo === 'desvio' ? 'nc' : 'boa'}"><div class="ses-item-t"><span class="ses-ck-n">${k + 1}</span><span class="minw"><b>${o.tipo === 'desvio' ? 'Desvio' : 'Boa prática'}</b> ${esc(o.t)}${o.rec ? `<small>Recomendação: ${esc(o.rec)}</small>` : ''}</span>${o.acao ? `<button type="button" class="btn sm" data-act="sesAcao" data-id="${esc(o.acao)}">Ação ${esc(S.codigo(o.acao))}</button>` : ''}</div></div>`).join('')}</div>`;
   }
+  if (r.tipo === 'dcp') {
+    c += dl([['Ocorrência', esc(r.ocorr)], ['Data', br(r.data)], ['Empresa / local', esc(r.empresa)], ['Supervisor / líder', esc(r.resp)], ['Área', esc(r.area)]]);
+    c += `<h4 class="ses-h4">Perguntas</h4>${tabela([{ t: '#' }, { t: 'Pergunta' }, { t: 'Resposta da equipe' }, { t: 'Ação' }], (r.pergs || []).map((p, k) => [k + 1, esc(p.p), esc(p.r), p.acao ? `<button type="button" class="btn sm" data-act="sesAcao" data-id="${esc(p.acao)}">${esc(S.codigo(p.acao))}</button>` : '']), { rotulo: 'Perguntas do DCP' })}`;
+    c += `<h4 class="ses-h4">Participantes <span class="muted small">${(r.pessoas || []).length}</span></h4>${tabela([{ t: '#' }, { t: 'Registro' }, { t: 'Nome' }, { t: 'Área' }], (r.pessoas || []).map((p, k) => [k + 1, esc(p.mat), esc(p.nome), esc(p.area)]), { rotulo: 'Participantes' })}`;
+  }
+  if (r.tipo === 'cap') { const d = S.diasCapacete(r, h); c += dl([['Colaborador', esc(r.colab)], ['Matrícula', esc(r.mat)], ['Área', esc(r.area)], ['Líder', esc(r.resp)], ['Início na área', br(r.data)], ['Troca do capacete', r.troca ? `${br(r.troca)} ${etiqueta(`${d} dias na área`, 'ok')}` : etiqueta(`Aguardando · ${d} dias na área`, d > 90 ? 'critico' : 'atencao')], ['Nota', esc(String(r.nota ?? ''))], ['Observação', esc(r.obs)]]); }
   if (r.tipo === 'trab') { const s = S.situacaoTrab(r, h); c += dl([['Atividade', esc(r.ativ)], ['Descrição', esc(r.desc)], ['Área', esc(r.area)], ['Responsável', esc(r.resp)], ['Data programada', br(r.data)], ['Prazo', br(r.prazo)], ['Frequência', esc(S.FREQ[r.freq || ''])], ['Situação', etiqueta(S.NOMES_SIT_TRAB[s], SIT_TRAB[s])], ['Data de realização', br(r.conclEm)], ['Observações', esc(r.obs)]]); }
   if (r.tipo === 'plano') {
     const pc = S.pctPlano(r);
@@ -432,7 +563,7 @@ function detalheReg(r) {
     c += `<h4 class="ses-h4">Etapas</h4>${(r.etapas || []).length ? tabela([{ t: 'Etapa' }, { t: 'Responsável' }, { t: 'Prazo' }, { t: 'Situação' }], r.etapas.map(e => [esc(e.t), esc(e.resp || ''), br(e.prazo), e.feita ? etiqueta('Feita', 'ok') : S.etapaVencida(e, h) ? etiqueta('Atrasada', 'critico') : etiqueta('A fazer', 'atencao')]), { rotulo: 'Etapas' }) : '<p class="muted small">Sem etapas.</p>'}`;
   }
   if ((r.fotos || []).length) c += `<h4 class="ses-h4">Evidências fotográficas</h4><div class="sgfotos">${minis(r)}</div>`;
-  const podeAcao = S.criaU(ME) && ['sopsif', 'plano', 'fps', 'cant', 'cam'].includes(r.tipo);
+  const podeAcao = S.criaU(ME) && ['sopsif', 'plano', 'fps', 'cant', 'cam', 'dcp'].includes(r.tipo);
   if (ac.length || podeAcao) c += `<h4 class="ses-h4">Ações vinculadas <span class="muted small">${ac.length}</span></h4>${ac.length ? `<div class="ses-lista">${listaAcoes(ac)}</div>` : '<p class="muted small m0">Nenhuma ação ainda.</p>'}${podeAcao ? `<div class="row-gap">${botao(`${I.plus} Ação`, `data-act="sesNovaAcao" data-origem="${esc(r.id)}"`)}</div>` : ''}`;
   if (r.tipo === 'plano' && S.editaU(ME, r)) c += `<h4 class="ses-h4">Registrar atualização</h4><div class="p-form">${campo('O que foi feito', area('ses_atu', '', 1000, 2))}${blocoFotos(null, FM ? FM.fotos : [])}<div class="row-gap">${botao('Registrar atualização', `data-act="sesAtualizar" data-id="${esc(r.id)}"`)}</div><p class="err" id="sesErr" role="alert" hidden></p></div>`;
   c += `<h4 class="ses-h4">Histórico</h4>${histHtml(r.hist)}<p class="muted small">Registrado por ${esc(r.porNome || '—')}.</p>`;
@@ -530,6 +661,12 @@ function relReg(r) {
   if (r.tipo === 'cam') { const os = r.obs || []; kpis.push({ v: os.filter(o => o.tipo === 'boa').length, rot: 'Boas práticas' }, { v: os.filter(o => o.tipo === 'desvio').length, rot: 'Desvios' }, { v: ac.length, rot: 'Ações' }); meta.splice(2, 0, `Horário: ${r.hora}`, `Participantes: ${r.partic || '—'}`); tabelas.push({ titulo: 'Observações', cols: [{ t: '#' }, { t: 'Tipo' }, { t: 'Descrição' }, { t: 'Recomendação' }], linhas: os.map((o, k) => [k + 1, o.tipo === 'desvio' ? 'Desvio' : 'Boa prática', o.t, o.rec || '']) }); if (r.recom) tabelas.push({ titulo: 'Recomendações gerais', cols: [{ t: 'Texto' }], linhas: [[r.recom]] }); }
   if (r.tipo === 'trab') { kpis.push({ v: S.NOMES_SIT_TRAB[S.situacaoTrab(r, hoje())], rot: 'Situação' }, { v: br(r.conclEm) || '—', rot: 'Realizada em' }); tabelas.push({ titulo: r.ativ, cols: [{ t: 'Campo' }, { t: 'Informação' }], linhas: [['Descrição', r.desc || ''], ['Prazo', br(r.prazo)], ['Frequência', S.FREQ[r.freq || '']], ['Observações', r.obs || '']] }); }
   if (r.tipo === 'plano') { kpis.push({ v: S.pctPlano(r), fmt: 'pct', rot: 'Execução' }, { v: S.nomeStatus(r.status, 'plano'), rot: 'Situação' }, { v: br(r.prazo), rot: 'Prazo final' }); tabelas.push({ titulo: r.nome, cols: [{ t: 'Campo' }, { t: 'Informação' }], linhas: [['Objetivo', r.obj], ['Descrição', r.desc || ''], ['Indicadores', r.inds || ''], ['Metas', r.metas || '']] }, { titulo: 'Etapas', cols: [{ t: 'Etapa' }, { t: 'Responsável' }, { t: 'Prazo' }, { t: 'Situação' }], linhas: (r.etapas || []).map(e => [e.t, e.resp || '', br(e.prazo), e.feita ? 'Feita' : 'A fazer']) }); }
+  if (r.tipo === 'dcp') {
+    meta.splice(0, 0, `Ocorrência: ${r.ocorr}`, `Empresa: ${r.empresa || '—'}`); kpis.push({ v: (r.pessoas || []).length, rot: 'Participantes' }, { v: ac.length, rot: 'Ações' });
+    tabelas.push({ titulo: 'Perguntas', cols: [{ t: '#' }, { t: 'Pergunta' }, { t: 'Resposta da equipe' }], linhas: (r.pergs || []).map((p, k) => [k + 1, p.p, p.r || '']) },
+      { titulo: 'Participantes', sub: 'Lista de presença', cols: [{ t: 'Ordem' }, { t: 'Registro' }, { t: 'Nome' }, { t: 'Área' }, { t: 'Assinatura' }], linhas: (r.pessoas || []).map((p, k) => [k + 1, p.mat || '', p.nome, p.area || '', '']) });
+  }
+  if (r.tipo === 'cap') { kpis.push({ v: S.diasCapacete(r, hoje()), rot: r.troca ? 'Dias até a troca' : 'Dias na área' }, { v: r.nota === '' ? '—' : r.nota, rot: 'Nota' }); tabelas.push({ titulo: r.colab, cols: [{ t: 'Campo' }, { t: 'Informação' }], linhas: [['Matrícula', r.mat || ''], ['Líder', r.resp || ''], ['Início na área', br(r.data)], ['Troca do capacete', br(r.troca) || 'Aguardando'], ['Observação', r.obs || '']] }); }
   if (ac.length) tabelas.push(tabAcoes(ac));
   tabelas.push({ titulo: 'Histórico', cols: [{ t: 'Quando' }, { t: 'Quem' }, { t: 'O quê' }], linhas: (r.hist || []).map(i => [new Date(i.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), i.nome || '', i.t]) });
   const fotos = [...(r.minis || []).map(m => [m, 'Registro']), ...ac.flatMap(a => (a.minis || []).map(m => [m, `Ação ${S.codigo(a.id)}`]))];
@@ -558,16 +695,18 @@ const linhasRegs = (tipo, l) => {
   if (tipo === 'fps' || tipo === 'cant') return [['Data', 'Categoria', 'Área', 'Local', 'Responsável', 'Conformidade (%)', 'Itens avaliados', 'Não conformidades', 'Ações geradas', 'Observações'], ...l.map(r => [br(r.data), r.tipo === 'fps' ? 'FPS' : S.CATS[r.cat], r.area, r.local || '', r.resp, S.conformidade(r.itens), (r.itens || []).filter(i => i.r !== 'na').length, S.naoConformes(r.itens).length, acoesDe(r).length, r.obs || ''])];
   if (tipo === 'cam') return [['Data', 'Horário', 'Área', 'Local', 'Responsável', 'Participantes', 'Boas práticas', 'Desvios', 'Ações geradas', 'Recomendações'], ...l.map(r => [br(r.data), r.hora, r.area, r.local || '', r.resp, r.partic || '', (r.obs || []).filter(o => o.tipo === 'boa').length, (r.obs || []).filter(o => o.tipo === 'desvio').length, acoesDe(r).length, r.recom || ''])];
   if (tipo === 'trab') return [['Atividade', 'Descrição', 'Área', 'Responsável', 'Data programada', 'Prazo', 'Frequência', 'Situação', 'Data de realização', 'Observações'], ...l.map(r => [r.ativ, r.desc || '', r.area, r.resp, br(r.data), br(r.prazo), S.FREQ[r.freq || ''], S.NOMES_SIT_TRAB[S.situacaoTrab(r, hoje())], br(r.conclEm), r.obs || ''])];
+  if (tipo === 'dcp') return [['Data', 'Ocorrência', 'Empresa', 'Supervisor / líder', 'Área', ...S.PERGUNTAS_DCP.map((p, k) => `Pergunta ${k + 1}`), 'Participantes', 'Nomes dos participantes', 'Ações geradas'], ...l.map(r => [br(r.data), r.ocorr, r.empresa || '', r.resp, r.area, ...S.PERGUNTAS_DCP.map((p, k) => ((r.pergs || [])[k] || {}).r || ''), (r.pessoas || []).length, (r.pessoas || []).map(p => p.nome).join('; '), acoesDe(r).length])];
+  if (tipo === 'cap') { const rk = S.rankingCapacete(l); return [['Colaborador', 'Matrícula', 'Área', 'Líder', 'Início na área', 'Data da troca', 'Dias até a troca / na área', 'Situação', 'Observação', 'Nota', 'Ranking'], ...l.map(r => [r.colab, r.mat || '', r.area, r.resp || '', br(r.data), br(r.troca), S.diasCapacete(r, hoje()), r.troca ? 'Trocado' : 'Aguardando troca', r.obs || '', r.nota === '' ? '' : r.nota, rk.get(r.id) || ''])]; }
   return [['Plano', 'Objetivo', 'Área', 'Responsável', 'Início', 'Prazo final', 'Etapas', 'Etapas feitas', 'Execução (%)', 'Situação', 'Indicadores', 'Metas'], ...l.map(r => [r.nome, r.obj, r.area, r.resp, br(r.data), br(r.prazo), (r.etapas || []).length, (r.etapas || []).filter(e => e.feita).length, S.pctPlano(r), S.nomeStatus(r.status, 'plano'), r.inds || '', r.metas || ''])];
 };
 const linhasAcoes = l => [['Código', 'Origem', 'Registro de origem', 'Descrição', 'Área', 'Responsável', 'Abertura', 'Prazo', 'Situação', 'Conclusão', 'Evidência', 'Fotos'], ...l.map(a => [S.codigo(a.id), S.ORIGENS[a.origem && a.origem.tipo] || '', (a.origem && a.origem.rot) || '', a.desc, a.area, a.resp, br(a.aberta), br(a.prazo), sitAcao(a, hoje())[0], br(a.conclEm), a.evid || '', (a.fotos || []).length])];
 async function excel(v) {
-  const TIPO = { sessop: 'sopsif', sesfps: 'fps', sescant: 'cant', sescam: 'cam', sestrab: 'trab', sesplano: 'plano' };
+  const TIPO = { sessop: 'sopsif', sesfps: 'fps', sescant: 'cant', sescam: 'cam', sestrab: 'trab', sesplano: 'plano', sesdcp: 'dcp', sescap: 'cap' };
   let abasX;
   if (v === 'sesacoes') abasX = [{ nome: 'Planos de ação', linhas: linhasAcoes(S.filtrar(B().acoes, filtroDe(v), a => a.aberta)) }];
-  else if (v === 'sespainel') { const f = filtroDe(v); abasX = [['sopsif', 'SOPSIF'], ['fps', 'Inspeção FPS'], ['cant', 'Canteiro'], ['cam', 'Caminhadas'], ['trab', 'Plano de trabalho'], ['plano', 'Planos de segurança']].map(([t, n]) => ({ nome: n, linhas: linhasRegs(t, S.filtrar(regsDe(t), { ...f, status: '', ...(t === 'plano' ? { de: '', ate: '' } : {}) })) })); abasX.unshift({ nome: 'Planos de ação', linhas: linhasAcoes(S.filtrar(B().acoes, f, a => a.aberta)) }); }
+  else if (v === 'sespainel') { const f = filtroDe(v); abasX = [['sopsif', 'SOPSIF'], ['fps', 'Inspeção FPS'], ['cant', 'Canteiro'], ['cam', 'Caminhadas'], ['trab', 'Plano de trabalho'], ['plano', 'Planos de segurança'], ['dcp', 'DCP'], ['cap', 'Troca de capacete']].map(([t, n]) => ({ nome: n, linhas: linhasRegs(t, S.filtrar(regsDe(t), { ...f, status: '', ...(t === 'plano' || t === 'cap' ? { de: '', ate: '' } : {}) })) })); abasX.unshift({ nome: 'Planos de ação', linhas: linhasAcoes(S.filtrar(B().acoes, f, a => a.aberta)) }); }
   else if (v === 'sestrab') { const u = U().trab; const [de, ate] = u.per === 'mes' ? S.mesDe(u.ref) : S.semanaDe(u.ref); abasX = [{ nome: 'Plano de trabalho', linhas: linhasRegs('trab', S.filtrar(regsDe('trab'), { ...F(v), de, ate, status: '' })) }]; }
-  else abasX = [{ nome: S.TIPOS_REG[TIPO[v]], linhas: linhasRegs(TIPO[v], S.filtrar(regsDe(TIPO[v]), { ...filtroDe(v), ...(v === 'sesplano' ? { de: '', ate: '' } : {}) })) }];
+  else abasX = [{ nome: S.TIPOS_REG[TIPO[v]], linhas: linhasRegs(TIPO[v], S.filtrar(regsDe(TIPO[v]), { ...filtroDe(v), ...(v === 'sesplano' || v === 'sescap' ? { de: '', ate: '', status: '' } : {}) })) }];
   try { await baixarExcel(`SESMT - ${v === 'sespainel' ? 'consolidado' : abasX[0].nome} - ${hoje()}`, abasX); toast('Planilha baixada'); } catch (e) { toast('Não foi possível exportar: ' + (e.message || e)); }
 }
 
@@ -586,6 +725,9 @@ Object.assign(acoes, {
   sesCat: (t, d) => { if (!FM || FM.reg) return; lerForm(); FM.x.cat = d.cat; FM.x.itens = S.itensInsp(B().cfg, d.cat); const c = $('sesCorpo'); if (c) c.innerHTML = corpoForm(); },
   sesObsNova: (t, d) => { lerForm(); FM.x.obs.push({ tipo: d.tipo, t: '', rec: '' }); redesenharForm(); },
   sesObsTirar: (t, d) => { lerForm(); FM.x.obs.splice(+d.k, 1); redesenharForm(); },
+  sesPessoaNova: () => { lerForm(); if (FM.x.pessoas.length >= S.MAX_PESSOAS) return toast(`No máximo ${S.MAX_PESSOAS} participantes.`); FM.x.pessoas.push({ mat: '', nome: '', area: FM.x.area || '' }); redesenharForm(); const n = document.getElementById(`ses_pn${FM.x.pessoas.length - 1}`); if (n) n.focus(); },
+  sesPessoaTirar: (t, d) => { lerForm(); FM.x.pessoas.splice(+d.k, 1); if (!FM.x.pessoas.length) FM.x.pessoas.push({ mat: '', nome: '', area: '' }); redesenharForm(); },
+  sesImportar: (t, d) => { if (!S.criaU(ME)) return; const i = $('sesArq'); if (!i) return; i.dataset.tipo = d.tipo; i.value = ''; i.click(); },
   sesEtapaNova: () => { lerForm(); FM.x.etapas.push({ t: '', resp: '', prazo: '', feita: false }); redesenharForm(); },
   sesEtapaTirar: (t, d) => { lerForm(); FM.x.etapas.splice(+d.k, 1); redesenharForm(); },
   sesAtualizar: (t, d) => {
@@ -632,6 +774,7 @@ document.addEventListener('change', async e => {
   const t = e.target; const d = t.dataset || {};
   if (d.sesf) { const [v, k] = d.sesf.split('|'); F(v)[k] = t.value; salvarUI(); render(); return; }
   if (d.sesck && CK) { const [k, c] = d.sesck.split('|'); CK.itens[+k][c] = c === 'ativo' ? t.checked : t.value; CK.mudou = true; return; }
+  if (t.id === 'sesArq' && t.files && t.files[0]) { const f = t.files[0]; if (t.dataset.tipo === 'cap') importarCap(f); else importarDCP(f); return; }
   if (t.id === 'sesFotoIn' && FM) {
     const fs = [...(t.files || [])]; t.value = '';
     const ja = FM.reg ? (FM.reg.fotos || []).length : 0;

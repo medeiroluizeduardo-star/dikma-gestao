@@ -4,7 +4,9 @@
 // (testes/sesmt.test.mjs). As regras do Firestore (bloco SESMT de firestore.rules) fazem as mesmas contas de permissão.
 //
 // Banco:
-//   sesreg/{id}    um registro: tipo sopsif | fps | cant | cam | trab | plano (campos de cada tipo em CAMPOS_REG)
+//   sesreg/{id}    um registro: tipo sopsif | fps | cant | cam | trab | plano | dcp | cap
+//                  dcp: { ocorr, empresa, pergs[{ p, r, plano?, acao? }], pessoas[{ mat, nome, area }] }
+//                  cap: { colab, mat, data (início na área), troca (data da troca), nota, obs } (resp = líder)
 //   sesacoes/{id}  uma ação de qualquer origem: { origem: { tipo, id, rot }, item, desc, area, conj, resp, respUid,
 //                  aberta, prazo, status, evid, fotos[], minis[], conclEm, hist[] }. O registro de origem guarda o id da
 //                  ação (item da inspeção, desvio da caminhada) e a ação guarda o da origem: nada é criado duas vezes.
@@ -13,9 +15,10 @@
 // Nada é apagado de verdade: "Excluir" (só o administrador) marca apagado: true e o registro some das telas.
 import { perfilDe } from './acessos.js';
 import { supConjs } from './segcalc.js';
+import { dataCelula } from './treinos.js';
 
 // ---------- tipos, situações e listas ----------
-export const TIPOS_REG = { sopsif: 'Anomalia SOPSIF', fps: 'Inspeção FPS', cant: 'Inspeção de canteiro', cam: 'Caminhada segura', trab: 'Plano de trabalho', plano: 'Plano de segurança' };
+export const TIPOS_REG = { sopsif: 'Anomalia SOPSIF', fps: 'Inspeção FPS', cant: 'Inspeção de canteiro', cam: 'Caminhada segura', trab: 'Plano de trabalho', plano: 'Plano de segurança', dcp: 'DCP', cap: 'Troca de capacete' };
 // Origem de uma ação (as mesmas dos registros e a ação avulsa, aberta direto nos Planos de ação).
 export const ORIGENS = { ...TIPOS_REG, avulsa: 'Ação avulsa' };
 export const STATUS = ['aberta', 'andamento', 'concluida', 'cancelada'];
@@ -28,6 +31,24 @@ export const nomeStatus = (st, tipo) => ((tipo === 'trab' ? NOMES_TRAB : tipo ==
 export const FREQ = { '': 'Uma vez', semanal: 'Toda semana', quinzenal: 'A cada 15 dias', mensal: 'Todo mês' };
 export const MAX_REPETE = 60;     // ocorrências criadas de uma vez numa atividade que se repete
 export const MAX_FOTOS = 6;
+
+// ---------- DCP (Divulgação com Participação) ----------
+// O formulário da empresa: a ocorrência divulgada (de outra empresa ou área), quem divulgou, as 5 perguntas discutidas com
+// a equipe e a lista de participantes. As perguntas são as do formulário em papel (DCP PAG 1); a resposta que pedir
+// providência pode virar ação (plano), como o item não conforme das inspeções.
+export const PERGUNTAS_DCP = [
+  'Existe em nossas atividades situação/risco semelhante ao da ocorrência? Quais?',
+  'Temos controle sobre o risco da atividade semelhante a da ocorrência? Quais?',
+  'As ações tomadas no caso se aplicam a nossa realidade?',
+  'Será necessário incluir/criar/revisar algum procedimento? Qual?',
+  'Será necessário incluir/criar/implantar algum dispositivo, epi, epc ou outro método de controle?'
+];
+export const MAX_PESSOAS = 80;
+// Troca de capacete: o colaborador novo na área usa o capacete de integração até o líder liberar a troca. Dias na área
+// até a troca (ou até hoje, se ainda não trocou).
+export const diasCapacete = (r, hoje) => (r && r.data ? Math.max(0, Math.round((Date.parse((r.troca || hoje) + 'T12:00:00Z') - Date.parse(r.data + 'T12:00:00Z')) / 864e5)) : null);
+// Lista onde ficam os itens que podem gerar ação: inspeção (itens), caminhada (obs, só os desvios), DCP (pergs).
+export const listaItens = tipo => (tipo === 'cam' ? 'obs' : tipo === 'dcp' ? 'pergs' : 'itens');
 
 // ---------- checklists (Administração › Checklists do SESMT) ----------
 // FPS começa vazio de propósito: os critérios oficiais da empresa são cadastrados pelo administrador (nada inventado).
@@ -80,7 +101,7 @@ export function editaU(u, r, agora = Date.now()) {
   if (!u || !r) return false;
   if (sesmtU(u)) return true;
   if (!criaU(u) || !meu(u, r)) return false;
-  if (['fps', 'cant', 'cam'].includes(r.tipo)) return agora - (+r.em || 0) < PRAZO_H * 36e5;
+  if (['fps', 'cant', 'cam', 'dcp'].includes(r.tipo)) return agora - (+r.em || 0) < PRAZO_H * 36e5;
   return !FINAL.includes(r.status);
 }
 // Executa a ação (situação, evidência, fotos): o SESMT, o autor, o responsável e o supervisor da área. Concluída ou
@@ -154,8 +175,8 @@ function faltaPlano(p, rot, f) {
 export function faltaReg(r, hoje) {
   const f = []; const x = r || {};
   if (!TIPOS_REG[x.tipo]) return ['Tipo de registro desconhecido.'];
-  if (!dataOk(x.data)) f.push(x.tipo === 'trab' ? 'Preencha a data programada.' : x.tipo === 'plano' ? 'Preencha a data de início.' : 'Preencha a data.');
-  else if (['fps', 'cant', 'cam'].includes(x.tipo) && hoje && x.data > hoje) f.push('A data não pode ser no futuro.');
+  if (!dataOk(x.data)) f.push(x.tipo === 'trab' ? 'Preencha a data programada.' : x.tipo === 'plano' ? 'Preencha a data de início.' : x.tipo === 'cap' ? 'Preencha a data de início na área.' : 'Preencha a data.');
+  else if (['fps', 'cant', 'cam', 'dcp', 'cap'].includes(x.tipo) && hoje && x.data > hoje) f.push('A data não pode ser no futuro.');
   if (!limpa(x.area, 60)) f.push('Escolha a área.');
   if (x.tipo === 'sopsif') {
     if (!limpa(x.num, 40)) f.push('Preencha o número da anomalia no SOPSIF.');
@@ -190,6 +211,21 @@ export function faltaReg(r, hoje) {
     if (!l.length) f.push('Registre pelo menos uma observação (boa prática ou desvio).');
     l.forEach((o, k) => { if (!limpa(o.t, 1000)) f.push(`Observação ${k + 1}: descreva o que viu.`); if (o.tipo === 'desvio') faltaPlano(o.plano, `Desvio ${k + 1}`, f); });
   }
+  if (x.tipo === 'dcp') {
+    if (!limpa(x.ocorr, 200)) f.push('Preencha a ocorrência divulgada.');
+    if (!limpa(x.resp, 120)) f.push('Escolha o supervisor ou líder que divulgou.');
+    const ps = Array.isArray(x.pessoas) ? x.pessoas : [];
+    if (!ps.some(p => limpa(p.nome, 120))) f.push('Inclua pelo menos um participante.');
+    if (ps.length > MAX_PESSOAS) f.push(`No máximo ${MAX_PESSOAS} participantes.`);
+    (x.pergs || []).forEach((p, k) => faltaPlano(p.plano, `Pergunta ${k + 1}`, f));
+  }
+  if (x.tipo === 'cap') {
+    if (!limpa(x.colab, 120)) f.push('Preencha o colaborador.');
+    if (x.troca && !dataOk(x.troca)) f.push('A data de troca não é válida.');
+    else if (x.troca && dataOk(x.data) && x.troca < x.data) f.push('A data de troca não pode ser antes do início na área.');
+    else if (x.troca && hoje && x.troca > hoje) f.push('A data de troca não pode ser no futuro.');
+    if (x.nota !== '' && x.nota != null && !(Number.isFinite(+x.nota) && +x.nota >= 0 && +x.nota <= 1000)) f.push('A nota precisa ser um número de 0 a 1000.');
+  }
   return f;
 }
 export function faltaAcao(a) {
@@ -207,8 +243,8 @@ export function faltaAcao(a) {
 // (campo acao com o id) não gera outra, mesmo salvando de novo.
 // Devolve [{ i (posição), dados (ação nova) }]. reg = o registro já com id; hoje = data de abertura.
 export function acoesAGerar(reg, hoje) {
-  const lista = reg.tipo === 'cam' ? (reg.obs || []).filter(o => o.tipo === 'desvio') : ['fps', 'cant'].includes(reg.tipo) ? naoConformes(reg.itens) : [];
-  const todos = reg.tipo === 'cam' ? reg.obs || [] : reg.itens || [];
+  const lista = reg.tipo === 'cam' ? (reg.obs || []).filter(o => o.tipo === 'desvio') : ['fps', 'cant'].includes(reg.tipo) ? naoConformes(reg.itens) : reg.tipo === 'dcp' ? reg.pergs || [] : [];
+  const todos = reg[listaItens(reg.tipo)] || [];
   const out = [];
   for (const x of lista) {
     if (x.acao || !plano(x.plano)) continue;
@@ -226,6 +262,8 @@ export function rotuloReg(r) {
   if (r.tipo === 'cam') return `Caminhada segura · ${r.area || ''} · ${br(r.data)}`;
   if (r.tipo === 'plano') return `Plano: ${r.nome || ''}`;
   if (r.tipo === 'trab') return `Atividade: ${r.ativ || ''} · ${br(r.data)}`;
+  if (r.tipo === 'dcp') return `DCP: ${r.ocorr || ''} · ${br(r.data)}`;
+  if (r.tipo === 'cap') return `Troca de capacete: ${r.colab || ''}`;
   return TIPOS_REG[r.tipo] || '';
 }
 export const br = s => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : s || '');
@@ -275,7 +313,7 @@ export function filtrar(lista, f, dataDe = x => x.data) {
     if (f.resp && norm(x.resp) !== norm(f.resp)) return false;
     if (f.cat && (x.cat || x.tipo) !== f.cat && !(x.origem && x.origem.tipo === f.cat)) return false;
     if (f.status && !casaStatus(x, f.status, f.hoje)) return false;
-    if (q && !norm([x.num, x.desc, x.ativ, x.nome, x.area, x.resp, x.local, x.origem && x.origem.rot, codigo(x.id)].filter(Boolean).join(' ')).includes(q)) return false;
+    if (q && !norm([x.num, x.desc, x.ativ, x.nome, x.ocorr, x.empresa, x.colab, x.mat, x.area, x.resp, x.local, x.origem && x.origem.rot, codigo(x.id)].filter(Boolean).join(' ')).includes(q)) return false;
     return true;
   });
 }
@@ -288,7 +326,7 @@ function casaStatus(x, st, hoje) {
 
 // ---------- painel do SESMT ----------
 // regs e acoes já filtrados pela pessoa (o que ela vê); f = filtros do painel (período, área, responsável, categoria, situação).
-export function painel(regs, acoes, f, hoje) {
+export function painel(regs, acoes, f, hoje, inter = []) {
   const R = tipo => filtrar(regs.filter(r => r.tipo === tipo), { ...f, status: '' });
   const sop = R('sopsif'), trab = R('trab'), insp = [...R('fps'), ...R('cant')], cam = R('cam'), planos = filtrar(regs.filter(r => r.tipo === 'plano'), { ...f, de: '', ate: '', status: '' });
   const ac = filtrar(acoes, { ...f, status: f.status || '' }, a => a.aberta);
@@ -308,6 +346,15 @@ export function painel(regs, acoes, f, hoje) {
   // Por mês (até 12, do período): inspeções e conformidade média, para comparar períodos.
   const meses = [...new Set(insp.map(x => x.data.slice(0, 7)))].sort().slice(-12);
   const porMes = meses.map(m => { const l = insp.filter(x => x.data.startsWith(m)); return { mes: m, n: l.length, conf: media(l) }; });
+  const dcp = R('dcp'); const caps = filtrar(regs.filter(r => r.tipo === 'cap'), { ...f, de: '', ate: '', status: '' });
+  const capAb = caps.filter(c => !c.troca), capTr = caps.filter(c => c.troca && (!f.de || c.troca >= f.de) && (!f.ate || c.troca <= f.ate));
+  const mediaDias = l => { const v = l.map(c => diasCapacete(c, hoje)).filter(n => n != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  // Interações e DCP por supervisor/líder (a aba CONTROLE INTERAÇÕES da planilha): interações registradas na Segurança
+  // (quem comunicou: resp ou porNome) e DCP divulgados (resp), com a data do último.
+  const lid = new Map(); const put = (nome, campo, d) => { const n = limpa(nome, 120); if (!n) return; const k = norm(n); const x = lid.get(k) || { nome: n, inter: 0, dcp: 0, ult: '' }; x[campo]++; if (d > x.ult) x.ult = d; lid.set(k, x); };
+  for (const r of dcp) put(r.resp, 'dcp', r.data);
+  for (const i of inter || []) { if (!i || i.apagado) continue; if ((f.de && i.data < f.de) || (f.ate && i.data > f.ate) || (f.area && i.area !== f.area)) continue; put(i.resp || i.porNome, 'inter', i.data || ''); }
+  const porLider = [...lid.values()].filter(x => !f.resp || norm(x.nome) === norm(f.resp)).sort((a, b) => (b.inter + b.dcp) - (a.inter + a.dcp) || a.nome.localeCompare(b.nome, 'pt-BR'));
   const prioridades = [
     ...ac.filter(a => vencida(a, hoje)).map(a => ({ tipo: 'acao', x: a, dias: dias(a.prazo, hoje) })),
     ...trab.filter(t => situacaoTrab(t, hoje) === 'atrasada').map(t => ({ tipo: 'trab', x: t, dias: dias(t.prazo || t.data, hoje) })),
@@ -320,7 +367,9 @@ export function painel(regs, acoes, f, hoje) {
     insp: { total: insp.length, conf: media(insp), porCat },
     cam: { total: cam.length, desvios: cam.reduce((s, x) => s + (x.obs || []).filter(o => o.tipo === 'desvio').length, 0), boas: cam.reduce((s, x) => s + (x.obs || []).filter(o => o.tipo === 'boa').length, 0) },
     planos: { andamento: planos.filter(p => !FINAL.includes(p.status)).length, concluidos: planos.filter(p => p.status === 'concluida').length, vencidos: planos.filter(p => vencida(p, hoje)).length },
-    porArea, porMes, prioridades
+    dcp: { total: dcp.length, participantes: dcp.reduce((s, r) => s + (r.pessoas || []).filter(p => p && p.nome).length, 0), acoes: ac.filter(a => a.origem && a.origem.tipo === 'dcp').length },
+    cap: { aguardando: capAb.length, trocados: capTr.length, diasAguardando: mediaDias(capAb), diasAteTroca: mediaDias(capTr) },
+    porLider, porArea, porMes, prioridades
   };
 }
 const dias = (d, hoje) => (d ? Math.round((Date.parse(hoje + 'T12:00:00Z') - Date.parse(d + 'T12:00:00Z')) / 864e5) : 0);
@@ -335,3 +384,79 @@ export function responsaveis(cfg, regs, acoes) {
 // Lista de responsáveis com acesso ao sistema (gravada em config/sesmt pelo administrador): quem tem o módulo SESMT e
 // Segurança ou é supervisor de área, sem os bloqueados.
 export const respsDoSistema = usuarios => (usuarios || []).filter(u => u && u.papel !== 'bloqueado' && (P(u) || supConjs(u).length)).map(u => ({ uid: u.uid, nome: limpa(u.nome || u.login, 120) })).filter(x => x.nome).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+
+// ---------- importar das planilhas da Segurança (as mesmas do papel) ----------
+// abas: [{ nome, linhas: [[célula]] }] (planilhas-adm.js › abasDoXLSX). Nada é gravado aqui: a tela mostra o resumo e
+// grava só depois de confirmar. Os nomes ficam só no banco (a planilha não vai para o site nem para o repositório).
+const celTxt = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+const chaveCel = v => norm(celTxt(v)).replace(/[^a-z0-9 ]/g, '').trim();
+// DCP preenchido (DCP PAG 1 e DCP PAG 2): Ocorrência, Data, Empresa, Supervisor/Líder, Área, as 5 perguntas com o que foi
+// escrito embaixo de cada uma e a lista de participantes (Registro, Nome, Área). Devolve { dcp, avisos } ou null.
+export function lerDCP(abas) {
+  const cel = []; for (const a of abas || []) (a.linhas || []).forEach((l, r) => (l || []).forEach((v, c) => { if (celTxt(v) || v instanceof Date || typeof v === 'number') cel.push({ a: a.nome, r, c, v }); }));
+  const achar = re => cel.find(x => re.test(chaveCel(x.v)));
+  const titulo = achar(/\bdiv[a-z]*gacao com participacao/);
+  if (!titulo) return null;
+  // "Rótulo: valor" na mesma célula ou o valor na próxima célula preenchida da mesma linha.
+  const depois = (re, max = 200) => {
+    const x = achar(re); if (!x) return '';
+    const t = celTxt(x.v); const i = t.indexOf(':');
+    if (i >= 0 && celTxt(t.slice(i + 1))) return celTxt(t.slice(i + 1)).slice(0, max);
+    const prox = cel.filter(y => y.a === x.a && y.r === x.r && y.c > x.c).sort((p, q) => p.c - q.c)[0];
+    return prox ? (prox.v instanceof Date || typeof prox.v === 'number' ? prox.v : celTxt(prox.v).slice(0, max)) : '';
+  };
+  const dv = depois(/^data\b/);
+  const d = { ocorr: celTxt(depois(/^ocorrencia/)), data: dataCelula(dv) || '', empresa: celTxt(depois(/^empresa/)), resp: celTxt(depois(/^supervisor|^lider/)), areaTxt: celTxt(depois(/^area\b/)), pergs: [], pessoas: [] };
+  // Perguntas: "1 - ..." até "5 - ..."; a resposta é o texto entre uma pergunta e a próxima (mesma aba).
+  const ps = cel.filter(x => /^\d{1,2}\s*[-–.)]\s*\S/.test(celTxt(x.v)) && celTxt(x.v).length > 15).sort((p, q) => (p.a === q.a ? p.r - q.r : 0));
+  ps.forEach((p, k) => {
+    const fim = ps[k + 1] && ps[k + 1].a === p.a ? ps[k + 1].r : Infinity;
+    const resp = cel.filter(y => y.a === p.a && y.r > p.r && y.r < fim && !/^participantes|^ordem|^registro/.test(chaveCel(y.v))).sort((a, b) => a.r - b.r || a.c - b.c).map(y => celTxt(y.v)).filter(Boolean);
+    d.pergs.push({ p: celTxt(celTxt(p.v).replace(/^\d{1,2}\s*[-–.)]\s*/, '')).slice(0, 300), r: resp.join(' ').slice(0, 2000) });
+  });
+  if (!d.pergs.length) d.pergs = PERGUNTAS_DCP.map(p => ({ p, r: '' }));
+  // Participantes: cabeçalho com Nome (e Registro/Área) e as linhas embaixo.
+  for (const a of abas || []) {
+    const ls = a.linhas || [];
+    const h = ls.findIndex(l => (l || []).some(v => chaveCel(v) === 'nome') && (l || []).some(v => ['registro', 'matricula', 'area'].includes(chaveCel(v))));
+    if (h < 0) continue;
+    const k = ls[h].map(chaveCel); const cn = k.indexOf('nome'), cm = k.findIndex(x => ['registro', 'matricula'].includes(x)), ca = k.indexOf('area');
+    for (const l of ls.slice(h + 1)) { const nome = celTxt((l || [])[cn]).toUpperCase(); if (!nome) continue; d.pessoas.push({ mat: cm < 0 ? '' : celTxt(l[cm]).replace(/\.0$/, '').slice(0, 30), nome: nome.slice(0, 120), area: ca < 0 ? '' : celTxt(l[ca]).toUpperCase().slice(0, 60) }); }
+    if (!d.data) { const dd = (ls[h - 2] || []).concat(ls[h - 1] || []).map(dataCelula).find(Boolean); if (dd) d.data = dd; }
+    break;
+  }
+  const avisos = [];
+  if (!d.pessoas.length) avisos.push('A lista de participantes está em branco: inclua os nomes antes de salvar.');
+  if (!d.pergs.some(p => p.r)) avisos.push('As respostas das perguntas estão em branco.');
+  return { dcp: d, avisos };
+}
+// Aba TROCA DE CAPACETE: COLABORADOR | DATA DE INICIO NA ÁREA | LÍDER | ÁREA | DATA DE TROCA | OBSERVAÇÃO | NOTA.
+// O RANKING não é lido (é calculado pela nota). Devolve { itens, erros, aba } ou null se a planilha não tiver a aba.
+export function lerCapacete(abas) {
+  for (const a of abas || []) {
+    const ls = a.linhas || [];
+    const h = ls.findIndex(l => { const k = (l || []).map(chaveCel); return k.some(x => x.startsWith('colaborador')) && k.some(x => x.startsWith('data de troca')); });
+    if (h < 0) continue;
+    const k = ls[h].map(chaveCel); const col = n => k.findIndex(x => x.startsWith(n));
+    const c = { nome: col('colaborador'), ini: col('data de inicio'), lider: k.findIndex(x => x === 'lider' || x.startsWith('lider')), area: k.findIndex(x => x === 'area'), troca: col('data de troca'), obs: col('observ'), nota: col('nota'), mat: k.findIndex(x => ['matricula', 'registro', 'mat'].includes(x)) };
+    const itens = [], erros = [];
+    for (let r = h + 1; r < ls.length; r++) {
+      const l = ls[r] || []; const v = i => (i < 0 ? null : l[i]);
+      const colab = celTxt(v(c.nome)).toUpperCase(); if (!colab) continue;
+      const data = dataCelula(v(c.ini)); const troca = dataCelula(v(c.troca)) || '';
+      if (!data) { erros.push(`linha ${r + 1}: falta a data de início na área`); continue; }
+      const nota = v(c.nota) == null || v(c.nota) === '' ? '' : Number(v(c.nota));
+      itens.push({ colab: colab.slice(0, 120), mat: celTxt(v(c.mat)).replace(/\.0$/, '').slice(0, 30), data, troca, resp: celTxt(v(c.lider)).toUpperCase().slice(0, 120), areaTxt: celTxt(v(c.area)).toUpperCase(), obs: celTxt(v(c.obs)).slice(0, 2000), nota: Number.isFinite(nota) ? nota : '' });
+    }
+    return { itens, erros, aba: a.nome };
+  }
+  return null;
+}
+// Mesma troca de capacete já cadastrada: mesmo colaborador e mesma data de início na área.
+export const chaveCapacete = r => `${norm(r.colab).replace(/[^a-z0-9]/g, '')}|${r.data}`;
+// Classificação pela nota (maior primeiro), como a coluna RANKING da planilha.
+export function rankingCapacete(lista) {
+  const l = (lista || []).filter(r => r && r.nota !== '' && r.nota != null && Number.isFinite(+r.nota)).sort((a, b) => +b.nota - +a.nota);
+  const m = new Map(); l.forEach((r, i) => m.set(r.id || chaveCapacete(r), i > 0 && +l[i - 1].nota === +r.nota ? m.get(l[i - 1].id || chaveCapacete(l[i - 1])) : i + 1));
+  return m;
+}

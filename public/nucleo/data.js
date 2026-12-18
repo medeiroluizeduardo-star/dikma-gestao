@@ -63,7 +63,7 @@
 //                             itens[{t, r: ok|no|na, obs, anom}], nota (0–100 ou null), obs, por, porNome, em }
 //   segcartao/{id}            Cartão Amarelo { data, mes, area, conj, faltou[], motivo, comoSeguro, comunic, mat, fotos[],
 //                             minis[], por, porNome, em, status: pendente|validado, valid{tipo: lider|seg, nome, mat, uid, em} }
-//   sesreg/{id}               SESMT (nucleo/data-ses.js, contas/sesmt.js) { tipo: sopsif|fps|cant|cam|trab|plano, data, mes,
+//   sesreg/{id}               SESMT (nucleo/data-ses.js, contas/sesmt.js) { tipo: sopsif|fps|cant|cam|trab|plano|dcp|cap, data, mes,
 //                             area, conj, resp, respUid, prazo, status, itens[], obs[], etapas[], hist[], fotos[], minis[], ... }
 //   sesacoes/{id}             planos de ação centralizados { origem{col,id,tipo,rotulo}, desc, resp, respUid, prazo, status,
 //                             evid, conclEm, hist[], fotos[] }   config/sesmt = checklists (FPS/5S/NR-18/NR-24) e responsáveis
