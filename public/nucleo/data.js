@@ -673,10 +673,10 @@ export function setAprov(docId, area, mes, itens) {
   return track(setDoc(doc(db, C('aprov'), docId), { area, mes, v }, { merge: true }));
 }
 // Validação das fotos pelo Técnico de Processo (separada da aprovação do supervisor): aprov/{id}.vf { 'pid|dia': { por, nome, em } }.
-// chaves = ['pid|dia', ...]; desfazer = true tira a validação.
-export function setValFotos(docId, area, mes, chaves, desfazer = false) {
+// chaves = ['pid|dia', ...]; desfazer = true tira a validação; extra = { s: 'R', mot } para "não validar" (recusar).
+export function setValFotos(docId, area, mes, chaves, desfazer = false, extra = null) {
   const em = new Date().toISOString(); const vf = {}; const loc = (st0().vfotos[docId] = { ...(st0().vfotos[docId] || {}) });
-  for (const k of chaves) { if (desfazer) { vf[k] = deleteField(); delete loc[k]; } else loc[k] = vf[k] = { por: me.uid, nome: me.nome || me.login || '', em }; }
+  for (const k of chaves) { if (desfazer) { vf[k] = deleteField(); delete loc[k]; } else loc[k] = vf[k] = { ...(extra || {}), por: me.uid, nome: me.nome || me.login || '', em }; }
   return track(setDoc(doc(db, C('aprov'), docId), { area, mes, vf }, { merge: true }));
 }
 const st0 = () => S[cur];
@@ -973,6 +973,14 @@ export function puAtualizar(id, campos) {
   if (atual) { const n = { ...atual }; for (const [k, v] of Object.entries(campos)) { if (k.startsWith('trat.')) n.trat = { ...(n.trat || {}), [k.slice(5)]: v }; else n[k] = v; } cache.preuso.d[id] = n; changed(); }
   return track(updateDoc(doc(db, 'preuso', id), { ...campos, ...marca() }));
 }
+// Apagar um checklist (só o administrador, firestore.rules): o checklist e as fotos dele, num lote só.
+export async function puApagar(id) {
+  const fs = await getDocs(query(collection(db, 'preusoFoto'), where('pid', '==', id)));
+  const b = writeBatch(db); b.delete(doc(db, 'preuso', id)); fs.docs.forEach(x => b.delete(x.ref));
+  await gravarLote(b);
+  if (cache.preuso && cache.preuso.d) { delete cache.preuso.d[id]; changed(); }
+}
+export async function puExtApagar(id) { const b = writeBatch(db); b.delete(doc(db, 'preusoExt', id)); await gravarLote(b); }
 export async function puFotos(pid) {
   const qs = await getDocs(query(collection(db, 'preusoFoto'), where('pid', '==', pid)));
   return qs.docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));

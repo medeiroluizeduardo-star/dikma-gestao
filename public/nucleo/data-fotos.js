@@ -134,6 +134,15 @@ export async function listarEvidenciasLixeira(conj) {
   return qs.docs.map(comoFoto).filter(f => !f.removidaEm);
 }
 // Semanas do período (para os indicadores do relatório), lidas por mês (campo mes da semana).
+// Validação das fotos pelo técnico (aprov/{id}.vf) dos meses, para o relatório fotográfico: { docId: { 'pid|dia': {...} } }
+export async function valFotosPeriodo(conj, meses) {
+  const out = {};
+  for (let i = 0; i < meses.length; i += 10) {
+    const qs = await I.getDocs(query(collection(I.db, I.C('aprov', conj)), where('mes', 'in', meses.slice(i, i + 10))));
+    qs.docs.forEach(d => { out[d.id] = d.data().vf || {}; });
+  }
+  return out;
+}
 export async function semanasPeriodo(conj, meses) {
   const out = {};
   for (let i = 0; i < meses.length; i += 10) {

@@ -5,7 +5,8 @@
 // (indicadores, por rota, grupos de fotos e limite de fotos). A tela fica em telas/fotos-arquivo.js e o PowerPoint em
 // telas/fotos-pptx.js. Explicação completa em docs/fotos-atividades.md (Parte 2).
 import { add, weekOf, monthOfWeek, MESES_L } from './cal.js';
-import { fotosDaCel } from './fotos.js';
+import { fotosDaCel, lerRef } from './fotos.js';
+import { fotoValida } from './aprovacao.js';
 import { LIXEIRA_DIAS, ms, STATUS, statusFoto, ordemFotos } from './foto-status.js';
 export { LIXEIRA_DIAS, ms, STATUS, statusFoto, ordemFotos };
 
@@ -360,6 +361,11 @@ export const MAX_DESTAQUES = 4;
 export const MAX_OBS = 1500;
 export function limparObs(t) {
   return String(t || '').replace(/\r/g, '').split('\n').map(l => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_OBS);
+}
+// Só as fotos validadas pelo técnico de processo (aprov/{id}.vf): vale a foto que tem ao menos uma atividade validada.
+// vf = { docId da semana: { 'pid|dia': validação } }. Não validada (recusada) ou ainda sem validação fica de fora.
+export function soValidadas(fotos, vf) {
+  return (fotos || []).filter(f => (f.refs || []).some(r => { const x = lerRef(r); return !!x && fotoValida(((vf || {})[x.semana] || {})[x.pid + '|' + x.k]); }));
 }
 export function noRelatorio(fotos, fora) { return fora && fora.size ? (fotos || []).filter(f => !fora.has(f.id)) : fotos || []; }
 export function destaques(grupos, dest, max = MAX_DESTAQUES) {
