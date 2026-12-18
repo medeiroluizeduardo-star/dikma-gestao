@@ -38,7 +38,7 @@ const semAc = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/
 //   paradasSemCausa: [{ dt, eq }] · cfgSalvo: o contratado do conjunto já foi conferido e salvo
 //   escMes: { st } da Escala do mês (null = não montada)
 // Devolve [{ id, nivel, tipo, titulo, det, ir }]. O id não muda de um dia para o outro (a justificativa fica presa a ele).
-export function alertasConj({ k, nome, areasDias = [], difsRH = [], difsPonto = [], pessoas = [], depara = {}, equip = [], paradasSemCausa = [], eqSemTipo = [], cfgSalvo = true, escMes }) {
+export function alertasConj({ k, nome, areasDias = [], difsRH = [], difsPonto = [], pessoas = [], depara = {}, equip = [], paradasSemCausa = [], eqSemTipo = [], cfgSalvo = true, escMes, difsHE = [], admFds = [] }) {
   const out = []; const N = nome || k;
   // 1) Dias sem validação do RH (dias antigos, de antes do Efetivo do dia, ficam num alerta amarelo só)
   const porDia = new Map(); const antigos = new Set();
@@ -68,8 +68,8 @@ export function alertasConj({ k, nome, areasDias = [], difsRH = [], difsPonto = 
   const pt = new Map(); const vals = [];
   for (const d of difsPonto) { if (d.val) { vals.push(d); continue; } (pt.get(d.dt) || pt.set(d.dt, []).get(d.dt)).push(d); }
   for (const [dt, ds] of [...pt.entries()].sort()) {
-    out.push({ id: `ponto|${k}|${dt}`, nivel: 'atencao', tipo: 'Ponto', titulo: `${N} · ${dBR(dt)}: ${ds.length} ${ds.length === 1 ? 'diferença' : 'diferenças'} entre a Frequência e o ponto, a validar`,
-      det: lista(ds.map(d => `${d.nome} (Frequência: ${d.escala || 'vazio'}, ponto: ${d.ponto || 'vazio'})`), 10) + '. Valide na RH › Folha de ponto: vale o ponto ou vale a escala.', ir: 'aponto', aValidar: ds.length });
+    out.push({ id: `ponto|${k}|${dt}`, nivel: 'critico', tipo: 'Ponto', titulo: `${N} · ${dBR(dt)}: ${ds.length} ${ds.length === 1 ? 'diferença' : 'diferenças'} entre a Frequência e o ponto, a validar`,
+      det: lista(ds.map(d => `${d.nome} (Frequência: ${d.escala || 'vazio'}, ponto: ${d.ponto || 'vazio'})`), 10) + '. Decida em cada uma: vale o ponto ou vale a escala (justificar não basta: a diferença precisa de decisão).', ir: 'aponto', aValidar: ds.length });
   }
   // 3b) As já validadas pelo RH (selo): só para saber, não pedem justificativa
   if (vals.length) {
@@ -101,6 +101,14 @@ export function alertasConj({ k, nome, areasDias = [], difsRH = [], difsPonto = 
     det: `${lista(eqSemTipo, 10)}. Confira o tipo no cadastro da frota (Média pressão, Alta pressão, Mini Pá, Retro ou Mini Retro).`, ir: 'elanc' });
   if (paradasSemCausa.length) out.push({ id: `parsem|${k}`, nivel: 'atencao', tipo: 'Equipamentos', titulo: `${N}: ${paradasSemCausa.length} ${paradasSemCausa.length === 1 ? 'parada sem causa' : 'paradas sem causa'} (descontam como quebra)`,
     det: lista(paradasSemCausa.map(p => `${p.eq} em ${dBR(p.dt)}`), 10), ir: 'elanc' });
+  // 6b) Hora extra da escala × do ponto (a Medição soma a do ponto) e ADM trabalhando em fim de semana/feriado sem hora extra no ponto
+  if (difsHE.length) {
+    const so = difsHE.filter(d => d.escala && !d.ponto), sp = difsHE.filter(d => !d.escala && d.ponto);
+    out.push({ id: `hedif|${k}`, nivel: 'atencao', tipo: 'Hora extra', titulo: `${N}: hora extra diferente entre a escala e o ponto em ${difsHE.length} ${difsHE.length === 1 ? 'pessoa-dia' : 'pessoas-dia'}`,
+      det: [so.length ? `Na escala e não no ponto (não entra na medição): ${lista(so.map(d => `${d.nome} ${dBR(d.dt)}`), 10)}` : '', sp.length ? `No ponto e não na escala: ${lista(sp.map(d => `${d.nome} ${dBR(d.dt)} (${String(d.ponto).replace('.', ',')} h)`), 10)}` : ''].filter(Boolean).join('. ') + '.', ir: 'aponto' });
+  }
+  if (admFds.length) out.push({ id: `admfds|${k}`, nivel: 'info', tipo: 'Hora extra', titulo: `${N}: ${admFds.length} ${admFds.length === 1 ? 'dia de ADM trabalhado' : 'dias de ADM trabalhados'} em fim de semana ou feriado sem hora extra no ponto`,
+    det: `${lista(admFds.map(d => `${d.nome} ${dBR(d.dt)}`), 10)}. O ADM não tem previsto nesses dias: sem hora extra no ponto, o trabalho não entra na medição.`, ir: 'aponto' });
   // 7) Contratado nunca conferido e Escala do mês
   if (!cfgSalvo) out.push({ id: `cfg|${k}`, nivel: 'atencao', tipo: 'Contrato', titulo: `${N}: o contratado ainda é o de novembro, nunca conferido`, det: 'Abra Configurar contrato, confira os números e salve.', ir: 'cfg' });
   if (escMes === null) out.push({ id: `escmes|${k}`, nivel: 'info', tipo: 'Escala do mês', titulo: `${N}: sem Escala do mês montada`, det: 'Sem ela, vale a lotação do cadastro.', ir: 'esmes' });
@@ -259,7 +267,8 @@ export const alertaDaGrade = a => /^(naoval|ponto|pontoval)\|/.test(a.id);
 export function pendencias({ areasDias = [], difsPonto = [], alertas = [], just = {} }) {
   const temJust = id => !!(just[id] && just[id].txt);
   const rh = new Set(areasDias.filter(a => a.st !== 'validado' && a.st !== 'antigo').map(a => `${a.k || ''}|${a.dt}`));
-  const difs = difsPonto.filter(d => !d.val && !temJust(`ponto|${d.k}|${d.dt}`)).length;
+  // desde 18/12/2026 a diferença com o ponto só sai com decisão (vale o ponto ou vale a escala), não com justificativa
+  const difs = difsPonto.filter(d => !d.val).length;
   const outros = alertas.filter(a => !alertaDaGrade(a) && (a.nivel === 'critico' || (a.nivel === 'atencao' && !temJust(a.id)))).length;
   return { rh: rh.size, difs, outros, total: rh.size + difs + outros };
 }
