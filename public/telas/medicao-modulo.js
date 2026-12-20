@@ -7,7 +7,7 @@ import { corDosDias, diaInicial, proximoPendente, linhasDoDia, alertaDaGrade, pe
 import { indiceMes, criarGlosa } from '../contas/medicao-contrato.js';
 import { fmtNum, mesMais } from '../contas/contrato.js';
 import { serieIndice, previsaoMes, evolucaoMeses, tomPct } from '../contas/medicao-visao.js';
-import { diaSemCurto, today } from '../contas/cal.js';
+import { diaSemCurto, today, add } from '../contas/cal.js';
 const ws = d => `<i class="cf-ws${/^(sáb|dom)$/.test(diaSemCurto(d)) ? ' fds' : ''}">${diaSemCurto(d)}</i>`;
 import { desligadoDe, escala, regimeDe, sitDiaK } from '../calc/presenca.js';
 import { nomeCod, MOTIVOS_PONTO, LADO_VAL, semValidacao } from '../contas/ponto.js';
@@ -186,10 +186,16 @@ function vPainel() {
   const fichasH = fichas.length && st !== 'fechado' ? `<div class="card mm-alerta ${atrasado ? 'critico' : 'atencao'}"><header><h2>Fichas a acertar até o dia 5 (${fichas.length})</h2><p>${atrasado ? 'O prazo do dia 5 passou. ' : ''}Cargo e matrícula da ficha decidem em que função a pessoa conta e se dá para conferir com o ponto.</p></header><div class="body"><ul class="small">${fichas.map(a => `<li><b>${esc(a.titulo)}</b>${a.det ? `: ${esc(a.det)}` : ''}</li>`).join('')}</ul><button type="button" class="btn sm" data-act="mmIr" data-v="mconf">Ver na Conferência</button></div></div>` : '';
   const anoSeg = String(+ym.slice(0, 4) + 1); const semFer = +ym.slice(5) >= 11 && ![...escala().feriados].some(d => String(d).startsWith(anoSeg));
   const ferH = semFer && st !== 'fechado' ? `<div class="card mm-alerta atencao"><div class="body"><p class="m0"><b>Feriados de ${anoSeg} ainda não cadastrados.</b> Sem eles, feriado vira dia útil e aumenta o previsto ADM. Cadastre em Administração › Escalas e turnos.</p></div></div>` : '';
+  // A Medição conta o mês do calendário (decisão do Eduardo, 18/12/2026); a Frequência vai do dia 16 ao 15. Avisa quando
+  // a folha de uma das duas competências que cobrem o mês (até ontem) ainda não foi aberta: sem ela, o RH não lança nem valida.
+  const AD = st !== 'fechado' && podeValidarEf() ? modulo('AD') : null; const ontem = add(today(), -1);
+  const comps = [[ym, ym + '-01'], [mesMais(ym, 1), ym + '-16']].filter(([, ini]) => ini <= ontem);
+  const semFolha = AD && AD.estadoFolha ? vs.flatMap(k => comps.filter(([cp]) => ['abrir', 'sem'].includes(AD.estadoFolha(k, cp))).map(([cp, ini]) => ({ k, cp, ini }))) : [];
+  const folhaH = semFolha.length ? `<div class="card mm-alerta critico"><div class="body">${semFolha.map(f => `<p class="m0"><b>${NOME_CJ[f.k]}: a folha da Frequência de ${esc(dBR(f.ini))} em diante (competência ${esc(nomeMes(f.cp))}) ainda não foi aberta.</b> A Medição conta do dia 1 ao último dia do mês; sem a folha, esses dias não têm lançamento validado.</p>`).join('')}<button type="button" class="btn sm" data-act="mmIr" data-v="afreq">Abrir em RH › Frequência</button></div></div>` : '';
   const ajs = xs.filter(x => vs.includes(x.k)).flatMap(x => (x.ajs || []).map(a => ({ ...a, k: x.k })));
   const ajsH = ajs.length ? tabela([{ t: 'Dia' }, { t: 'Função' }, { t: 'Ajuste', n: true }, { t: 'Motivo' }, { t: 'Quem fez' }], ajs.map(a => [esc(dBR(a.dt)) + (vs.length > 1 ? ` <span class="muted small">${NOME_CJ[a.k]}</span>` : ''), esc(a.nomeF), `<b>${a.v > 0 ? '+' : ''}${nd(a.v)}</b>`, esc(a.mot + (a.obs ? ` (${a.obs})` : '')), esc(a.nome || '—') + (a.em ? ` <span class="muted small">${esc(dataHora(a.em))}</span>` : '')]))
     + `<p class="muted small">Soma: ${nd(ajs.reduce((s0, a) => s0 + a.v, 0))} pessoa-dia. Confira antes de fechar: cada ajuste muda o realizado.</p>` : '';
-  return topo + mudH + fichasH + ferH + blocos + (ajsH ? recolhido(`Ajustes manuais do mês (${ajs.length})`, ajsH) : '') + recolhido('Evolução mês a mês (meses fechados)', evo) + recolhido(st === 'fechado' ? 'Totais do fechamento e comparação com a planilha' : 'Totais e comparação com a planilha', comp)
+  return topo + mudH + folhaH + fichasH + ferH + blocos + (ajsH ? recolhido(`Ajustes manuais do mês (${ajs.length})`, ajsH) : '') + recolhido('Evolução mês a mês (meses fechados)', evo) + recolhido(st === 'fechado' ? 'Totais do fechamento e comparação com a planilha' : 'Totais e comparação com a planilha', comp)
     + (hist ? recolhido('Histórico do fechamento', `<ul class="small">${hist}</ul>`) : '')
     + recolhido('Glossário: o que cada palavra quer dizer', GLOSSARIO)
     + `<p class="muted small">Os números vêm da Frequência validada pelo RH (o que o líder lança na Escala do dia e o RH confere). Dia com área sem validação conta como provisório.</p>`;
