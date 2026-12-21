@@ -171,7 +171,7 @@ const idsColabs = () => { if (IDCv !== COLABS) { IDC = new Set(COLABS.map(c => c
 /* ---------------- NOMES DAS SITUAÇÕES ---------------- */
 export const SIT_NOME = Object.fromEntries(SITS);
 // PARCIAL (situacao.js): presente, mas chegou depois ou saiu antes; conta como presente e pede justificativa.
-export const SIT_TOM = { F: 'neu', FE: 'ext', AT: 'warn', AF: 'warn', TR: 'neu', FT: 'bad', ATR: 'warn', SA: 'warn' };
+export const SIT_TOM = { F: 'neu', FE: 'ext', AT: 'warn', AF: 'warn', TR: 'neu', FT: 'bad', ASO: 'bad', ATR: 'warn', SA: 'warn' };
 export const colabsDa = area => COLABS.filter(c => area === 'TODAS' || c.area === area);
 // Seletor rápido da situação: abre colado no dia tocado, um toque aplica. "Repetir" leva até o fim da semana.
 // ---- Substituição (quem cobre uma ausência) e origem da hora extra ----

@@ -289,7 +289,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     sheet(`${l.nome} · ${NOME_CJ[x.k]}`, `<p>Contratado: <b>${nd(l.adm + l.turno)}</b> · previsto no mês: <b>${nd(l.tot.prev)}</b> · realizado: <b>${nd(l.tot.real)}</b></p>${tb}<p class="muted small">Pessoas = presentes + ausentes da função no dia. O previsto é o número do contrato: quem passa dele cobre ausências. Toque num realizado para ver os nomes.</p>`, [], () => {}, { fechar: 'Fechar' });
   };
   // Ausências do dia agrupadas pelo código (faltas primeiro, folgas por último)
-  const ORD_AUS = ['FT', 'AT', 'AF', 'SP', 'AB', 'TR', 'FE', 'HE', 'F'];
+  const ORD_AUS = ['FT', 'ASO', 'AT', 'AF', 'SP', 'AB', 'TR', 'FE', 'HE', 'F'];
   const ausDoDia = ls => {
     if (!ls || !ls.length) return '<p class="muted small">Nenhuma ausência desta função no dia.</p>';
     const g = new Map(); for (const a of ls) (g.get(a.v) || g.set(a.v, []).get(a.v)).push(a.nome);

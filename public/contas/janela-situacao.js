@@ -8,7 +8,7 @@ import { compararDia, nomeCod } from './ponto.js';
 // Afastado, Abono, Suspensão e Desligado são decisões do RH: o líder não vê (a não ser a que já está marcada).
 export const GRUPOS = [
   { id: 'veio', titulo: 'Veio', cods: ['ATR', 'SA', 'HE'] },
-  { id: 'nao', titulo: 'Não veio', cods: ['FT', 'AT', 'F', 'TR'] },
+  { id: 'nao', titulo: 'Não veio', cods: ['FT', 'AT', 'F', 'TR', 'ASO'] },
   { id: 'rh', titulo: 'RH', cods: ['AF', 'AB', 'SP', 'DS'], rh: true }
 ];
 // O que cada situação quer dizer (segurar o botão ou "O que significa cada uma")
@@ -18,6 +18,7 @@ export const DICA = {
   SA: 'Veio, mas saiu antes do fim do turno. Informe a hora que saiu.',
   HE: 'Trabalhou além do turno ou num dia de folga, a pedido da Dikma ou da ArcelorMittal.',
   FT: 'Não veio e não trouxe atestado. Pede o motivo e, se precisar, quem cobre.',
+  ASO: 'Não pode trabalhar porque o ASO (exame médico) está vencido. Na Medição conta como falta.',
   AT: 'Não veio e trouxe atestado ou declaração. Abre o atestado para a foto ou o PDF.',
   F: 'Folga fora da escala (troca, folga combinada). A folga da escala já aparece sozinha.',
   TR: 'Está em treinamento ou integração e não trabalha na rota.',

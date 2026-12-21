@@ -16,7 +16,7 @@ export const TIPOS = {
 };
 export const CONJ_NOME = { patio: 'Pátio', bateria: 'Bateria' };
 // Códigos da Escala do dia que entram como falta na medição (os mesmos do Meu painel).
-export const FALTA_COD = { FT: 'falta', AT: 'atestado', AF: 'afastamento', AB: 'abono', SP: 'suspensão' };
+export const FALTA_COD = { FT: 'falta', ASO: 'falta (ASO vencido)', AT: 'atestado', AF: 'afastamento', AB: 'abono', SP: 'suspensão' };
 
 const r2 = h => Math.round(h * 100) / 100;
 const limpo = s => String(s || '').replace(/[^\w-]/g, '_');
@@ -40,8 +40,8 @@ export function registrosPresenca({ k, colabs, sit, info, ym, hoje, estimativa }
     const x = info(key) || {};
     if (FALTA_COD[cod]) {
       const j = x.jus && (!x.jus.cod || x.jus.cod === cod) ? x.jus : null;
-      const cat = cod === 'AT' ? 'Atestado médico' : cod === 'AF' ? 'Afastamento' : cod === 'AB' ? 'Justificada' : cod === 'FT' && j && j.mot && j.mot !== 'Sem justificativa' ? 'Justificada' : 'Sem justificativa';
-      out.push({ ...base, tipo: 'falta', cod, cat, horas: 0, desc: [cod === 'SP' ? 'Suspensão' : cod === 'AB' ? 'Abono' : '', mot(j)].filter(Boolean).join(' · ') });
+      const cat = cod === 'ASO' ? 'ASO vencido' : cod === 'AT' ? 'Atestado médico' : cod === 'AF' ? 'Afastamento' : cod === 'AB' ? 'Justificada' : cod === 'FT' && j && j.mot && j.mot !== 'Sem justificativa' ? 'Justificada' : 'Sem justificativa';
+      out.push({ ...base, tipo: 'falta', cod, cat, horas: 0, desc: [cod === 'SP' ? 'Suspensão' : cod === 'AB' ? 'Abono' : cod === 'ASO' ? 'ASO vencido' : '', mot(j)].filter(Boolean).join(' · ') });
     } else if (cod === 'HE') {
       const d = x.hed; const h = horasDe(d);
       const est = h == null && estimativa ? estimativa(c, dt) : null;

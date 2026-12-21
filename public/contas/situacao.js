@@ -21,6 +21,8 @@ export const CODIGOS = {
   AF: { nome: 'Afastado', ausente: true, ausencia: true, cobrivel: true, justifica: true, operacao: 'AFASTAMENTO (INSS)', plural: ['afastamento', 'afastamentos'] },
   TR: { nome: 'Treinamento', ausente: true, ausencia: true, cobrivel: true, justifica: true, operacao: 'TREINAMENTO', plural: ['treinamento', 'treinamentos'] },
   FT: { nome: 'Falta', ausente: true, ausencia: true, cobrivel: true, justifica: true, conta: true, operacao: 'FALTA', plural: ['falta', 'faltas'] },
+  // ASO vencido (21/12/2026): não pode trabalhar até renovar o exame; na Medição conta como falta.
+  ASO: { nome: 'ASO vencido', ausente: true, ausencia: true, cobrivel: true, conta: true, operacao: 'ASO VENCIDO', plural: ['ASO vencido', 'ASO vencidos'] },
   DS: { nome: 'Desligado', ausente: true, operacao: 'DESLIGADO' },
   HE: { nome: 'Hora extra', conta: true, operacao: null },
   ATR: { nome: 'Atrasado', parcial: true, justifica: true, conta: true, operacao: null },
@@ -42,10 +44,10 @@ export const PARCIAL = new Set(com('parcial'));
 export const AUS_COBRIVEL = new Set(com('cobrivel'));
 // Situações que podem ser lançadas (a mesma lista no Efetivo diário e na Frequência)
 // Férias não se lança à mão: um "Férias" lançado no dia ficava na Escala e na Frequência sem período na ficha.
-export const CODIGOS_LANC = naOrdem('P F FT ATR SA AT AB HE AF TR SP DS', TODOS.filter(c => !CODIGOS[c].soFicha));
+export const CODIGOS_LANC = naOrdem('P F FT ASO ATR SA AT AB HE AF TR SP DS', TODOS.filter(c => !CODIGOS[c].soFicha));
 export const JUS_CODS = naOrdem('FT ATR SA AT AF AB SP TR', com('justifica'));
 // Colunas de total da folha de frequência
-export const CONTA = naOrdem('FT ATR SA AT AB SP HE', com('conta'));
+export const CONTA = naOrdem('FT ASO ATR SA AT AB SP HE', com('conta'));
 // Situação na Operação (Equipe e frota): null = trabalhando
 export const SIT_OPERACAO = Object.fromEntries(TODOS.filter(c => CODIGOS[c].operacao).map(c => [c, CODIGOS[c].operacao]));
 export const textoOperacao = c => (!c ? undefined : CODIGOS[c] ? CODIGOS[c].operacao : 'OUTRO');

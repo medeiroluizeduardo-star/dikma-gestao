@@ -16,16 +16,16 @@ import { resumoFerias, indiceDesligados, indiceAdmissao, resumoDesligados, indic
 
 // ---------- tabela única de códigos ----------
 test('tabela de códigos: as listas antigas saem dela, com o mesmo conteúdo e a mesma ordem', () => {
-  assert.deepEqual(SITS, [['P', 'Presente'], ['F', 'Folga'], ['FE', 'Férias'], ['AT', 'Atestado'], ['AF', 'Afastado'], ['TR', 'Treinamento'], ['FT', 'Falta'], ['DS', 'Desligado'], ['HE', 'Hora extra'], ['ATR', 'Atrasado'], ['SA', 'Saída antecipada'], ['AB', 'Abono'], ['SP', 'Suspensão']]);
-  assert.deepEqual([...AUSENTE].sort(), ['AB', 'AF', 'AT', 'DS', 'F', 'FE', 'FT', 'SP', 'TR']);
-  assert.deepEqual([...AUSENCIA].sort(), ['AB', 'AF', 'AT', 'FT', 'SP', 'TR']);
+  assert.deepEqual(SITS, [['P', 'Presente'], ['F', 'Folga'], ['FE', 'Férias'], ['AT', 'Atestado'], ['AF', 'Afastado'], ['TR', 'Treinamento'], ['FT', 'Falta'], ['ASO', 'ASO vencido'], ['DS', 'Desligado'], ['HE', 'Hora extra'], ['ATR', 'Atrasado'], ['SA', 'Saída antecipada'], ['AB', 'Abono'], ['SP', 'Suspensão']]);
+  assert.deepEqual([...AUSENTE].sort(), ['AB', 'AF', 'ASO', 'AT', 'DS', 'F', 'FE', 'FT', 'SP', 'TR']);
+  assert.deepEqual([...AUSENCIA].sort(), ['AB', 'AF', 'ASO', 'AT', 'FT', 'SP', 'TR']);
   assert.deepEqual([...PARCIAL].sort(), ['ATR', 'SA']);
-  assert.deepEqual([...AUS_COBRIVEL].sort(), ['AF', 'AT', 'F', 'FE', 'FT', 'TR']);
+  assert.deepEqual([...AUS_COBRIVEL].sort(), ['AF', 'ASO', 'AT', 'F', 'FE', 'FT', 'TR']);
   // Férias não se lança à mão (vem da ficha): fora da lista de lançar.
-  assert.deepEqual(CODIGOS_LANC, ['P', 'F', 'FT', 'ATR', 'SA', 'AT', 'AB', 'HE', 'AF', 'TR', 'SP', 'DS']);
+  assert.deepEqual(CODIGOS_LANC, ['P', 'F', 'FT', 'ASO', 'ATR', 'SA', 'AT', 'AB', 'HE', 'AF', 'TR', 'SP', 'DS']);
   assert.deepEqual(JUS_CODS, ['FT', 'ATR', 'SA', 'AT', 'AF', 'AB', 'SP', 'TR']);
-  assert.deepEqual(CONTA, ['FT', 'ATR', 'SA', 'AT', 'AB', 'SP', 'HE']);
-  assert.deepEqual(SIT_OPERACAO, { F: 'FOLGA', FE: 'FÉRIAS', AT: 'ATESTADO MÉDICO', AF: 'AFASTAMENTO (INSS)', TR: 'TREINAMENTO', FT: 'FALTA', DS: 'DESLIGADO', AB: 'ABONO', SP: 'SUSPENSÃO' });
+  assert.deepEqual(CONTA, ['FT', 'ASO', 'ATR', 'SA', 'AT', 'AB', 'SP', 'HE']);
+  assert.deepEqual(SIT_OPERACAO, { F: 'FOLGA', FE: 'FÉRIAS', AT: 'ATESTADO MÉDICO', AF: 'AFASTAMENTO (INSS)', TR: 'TREINAMENTO', FT: 'FALTA', ASO: 'ASO VENCIDO', DS: 'DESLIGADO', AB: 'ABONO', SP: 'SUSPENSÃO' });
   for (const c of ['P', 'HE', 'ATR', 'SA']) assert.equal(textoOperacao(c), null, c + ' = trabalhando');
   assert.equal(textoOperacao('XX'), 'OUTRO');
   // ausência de verdade é sempre ausente; parcial nunca é ausente
@@ -290,4 +290,12 @@ test('fotos do local: aprovação das atividades (supervisor) separada da valida
   assert.equal(validacaoFotosLocal([{ nome: 'Edu', em: '2026-12-07T15:20:00.000Z' }, null]).texto, 'Validadas em parte: 1 de 2 atividades (faltam 1)');
   assert.deepEqual(validacaoFotosLocal([{ nome: 'Edu', em: '2026-12-07T15:20:00.000Z' }]), { tom: 'ok', texto: 'Validadas · Edu em 07/12 12:20' });
   assert.deepEqual(validacaoFotosLocal([{ nome: 'Edu', em: '2026-12-07T15:20:00.000Z' }, { s: 'R', nome: 'Edu', em: '2026-12-07T15:30:00.000Z', mot: 'não mostra o local' }]), { tom: 'bad', texto: 'Não validadas · Edu em 07/12 12:30: não mostra o local' });
+});
+
+test('ASO vencido: não trabalha, pede substituto e conta como falta (Medição)', async () => {
+  const { FALTA_COD } = await import('../public/contas/medicao.js');
+  const { grupoCod } = await import('../public/contas/ponto.js');
+  assert.ok(!presente('ASO') && AUSENCIA.has('ASO') && AUS_COBRIVEL.has('ASO'));
+  assert.ok(FALTA_COD.ASO);
+  assert.equal(grupoCod('ASO'), grupoCod('FT')); // ponto com falta e escala com ASO vencido batem
 });
