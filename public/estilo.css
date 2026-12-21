@@ -3012,3 +3012,28 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .ses-pessoas { display: grid; gap: 6px; }
 .ses-pessoa { display: grid; grid-template-columns: 28px 110px minmax(0, 1fr) 160px auto; gap: 6px; align-items: center; }
 @media (max-width: 640px) { .ses-pessoa { grid-template-columns: 24px minmax(0, 1fr) auto; } .ses-pessoa input[id^="ses_pm"], .ses-pessoa input[id^="ses_pa"] { grid-column: 2; } .ses-pessoa input[id^="ses_pn"] { grid-column: 2; grid-row: 1; } .ses-pessoa .btn { grid-column: 3; grid-row: 1; } }
+/* Gestão › Efetivo › Por função: organograma (níveis de cima para baixo, caixa = quadro / contratado) */
+.org{display:flex;flex-direction:column;align-items:center;gap:0;padding:var(--s3,12px) 0}
+.org-topo,.org-cx>summary{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.org-topo{background:var(--navy);color:#fff;border-radius:var(--r-m);padding:10px 22px;min-width:180px}
+.org-topo .org-num small,.org-topo .org-dif{color:#fff;opacity:.85}
+.org-niv{display:flex;flex-direction:column;align-items:center;width:100%;position:relative;padding-top:22px}
+.org-niv::before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:2px solid var(--line)}
+.org-rot{margin:0 0 6px;font-size:var(--t-12,12px);color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em;font-weight:600;background:var(--surface);padding:0 8px;position:relative}
+.org-lin{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%;border-top:2px solid var(--line-2);padding-top:10px}
+.org-cx{width:170px;border:1px solid var(--line);border-top:4px solid var(--ink-3);border-radius:var(--r-m);background:var(--surface-2)}
+.org-cx.bad{border-top-color:var(--st-nreal)}.org-cx.ok{border-top-color:var(--st-real)}.org-cx.igual{border-top-color:var(--st-prog)}
+.org-cx>summary{cursor:pointer;list-style:none;padding:8px 8px 10px}
+.org-cx>summary::-webkit-details-marker{display:none}
+.org-cx[open]{width:min(340px,100%)}
+.org-fun{font-weight:700;font-size:13px;line-height:1.2}
+.org-num b{font-size:24px;line-height:1.1}.org-num small{margin-left:4px;color:var(--ink-2);font-size:13px}
+.org-dif{font-size:12px;font-weight:600;color:var(--ink-2)}
+.org-cx.bad .org-dif,.org-dif.bad{color:var(--st-nreal)}.org-cx.ok .org-dif,.org-dif.ok{color:var(--st-real)}
+.org-topo .org-dif.bad,.org-topo .org-dif.ok{color:#fff;opacity:1}
+.org-sub{font-size:11px;color:var(--ink-3)}
+.org-gente{display:grid;gap:4px;padding:0 10px 10px;max-height:260px;overflow:auto;text-align:left}
+.org-gente>div{display:flex;flex-direction:column;border-top:1px solid var(--line-2);padding-top:4px;font-size:12px}
+.org-gente small{color:var(--ink-3)}
+.org-acts{display:flex;justify-content:center;padding:0 0 var(--s3,12px)}
+@media (max-width:640px){.org-cx{width:calc(50% - 5px)}.org-cx[open]{width:100%}.org-topo{min-width:0;width:100%}}
