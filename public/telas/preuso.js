@@ -220,12 +220,13 @@ function vCampo() {
   if (fim) return `<div class="pu-fim pu-${fim.st}"><b>${esc(PU.ST[fim.st])}</b><span class="mono">${esc(fim.eq)}</span><span>${esc(title(fim.op))} · ${esc(fim.hora)}</span>
     <p>${fim.st === 'reprovado' ? 'NÃO use o equipamento. Avise o supervisor e a manutenção agora.' : fim.st === 'ressalva' ? 'Pode usar. A anomalia foi registrada para a manutenção.' : 'Checklist registrado. Bom trabalho e cuide bem do seu equipamento.'}</p>
     <button class="btn pri" data-act="puNovo">Novo checklist</button></div>`;
-  const lerBt = typeof window !== 'undefined' && 'BarcodeDetector' in window ? `<button class="btn" data-act="puLerQr">${I.qr || ''} Ler QR</button>` : '';
+  // 21/12: o botão aparece em qualquer aparelho com câmera (no iPhone, que não tem BarcodeDetector, lê com vendor/jsqr.js).
+  const lerBt = temCamera() ? `<button class="btn" data-act="puLerQr">${I.qr || ''} Ler QR</button>` : '';
   const MD = PU.modeloDoTipo(k.eq && k.eq.tipo); // checklist do tipo do equipamento escolhido
   const resp = MD.itens.filter(i => k.r[i.n]).length;
   const passo1 = k.cra ? `<div class="pu-escolhido"><b>${esc(title(k.cra.nome))}</b><button class="btn ghost sm" data-act="puTrocar" data-q="cra">Trocar</button></div>
     ${MEUS && MEUS.c === k.cra.c ? vMeus() : '<button type="button" class="btn sm" data-act="puMeus">Meus últimos checklists</button>'}`
-    : `<p class="m0">Leia o QR do seu crachá com a câmera do celular.</p>${lerBt}`;
+    : `<p class="m0">${lerBt ? 'Toque em Ler QR e aponte para o QR do seu crachá.' : 'Leia o QR do seu crachá com a câmera do celular.'}</p>${lerBt}`;
   const eqs = frota();
   const passo2 = k.eq ? `<div class="pu-escolhido"><b class="mono">${esc(k.eq.id)}</b><span>${esc(title(k.eq.tipo || ''))}</span><button class="btn ghost sm" data-act="puTrocar" data-q="eq">Trocar</button></div>`
     : `<p class="m0">Leia o QR colado no equipamento ou escolha na lista.</p><div class="row-gap">${lerBt}<select class="in" id="puEqSel"><option value="">Escolher o equipamento…</option>${eqs.map(f => `<option value="${esc(f.id)}">${esc(f.id)} · ${esc(title(f.tipo || ''))}</option>`).join('')}</select></div>`;
@@ -349,18 +350,39 @@ acoes.puConcluir = () => {
   DB.puSalvar(id, reg, fotos.map((f, i) => ({ dados: f.dados, ordem: i, n: f.n }))).catch(e => toast(e && e.code === 'permission-denied' ? 'Sem permissão para gravar o checklist' : 'Não foi possível gravar agora'));
   fim = { st: reg.st, eq: reg.eq, op: reg.op, hora: reg.hora }; MEUS = null; K = novoK(); FOTOS = []; gravarK(); render(); scrollTo(0, 0);
 };
-// Ler QR dentro do app (Android/Chrome com BarcodeDetector). No iPhone, a câmera do aparelho abre o link sozinha.
+// Ler QR dentro do app: BarcodeDetector onde existe (Android/Chrome); nos outros (iPhone) a imagem da câmera vai para o
+// jsQR (vendor/jsqr.js, baixado só quando precisa e guardado pelo service worker para funcionar sem sinal).
+function temCamera() { return typeof navigator !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+let jsqrPronto = null;
+function carregarJsqr() {
+  if (!jsqrPronto) jsqrPronto = import('../vendor/jsqr.js').then(() => /** @type {any} */ (window).jsQR).catch(e => { jsqrPronto = null; throw e; });
+  return jsqrPronto;
+}
+async function leitor(v) {
+  if ('BarcodeDetector' in window) {
+    try { const det = new /** @type {any} */ (window).BarcodeDetector({ formats: ['qr_code'] }); return async () => { const c = await det.detect(v); return c.length ? c[0].rawValue : ''; }; } catch (e) { /* cai no jsQR */ }
+  }
+  const jsQR = await carregarJsqr(); const cv = document.createElement('canvas'); const ctx = cv.getContext('2d', { willReadFrequently: true });
+  return async () => {
+    const w = v.videoWidth, h = v.videoHeight; if (!w || !h) return '';
+    const k = Math.min(1, 640 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+    ctx.drawImage(v, 0, 0, cv.width, cv.height); const img = ctx.getImageData(0, 0, cv.width, cv.height);
+    const r = jsQR(img.data, cv.width, cv.height, { inversionAttempts: 'dontInvert' }); return r ? r.data : '';
+  };
+}
 acoes.puLerQr = async () => {
   let fluxo = null; const L = $('layer');
-  try { fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); } catch (e) { toast('Sem acesso à câmera: use a câmera do celular para ler o QR'); return; }
-  L.innerHTML = '<div class="scrim" id="scrim"><div class="sheet pu-scan" role="dialog" aria-modal="true" aria-label="Ler QR"><h3>Aponte para o QR</h3><video id="puVid" playsinline muted></video><button class="btn center" data-puscanx="1">Cancelar</button></div></div>';
+  try { fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); } catch (e) { toast('Sem acesso à câmera: libere a câmera para este site nos ajustes do celular'); return; }
+  L.innerHTML = '<div class="scrim" id="scrim"><div class="sheet pu-scan" role="dialog" aria-modal="true" aria-label="Ler QR"><h3>Aponte para o QR</h3><video id="puVid" playsinline muted autoplay></video><button class="btn center" data-puscanx="1">Cancelar</button></div></div>';
   const v = $('puVid'); v.srcObject = fluxo; await v.play().catch(() => {});
-  const det = new window.BarcodeDetector({ formats: ['qr_code'] }); let vivo = true;
+  let vivo = true;
   const parar = () => { vivo = false; fluxo.getTracks().forEach(x => x.stop()); L.innerHTML = ''; };
   L.querySelector('[data-puscanx]').onclick = parar;
+  let ler = null;
+  try { ler = await leitor(v); } catch (e) { parar(); toast('Não foi possível abrir o leitor de QR. Tente de novo.'); return; }
   const passo = async () => {
     if (!vivo) return;
-    try { const c = await det.detect(v); if (c.length) { let u = null; try { u = new URL(c[0].rawValue); } catch (e) { /* não é link */ }
+    try { const txt = await ler(); if (txt) { let u = null; try { u = new URL(txt); } catch (e) { /* não é link */ }
       const pu = u && u.searchParams.get('pu'), pe = u && u.searchParams.get('pe'); parar();
       if (pu) lerCracha(pu); else if (pe) escolherEq(pe); else toast('Este QR não é do pré-uso'); return; } } catch (e) { /* tenta de novo */ }
     setTimeout(passo, 250);
