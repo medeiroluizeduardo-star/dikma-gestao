@@ -244,8 +244,51 @@ function lerMatriz(abas, arquivo) {
 }
 // abas: [{ nome, linhas: [[célula]] }] (a mesma leitura das outras planilhas); arquivo: nome do arquivo (acha Pátio ou Bateria).
 // Devolve { itens: [{ mat, nome, conj, area, tipo, realizado, validade, obs, ... }], erros: ['linha N: motivo'], aba, formato }.
+// Controle de exames (ASO): uma linha por colaborador com a data do último exame e o próximo (ex.: "CONTROLE DE EXAME").
+// Cada linha vira um ASO; a aptidão das colunas NR (APTO, INAPTO, NÃO AVALIADO) vai na observação. As colunas
+// "Dias para vencer" e "Status" são calculadas pela própria planilha e não são lidas (o sistema calcula de novo).
+const EX_FEITO = ['data do ultimo exame', 'ultimo exame', 'data do exame', 'data do aso', 'ultimo aso', 'data do ultimo aso', 'data ultimo exame', 'data ultimo aso', 'data de realizacao do exame', 'exame realizado em'];
+const EX_PROX = ['proximo exame', 'proximo aso', 'data do proximo exame', 'data do proximo aso', 'vencimento do aso', 'vencimento do exame', 'validade do aso', 'validade do exame', ...COLS.validade];
+function lerExames(abas, arquivo) {
+  for (const aba of abas || []) {
+    const ls = aba.linhas || [];
+    const h = ls.findIndex(l => { const k = (l || []).map(chaveCol); return k.some(x => COLS.nome.includes(x)) && k.some(x => EX_FEITO.includes(x)); });
+    if (h < 0) continue;
+    const cab = ls[h].map(chaveCol), col = {};
+    for (const c of ['mat', 'nome', 'turno', 'funcao', 'area', 'setor', 'admissao', 'supervisor', 'obs']) { const i = cab.findIndex(x => COLS[c].includes(x)); if (i >= 0) col[c] = i; }
+    const cFeito = cab.findIndex(x => EX_FEITO.includes(x)), cProx = cab.findIndex(x => EX_PROX.includes(x));
+    const aptas = ls[h].map((x, c) => [txt(x).toUpperCase().replace(/^NR\s*-?\s*0?(\d+).*$/, 'NR $1'), c]).filter(([x]) => /^NR \d+$/.test(x));
+    const conjArq = conjDoTexto(ls.slice(0, h).flat().join(' ')) || conjDoTexto(arquivo || '');
+    const itens = [], erros = [], avisos = [], donoMat = new Map();
+    for (let r = h + 1; r < ls.length; r++) {
+      const l = ls[r] || []; const v = c => (col[c] == null ? null : l[col[c]]);
+      const nome = txt(v('nome')).toUpperCase(); if (!nome) continue;
+      let mat = txt(v('mat')).replace(/\.0$/, '');
+      if (mat && donoMat.has(mat) && normNome(donoMat.get(mat)) !== normNome(nome)) { avisos.push(`linha ${r + 1}: a matrícula ${mat} também está em outra pessoa; entra sem matrícula (confira na planilha)`); mat = ''; }
+      else if (mat) donoMat.set(mat, nome);
+      const feito = l[cFeito], prox = cProx >= 0 ? l[cProx] : null;
+      const realizado = dataCelula(feito);
+      if (!realizado) { erros.push(`linha ${r + 1}: ${txt(feito) ? `data do exame "${txt(feito)}" não é uma data` : 'sem a data do último exame'}`); continue; }
+      if (prox != null && txt(prox) !== '' && !dataCelula(prox)) { erros.push(`linha ${r + 1}: próximo exame "${txt(prox)}" não é uma data`); continue; }
+      // Área: só a do cadastro do sistema (ex.: "CQ - BATERIA" não é área do sistema; a tela busca a da Escala do dia).
+      const aTxt = txt(v('area')) || txt(v('setor')), aOf = areaOficial(aTxt), area = TODAS_AREAS.includes(aOf) ? aOf : '';
+      const apt = aptas.map(([nr, c]) => [nr, txt(l[c]).toUpperCase()]).filter(([, x]) => x).map(([nr, x]) => `${nr}: ${x}`);
+      /** @type {Record<string, any>} */
+      const it = { mat, nome, setor: '', area, conj: setDaArea(area) || conjDoTexto(aTxt) || conjArq, tipo: 'ASO', realizado,
+        validade: dataCelula(prox) || addMeses(realizado, mesesSugeridos('ASO')), obs: [txt(v('obs')).toUpperCase(), ...apt].filter(Boolean).join(' · ') };
+      if (txt(v('turno'))) it.turno = txt(v('turno'));
+      if (txt(v('funcao'))) it.funcao = txt(v('funcao')).toUpperCase();
+      if (dataCelula(v('admissao'))) it.admissao = dataCelula(v('admissao'));
+      if (txt(v('supervisor'))) it.supervisor = txt(v('supervisor')).toUpperCase();
+      itens.push(it);
+    }
+    return { itens, erros, avisos, aba: aba.nome, formato: 'exames', conj: conjArq, pessoas: new Set(itens.map(chavePessoa)).size };
+  }
+  return null;
+}
 export function lerPlanilhaTreinos(abas, arquivo) {
   const mz = lerMatriz(abas, arquivo); if (mz) return mz;
+  const ex = lerExames(abas, arquivo); if (ex) return ex;
   for (const aba of abas || []) {
     const ls = aba.linhas || [];
     const h = ls.findIndex(l => { const k = (l || []).map(chaveCol); return k.some(x => COLS.nome.includes(x)) && k.some(x => COLS.tipo.includes(x)); });

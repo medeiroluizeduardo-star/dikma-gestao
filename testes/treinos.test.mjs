@@ -139,3 +139,23 @@ test('importar a matriz do Pátio: validade em anos ou permanente, NA nas coluna
   assert.equal(p.areas[0].conformidade, 100); assert.equal(p.areas[2].conformidade, 0);
   assert.equal(p.tipos[0].tipo, 'PINE');
 });
+
+test('controle de exames (ASO): uma linha por pessoa vira ASO com aptidão NR na observação', () => {
+  const d = s => new Date(s + 'T12:00:00');
+  const abas = [{ nome: 'Controle de Exames', linhas: [
+    ['QTD.', 'Colaborador', 'Função', 'Área', 'Data do Último Exame', 'Próximo Exame', 'Dias para Vencer', 'Status', 'NR 33', 'NR 35', 'NR 11'],
+    [1, 'FULANO DE TAL', 'AJUDANTE ', 'CQ - BATERIA ', d('2026-10-16'), d('2027-04-16'), 119, 'Em dia', 'APTO', 'INAPTO', 'NÃO AVALIADO'],
+    [2, 'BELTRANO', 'LIDER', '', d('2026-07-07'), null, 20, 'Vencendo', 'APTO', '', ''],
+    [3, 'CICLANO', 'AJUDANTE', '', 'sem data', '', '', '', '', '', ''],
+    [null, null, null, 'LEGENDA ', null, '', '', '', null, null, null]
+  ] }, { nome: 'Instruções', linhas: [['Como usar']] }];
+  const r = lerPlanilhaTreinos(abas, 'CONTROLE DE EXAME_BATERIA.xlsx');
+  assert.equal(r.formato, 'exames');
+  assert.equal(r.itens.length, 2);
+  const [a, b] = r.itens;
+  assert.equal(a.tipo, 'ASO'); assert.equal(a.realizado, '2026-10-16'); assert.equal(a.validade, '2027-04-16');
+  assert.equal(a.obs, 'NR 33: APTO · NR 35: INAPTO · NR 11: NÃO AVALIADO');
+  assert.equal(a.conj, 'bateria'); assert.equal(a.area, ''); assert.equal(a.funcao, 'AJUDANTE');
+  assert.equal(b.validade, addMeses('2026-07-07', mesesSugeridos('ASO')), 'sem próximo exame: validade padrão do ASO');
+  assert.equal(r.erros.length, 1); assert.match(r.erros[0], /linha 4/);
+});

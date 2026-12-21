@@ -223,7 +223,7 @@ function criarTreinos() {
       const pl = (k, a, b) => (k > 1 ? b : a);
       const erros = r.erros.length ? `<br><br>${r.erros.slice(0, 6).map(esc).join('<br>')}${r.erros.length > 6 ? '<br>…' : ''}` : '';
       if (!novos.length) {
-        sheet('Importar planilha', `${esc(file.name)}<br>${r.itens.length ? `Todas as ${r.itens.length} linhas já estão cadastradas.` : 'Nenhum treinamento encontrado.'}${erros}<br><br>Use a planilha de controle da empresa (uma linha por colaborador) ou o modelo.`,
+        sheet('Importar planilha', `${esc(file.name)}<br>${r.itens.length ? `Todas as ${r.itens.length} linhas já estão cadastradas.` : 'Nenhum treinamento encontrado.'}${erros}<br><br>Use a planilha de controle da empresa (uma linha por colaborador), o controle de exames (ASO) ou o modelo.`,
           [{ t: 'Baixar o modelo', v: 'm' }], o => { if (o.v === 'm') baixarModelo(); }, { fechar: 'Fechar' });
         return;
       }
@@ -232,7 +232,7 @@ function criarTreinos() {
       const ex = reais.slice(0, 5).map(t => `${esc(title(t.nome))} · ${esc(t.tipo)} · ${t.permanente ? 'permanente' : t.validade ? 'vence ' + dBR(t.validade) : esc(t.obs || 'sem validade')}`).join('<br>');
       const av = (r.avisos || []).length ? `<br><br><b>Para conferir:</b><br>${r.avisos.slice(0, 6).map(esc).join('<br>')}` : '';
       const porArea = {}; for (const t of novos) if (conjDe(t)) { const a = areaDe(t); porArea[a] = (porArea[a] || 0) + 1; }
-      const divisao = r.formato === 'matriz' ? `<br>${r.pessoas} ${pl(r.pessoas, 'colaborador', 'colaboradores')} (CPF e telefone não são gravados)${r.conj ? ` · ${esc(nomeConj(r.conj))}` : ''}.`
+      const divisao = r.formato === 'matriz' || r.formato === 'exames' ? `<br>${r.pessoas} ${pl(r.pessoas, 'colaborador', 'colaboradores')} (CPF e telefone não são gravados)${r.conj ? ` · ${esc(nomeConj(r.conj))}` : ''}.`
         + (Object.keys(porArea).length ? `<br>Áreas: ${Object.keys(porArea).sort((a, b) => ordArea(a) - ordArea(b)).map(a => esc(tArea(a))).join(', ')}${achouArea ? ` (${achouArea} pela Escala do dia)` : ''}.` : '') : '';
       const gravar = conj => async () => {
         const itens = novos.map(t => (conjDe(t) ? t : { ...t, conj }));
