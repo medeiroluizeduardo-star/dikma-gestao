@@ -19,7 +19,7 @@ const lerTurno = () => { try { return JSON.parse(localStorage.getItem(TURNO) || 
 const guardarTurno = (campo, v) => { if (!v) return; try { const t = lerTurno(); t[campo] = v; localStorage.setItem(TURNO, JSON.stringify(t)); } catch (e) { /* sem armazenamento */ } };
 
 // Códigos que pedem "até quando" (Presente, atraso, saída e hora extra valem só no dia; atestado: o atestado diz)
-const COM_ATE = ['F', 'FT', 'TR', 'AF', 'AB', 'SP', 'DS'];
+const COM_ATE = ['F', 'FT', 'ASO', 'TR', 'AF', 'AB', 'SP', 'DS'];
 const COM_MOTIVO = ['FT', 'ATR', 'SA', 'AF', 'AB', 'SP', 'TR'];
 
 /**
@@ -121,7 +121,7 @@ export function abrirSituacao(o) {
       h += `<div class="sel"><span>Quem cobre? (opcional)</span>${campoBusca('sjSub', o.subst.atual || '', o.subst.opcoes, { placeholder: 'Digite o nome do substituto', vazio: '—' })}</div>
         <div id="sjSubHe" hidden><p class="small m0">Está de folga pela escala: vira <b>hora extra</b>. A pedido de:</p>${radios('sjSubHeo', Object.entries(o.heOrig).map(([v, n]) => ({ v, t: n })), Object.keys(o.heOrig)[0])}</div>`;
     }
-    const verbo = { ATR: 'atraso', SA: 'saída antecipada', HE: 'hora extra', FT: 'falta', F: 'folga', TR: 'treinamento', AF: 'afastamento', AB: 'abono', SP: 'suspensão', DS: 'desligamento' }[c] || (NOMES_CODIGO[c] || c).toLowerCase();
+    const verbo = { ATR: 'atraso', SA: 'saída antecipada', HE: 'hora extra', FT: 'falta', ASO: 'ASO vencido', F: 'folga', TR: 'treinamento', AF: 'afastamento', AB: 'abono', SP: 'suspensão', DS: 'desligamento' }[c] || (NOMES_CODIGO[c] || c).toLowerCase();
     return `<div class="sj-pt">${chip(c, o.ok)} <b>${esc(NOMES_CODIGO[c] || c)}</b><span class="muted small"> · complete aqui mesmo</span></div>${h}<p class="err" id="sjErr" role="alert" hidden></p><button type="button" class="btn pri sj-salvar" data-sjsalvar="1">Salvar ${esc(verbo)}${o.varios ? ` (${o.varios})` : ''}${V ? ` e validar ${ladoDe(c) === 'ponto' ? 'pelo ponto' : ladoDe(c) === 'escala' ? 'pela escala' : ''}` : ''}</button>`;
   };
   const conta = () => {

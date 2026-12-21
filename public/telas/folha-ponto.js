@@ -269,7 +269,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       ${sem.length ? `<p class="m0"><b>${sem.length} sem matrícula na ficha.</b> Sem a matrícula o ponto não chega a elas.</p><ul class="m0">${sem.map(li).join('')}</ul>` : ''}</div>`);
   }
   // Faltas do dia: todas as faltas, atestados e afastamentos do ponto e da Escala do dia (as que batem também).
-  const FALTA = ['FT', 'AT', 'AF', 'AB'];
+  const FALTA = ['FT', 'ASO', 'AT', 'AF', 'AB'];
   function quadroFaltas(dt, docDia, ps) {
     if (!docDia || docDia.parcial) return '';
     const P = docDia.p || {}; const l = [];

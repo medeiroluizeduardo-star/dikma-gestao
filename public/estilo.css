@@ -455,6 +455,7 @@ table.perm tr.grp-row th{background:var(--surface-2);text-align:left;font-size:v
 .sit{height:28px;border-radius:6px;border:1px solid var(--line);background:none;font-size:var(--t-11);font-weight:600}
 .sit.F,.sit.FE{background:color-mix(in srgb,var(--st-prog) 16%,transparent);color:var(--ink-2);border-color:transparent}
 .sit.FT{background:color-mix(in srgb,var(--st-nreal) 16%,transparent);color:var(--st-nreal);border-color:transparent}
+.sit.ASO{background:color-mix(in srgb,var(--st-nreal) 16%,transparent);color:var(--st-nreal);border-color:transparent;font-weight:700;font-size:.82em;letter-spacing:-.02em}
 .sit.AT{background:color-mix(in srgb,var(--st-at) 15%,transparent);color:var(--st-at);border-color:transparent}
 .sit.AF{background:color-mix(in srgb,var(--st-af) 16%,transparent);color:var(--st-af);border-color:transparent}
 .sit.DS{background:color-mix(in srgb,var(--st-ds) 14%,transparent);color:var(--st-ds);border-color:transparent}

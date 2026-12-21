@@ -157,9 +157,9 @@ export function resumoDia(x) {
 export const entrada = x => { const m = /\d{2}:\d{2}/.exec((x && x.b) || ''); return m ? m[0] : ''; };
 
 // Grupo de cada código, para comparar o ponto com a Escala do dia sem se prender a detalhe.
-const GRUPO = { P: 'veio', HE: 'veio', ATR: 'veio', SA: 'veio', TR: 'veio', FT: 'falta', AT: 'atestado', AF: 'afastado', FE: 'ferias', F: 'folga', DS: 'folga', '': 'folga', AB: 'abono', SP: 'suspensao' };
+const GRUPO = { P: 'veio', HE: 'veio', ATR: 'veio', SA: 'veio', TR: 'veio', FT: 'falta', ASO: 'falta', AT: 'atestado', AF: 'afastado', FE: 'ferias', F: 'folga', DS: 'folga', '': 'folga', AB: 'abono', SP: 'suspensao' };
 export const grupoCod = c => GRUPO[c || ''] || 'outro';
-const NOME = { P: 'presente', HE: 'hora extra', ATR: 'atraso', SA: 'saída antecipada', TR: 'treinamento', FT: 'falta', AT: 'atestado', AF: 'afastado', FE: 'férias', F: 'folga', DS: 'desligado', '': 'sem registro', AB: 'abono', SP: 'suspensão' };
+const NOME = { P: 'presente', HE: 'hora extra', ATR: 'atraso', SA: 'saída antecipada', TR: 'treinamento', FT: 'falta', ASO: 'ASO vencido', AT: 'atestado', AF: 'afastado', FE: 'férias', F: 'folga', DS: 'desligado', '': 'sem registro', AB: 'abono', SP: 'suspensão' };
 export const nomeCod = c => NOME[c || ''] || String(c || '').toLowerCase();
 
 // Compara um dia. ponto: resumoDia(...) ou null (sem apuração no dia); sis: { v, auto, por } (código da Frequência).
