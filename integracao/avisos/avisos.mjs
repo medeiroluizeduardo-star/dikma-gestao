@@ -180,7 +180,17 @@ const painel = {};
 const segAnom = [];
 for (const st of ['aberta', 'tratamento']) (await db.collection('seganom').where('status', '==', st).get()).forEach(x => { const a = x.data(); segAnom.push({ ...a, id: x.id, em: a.em && a.em.toMillis ? a.em.toMillis() : +a.em || 0 }); });
 // RH: treinamentos, NRs e ASO (só as datas e o tipo entram na conta; o aviso leva só números).
-const treinos = (await db.collection('treinos').get()).docs.map(x => ({ id: x.id, ...x.data() })).filter(x => !x.apagado);
+// O aviso de treinos só sai na segunda, a partir das 7h, uma vez (planejar.mjs, item 10). A coleção tem ~2 mil documentos:
+// lida a toda hora, ela sozinha gastava ~30 mil leituras por dia da cota grátis (21/12/2026). Agora só é lida na rodada que
+// pode mandar o aviso (segunda, 7h ou depois, e ainda sem aviso de treinos marcado hoje).
+const treinos = [];
+{
+  const ag = new Date();
+  const jaFoi = Object.keys(enviados).some(k => k.startsWith('trein|') && k.endsWith(`|${hoje}`));
+  if (ag.getDay() === 1 && ag.getHours() >= 7 && !jaFoi) {
+    (await db.collection('treinos').get()).forEach(x => { const t = { id: x.id, ...x.data() }; if (!t.apagado) treinos.push(t); });
+  }
+}
 // Administração › Documentos e OMs: só na segunda, das 7h em diante (o aviso leva só números).
 // Operação › Solicitações de OM em andamento (aviso de nova, devolvida e liberada).
 const oms = []; for (const st of ['solicitada', 'enviada', 'recusada', 'devolvida', 'liberada']) (await db.collection('oms').where('status', '==', st).get()).forEach(x => oms.push({ id: x.id, ...x.data() }));
