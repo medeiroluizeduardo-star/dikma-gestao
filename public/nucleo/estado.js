@@ -136,8 +136,9 @@ export function rebuild() {
   COLABS = [...AREAS, ...SETS[SK].gerais].flatMap(a => DB.cache.colabs[a] || []); // pessoas das áreas de atividades e das áreas gerais (coordenação, técnicos)
 }
 export function ensurePeriod() {
-  const ms = meses();
-  if (!ms.length) return;
+  // Conjunto sem nenhum mês de programação gerado (ex.: Sinter): fica no mês atual. Antes o mês ficava vazio e a
+  // Escala do dia travava em "Carregando" (erro em weeksOfMonth, 18 e 21/12/2026).
+  const ms = meses().length ? meses() : [CUR_MONTH];
   if (!UI.mes || !ms.includes(UI.mes)) UI.mes = ms.includes(CUR_MONTH) ? CUR_MONTH : ms[ms.length - 1];
   const ws = weeksOfMonth(UI.mes);
   if (!UI.ini || !ws.includes(UI.ini)) UI.ini = ws.includes(CUR_WEEK) ? CUR_WEEK : ws[0];

@@ -69,6 +69,7 @@ export const ddmm = s => s.slice(8, 10) + '/' + s.slice(5, 7);
 export const today = () => iso(new Date());
 
 export function weeksOfMonth(ym) {
+  if (!ym) return [];
   const [y, m] = ym.split('-').map(Number);
   const dow = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   let mon = iso(new Date(y, m - 1, 1 - dow));
