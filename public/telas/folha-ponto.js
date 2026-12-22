@@ -6,7 +6,7 @@
 // O líder confere as diferenças da equipe na Escala do dia (telas/ponto-lider.js) e o RH valida aqui, por área.
 import { SETS, SET_KEYS, AREA_S, add, ddmm, diaSemCurto } from '../contas/cal.js';
 import { competenciaDe, diasDaCompetencia } from '../contas/planilhas-adm.js';
-import { lerApuracao, tirarAntesDaAdmissao, pontoParaBanco, pontoParaLider, pontoParaMedicao, matsPorNome, matDaPessoa, diferencasDoDia, numerosDoDia, resumoDia, resumoPessoaPonto, compararDia, horasTexto, nomeCod, TIPOS_DIF, EXPLICA, difHE, SIT_PONTO, extratoDia, linhasPeriodo, validacaoDe, semValidacao, textoValidacao, LADO_VAL, medDia, MOTIVOS_PONTO } from '../contas/ponto.js';
+import { lerApuracao, tirarAntesDaAdmissao, pontoParaBanco, pontoParaLider, pontoParaMedicao, matsPorNome, matDaPessoa, apelidosDoPonto, aplicarApelidos, mesmoNomeOutraMat, diferencasDoDia, numerosDoDia, resumoDia, resumoPessoaPonto, compararDia, horasTexto, nomeCod, TIPOS_DIF, EXPLICA, difHE, SIT_PONTO, extratoDia, linhasPeriodo, validacaoDe, semValidacao, textoValidacao, LADO_VAL, medDia, MOTIVOS_PONTO } from '../contas/ponto.js';
 import { estadoEf, podeEf } from '../contas/efetivo-dia.js';
 import { indiceAdmissao } from '../contas/acessos.js';
 import { vazio, carregando, indicadores, tabela, etiqueta, passo, recolhido, botaoAcao } from '../ui/padrao.js';
@@ -42,6 +42,13 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     }
     return { carr, pessoas: [...vistos.values()] };
   }
+  // Fichas e pessoas da Escala (os três conjuntos) com matrícula, para achar quem tem outra matrícula no ponto.
+  function pessoasDoSistema() {
+    const a = A(); const pn = matsPorNome(a.rh); const out = [];
+    for (const f of a.rh || []) if (f && f.mat) out.push({ mat: normMat(f.mat), nome: f.nome });
+    for (const k of SET_KEYS) for (const c of (a.colabs || {})[k] || []) { const m = matDaPessoa(c, pn); if (m) out.push({ mat: m, nome: c.nome }); }
+    return out;
+  }
   // Matrículas aceitas na importação: as das fichas do RH e as das pessoas das Atividades.
   function matsDoSistema() {
     const s = new Set(); const a = A(); const pn = matsPorNome(a.rh);
@@ -65,6 +72,8 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
       const linhas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
       const lido = lerApuracao(linhas);
+      // matrícula do ponto ligada pelo RH a outra ficha (matPonto): o ponto entra na matrícula do sistema
+      const apelidos = aplicarApelidos(lido, apelidosDoPonto(A().rh));
       // ninguém tem ponto antes da admissão: os dias anteriores à data da ficha saem antes de tudo
       const admI = indiceAdmissao(A().rh || []); const antesAdm = tirarAntesDaAdmissao(lido, mat => admI({ mat }));
       if (!lido.pessoas.size || !lido.fim) throw new Error('não achei o relatório "Apuração Colaborador" do Senior nesse arquivo.');
@@ -79,7 +88,8 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       const pn = matsPorNome(A().rh); const matsDe = Object.fromEntries(SET_KEYS.map(k => [k, new Set(((A().colabs || {})[k] || []).map(c => matDaPessoa(c, pn)).filter(Boolean))]));
       const lider = pontoParaLider(lido, matsDe, { desde: add(gerado, -7), ate: gerado });
       const ds = Object.keys(r.dias).sort();
-      U().imp = { prep: r, lider, arq: file.name, gerado, hora: lido.hora, ini: ds[0], fim: ds[ds.length - 1], total: lido.pessoas.size, ndias: ds.length, antesAdm };
+      const trocas = mesmoNomeOutraMat(lido, pessoasDoSistema());
+      U().imp = { prep: r, lider, file, apelidos, trocas, arq: file.name, gerado, hora: lido.hora, ini: ds[0], fim: ds[ds.length - 1], total: lido.pessoas.size, ndias: ds.length, antesAdm };
     } catch (e) { U().imp = { erro: 'Não foi possível ler o arquivo: ' + ((e && e.message) || e) }; }
     render();
   }
@@ -110,6 +120,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       h += `<div class="card"><header><h2>Conferência antes de gravar</h2><p>${esc(st.arq)}</p></header><div class="body stackcol">
         <div>Gerado em <b>${dBR(st.gerado)}${st.hora ? ' às ' + esc(st.hora) : ''}</b> · ${st.total} pessoas no arquivo</div>
         <div><b>${st.prep.ligadas}</b> pessoas ligadas pela matrícula · ${st.prep.fora} de outras unidades ou sem ficha ficam de fora</div>
+        ${cardTrocas(st)}
         ${st.ndias ? `<div><b>${st.ndias}</b> dia(s): de ${ddmm(st.ini)} a ${ddmm(st.fim)} (o dia ${ddmm(st.gerado)} entra como parcial: só mostra quem ainda não bateu a entrada)</div>` : ''}
         ${st.antesAdm ? `<div class="muted">${st.antesAdm} dia(s) de ponto antes da data de admissão ficaram de fora</div>` : ''}
         ${st.prep.ligadas && st.ndias ? '' : '<p class="err m0">Nenhuma matrícula do arquivo bateu com as fichas nos dias da competência. Confira se é o relatório certo.</p>'}
@@ -117,6 +128,30 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     }
     if (st.feito) h += `<div class="card"><div class="body"><p class="m0"><b>Ponto importado.</b> ${esc(st.feito)}</p></div></div>`;
     return h;
+  }
+
+  // Mesmo nome com outra matrícula no ponto: o RH confere e liga o ponto à ficha (a ficha guarda matPonto).
+  const fichaDaMat = m => (A().rh || []).find(f => f && normMat(f.mat) === normMat(m)) || null;
+  function cardTrocas(st) {
+    const tr = st.trocas || [], ap = st.apelidos || [];
+    if (!tr.length && !ap.length) return '';
+    const bt = (act, x, txt, pri) => `<button type="button" class="btn sm${pri ? ' pri' : ''}" data-act="${act}" data-mat="${esc(x.mat)}" data-mp="${esc(x.matPonto)}" ${st.busy ? 'disabled' : ''}>${txt}</button>`;
+    const liT = x => `<li class="row-gap"><span><b>${esc(title(x.nome))}</b> <span class="muted small">no sistema ${esc(x.mat)} · no ponto ${esc(x.matPonto)}</span></span>${fichaDaMat(x.mat) ? bt('ptLigar', x, `Ligar o ponto ${esc(x.matPonto)} a esta ficha`, true) : '<span class="muted small">sem ficha com a matrícula ' + esc(x.mat) + ': confira em RH › Colaboradores</span>'}</li>`;
+    const liA = x => `<li class="row-gap"><span><b>${esc(title(x.nome))}</b> <span class="muted small">ficha ${esc(x.mat)} · recebe o ponto da matrícula ${esc(x.matPonto)}</span></span>${fichaDaMat(x.mat) ? bt('ptDesligar', x, 'Desfazer a ligação') : ''}</li>`;
+    return `<div class="cf-rh pt-trocas stackcol">
+      ${tr.length ? `<p class="m0"><b>${tr.length} ${tr.length === 1 ? 'pessoa está' : 'pessoas estão'} no ponto com outra matrícula.</b> O nome bate com alguém do sistema, mas a matrícula não. Sem ligar, o ponto ${tr.length === 1 ? 'dela' : 'delas'} fica de fora e a Folha de ponto mostra "sem registro". Confira se é a mesma pessoa e ligue:</p><ul class="m0 stackcol">${tr.map(liT).join('')}</ul>` : ''}
+      ${ap.length ? `<p class="m0 small"><b>${ap.length} ${ap.length === 1 ? 'pessoa ligada' : 'pessoas ligadas'} por matrícula do ponto diferente</b> (já entram no sistema):</p><ul class="m0 small stackcol">${ap.map(liA).join('')}</ul>` : ''}</div>`;
+  }
+  async function ligarPonto(mat, matPonto, ligar) {
+    const st = U().imp; const f = fichaDaMat(mat); if (!st || !st.file || !f || st.busy) return;
+    const { matPonto: _velha, ...resto } = f; void _velha;
+    st.busy = true; render();
+    try {
+      Promise.resolve(DB.rhSalvarFicha(ligar ? { ...resto, matPonto: String(matPonto) } : resto)).catch(e => toast('A ficha não foi gravada: ' + ((e && e.message) || e)));
+      DB.log(`Folha de ponto: ${ligar ? 'ligou' : 'desfez a ligação d'}o ponto da matrícula ${matPonto} ${ligar ? 'à' : 'com a'} ficha ${mat}`, 'rh');
+      await lerArquivo(st.file); // relê o arquivo já com a ligação nova (a ficha muda na hora, o servidor recebe em seguida)
+      toast(ligar ? `Ponto ${matPonto} ligado à ficha ${mat}. Confira e grave.` : 'Ligação desfeita.');
+    } catch (e) { const s2 = U().imp; if (s2) { s2.busy = false; s2.erro = (e && e.message) || String(e); } render(); }
   }
 
   /* ---------- 1. passo a passo do dia e explicação ---------- */
@@ -495,6 +530,8 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   acoes.ptConj = (t, d) => { U().conj = d.v || ''; render(); };
   acoes.ptGravar = () => gravar();
   acoes.ptCancelar = () => { U().imp = null; render(); };
+  acoes.ptLigar = (t, d) => ligarPonto(d.mat, d.mp, true);
+  acoes.ptDesligar = (t, d) => ligarPonto(d.mat, d.mp, false);
   acoes.expPonto = () => exportar().catch(e => toast('Não foi possível gerar o Excel: ' + ((e && e.message) || e)));
   acoes.ptPessoa = (t, d) => { U().pcomp = competenciaDe(U().dia); abrirPessoa(d.mat); };
   acoes.ptVoltar = () => { U().pessoa = null; U().pcomp = ''; render(); };
