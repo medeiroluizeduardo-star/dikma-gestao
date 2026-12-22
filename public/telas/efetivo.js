@@ -179,7 +179,7 @@ export function lancarEfetivo(key) {
     atual: sx.ferias ? { v: 'FE', auto: true, motivo: 'férias' } : { v: sx.v, auto: !!sx.auto, motivo: sx.auto ? 'pela escala' : '' }, manual: !sx.auto && !!DB.sit(key),
     grupos: gruposDoPerfil({ lider: ehLiderSo(), atual: sx.auto ? '' : sx.v }), ...ctx,
     depois, fim: k < 6 ? { t: 'Até domingo', v: domingo } : null,
-    jus: info.jus, he: { orig: info.he, hed: info.hed }, motivos: MOTIVOS_JUS, heOrig: HE_ORIG, motivosHE: MOTIVOS_HE,
+    jus: info.jus, he: { orig: info.he, hed: info.hed }, area: c.area, motivos: MOTIVOS_JUS, heOrig: HE_ORIG, motivosHE: MOTIVOS_HE,
     ocorr: cod => ocorrOpc(c, cod), cobre: cod => AUS_COBRIVEL.has(cod) && !!gravar(cod, dt),
     subst: { atual: info.cob, opcoes: opcoesSubst(c, dt), viraHE: sid => { const r = refSub(sid); return !!r.c && folgaNoDia(sitDoSub(r, dt)); } },
     extras,

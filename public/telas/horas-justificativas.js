@@ -1,5 +1,5 @@
 // Efetivo: Justificativas (faltas, atrasos e atestados) e Banco de horas extras.
-import { SETS, AREA_S, DAYS, pd, add, ddmm, monthLabel, SET_KEYS, areasDoSet, setDaArea } from '../contas/cal.js';
+import { SETS, AREA_S, DAYS, pd, add, ddmm, monthLabel } from '../contas/cal.js';
 import { JUS_CODS, textoJus } from '../ui/presenca.js';
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import { semAcento, casa, caixaBusca } from '../ui/busca.js';
@@ -11,6 +11,7 @@ import { escala, regimeDe, sitDia, periodoDe, SIT_NOME, colabsDa, HE_ORIG } from
 import { formSheet, toast } from '../ui/janelas.js';
 import { render, isMobile } from '../ui/shell.js';
 import { veAba } from '../nucleo/navegacao.js';
+import { MOTIVOS_HE, horasHE, fmtH, camposHE, ligarHE, lerHE } from '../ui/form-he.js';
 
 // Busca por nome (vale nas duas abas e no Exportar): qualquer parte do nome ou a matrícula, sem acento.
 const nomeCasa = x => casa(semAcento(x.c.nome + ' ' + (x.c.mat || '')), UI.hjQ || '');
@@ -73,52 +74,21 @@ export function salvarJus(c, dias, j) {
 /* ---------------- BANCO DE HORAS EXTRAS ---------------- */
 // Dias de hora extra (código HE no Efetivo diário) por pessoa no mês, por origem; horas = dias × horas por dia (ajustável).
 // Detalhe da hora extra: início, fim, intervalo, motivo e observação (situacao.hed). Sem horário, a conta usa a estimativa por dia.
-export const MOTIVOS_HE = ['Cobertura de ausência', 'Demanda operacional', 'Parada ou emergência', 'Limpeza ou serviço programado', 'Treinamento', 'Outro'];
-const minDe = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
-export const horasHE = d => { if (!d) return null; const a = minDe(d.ini), b = minDe(d.fim); if (a == null || b == null) return null; const t = ((b - a + 1440) % 1440 || 1440) - (+d.int || 0); return t > 0 ? Math.round(t / 6) / 10 : null; };
-export const fmtH = h => (h == null ? '—' : `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, '0')}`);
+// O formulário (campos e regras) é o mesmo da janela de situação e da Chamada: ui/form-he.js.
+export { MOTIVOS_HE, horasHE, fmtH };
 export const textoHE = d => (d && d.ini && d.fim ? `${d.ini} às ${d.fim}${+d.int ? ` (−${d.int} min)` : ''} · ${fmtH(horasHE(d))}` : '');
-// Áreas onde a hora extra pode ter sido feita (todas as da Coqueria e da Sinter, menos a da própria pessoa).
-// Quem autoriza hora extra em outra área (resposta P5 do plano de 17/12: "os dois e eu"): os dois supervisores juntos ou o gestor.
-const AUT_HE = [['so', 'Supervisor da área de origem'], ['sd', 'Supervisor da área de destino'], ['g', 'Gestor / administrador']];
-const autHEOk = q => q.includes('g') || (q.includes('so') && q.includes('sd'));
-const areasHE = propria => SET_KEYS.flatMap(k => areasDoSet(k)).filter((a, i, l) => a && a !== propria && l.indexOf(a) === i);
 export function horarioHE(c, dias, fim, k) {
   if (!dias.length) return;
-  const k0 = c.id + '|' + dias[0]; const d0 = DB.sitInfo(k0, k).hed || {};
-  const ehOutro = d0.mot && !MOTIVOS_HE.includes(d0.mot);
-  formSheet('Horário da hora extra', `${esc(title(c.nome))} · ${dias.length > 1 ? `${dias.length} dias (${ddmm(dias[0])} a ${ddmm(dias[dias.length - 1])}) · o mesmo horário em todos` : ddmm(dias[0])}`,
-    `<div class="g2eq"><label class="sel"><span>Início</span><input class="in" type="time" id="heIni" required value="${esc(d0.ini || '')}"></label><label class="sel"><span>Fim</span><input class="in" type="time" id="heFim" required value="${esc(d0.fim || '')}"></label></div>
-    <label class="sel"><span>Intervalo (minutos, se houve)</span><input class="in" type="number" id="heInt" min="0" max="240" step="5" value="${+d0.int || 0}"></label>
-    <p class="hetot" id="heTot" role="status"></p>
-    <label class="sel"><span>Motivo</span><select class="in" id="heMot">${MOTIVOS_HE.map(m => `<option ${m === (ehOutro ? 'Outro' : d0.mot) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-    <label class="sel"><span>Observação (opcional)</span><input class="in" id="heObs" maxlength="200" placeholder="Ex.: cobriu a falta do turno da noite na DG1" value="${esc(ehOutro ? d0.mot : d0.obs || '')}"></label>
-    <label class="sel"><span>Equipamento (se usou)</span><input class="in" id="heEq" maxlength="20" placeholder="Ex.: DKMP25003" value="${esc(d0.eq || '')}"></label>
-    <label class="sel"><span>Onde foi feita</span><select class="in" id="heExA"><option value="">Na própria área (${esc(AREA_S[c.area] || title(c.area || ''))})</option>${areasHE(c.area).map(a => `<option value="${esc(a)}" ${a === d0.exA ? 'selected' : ''}>${esc(AREA_S[a] || title(a))}${setDaArea(a) !== setDaArea(c.area) ? ` · ${esc(SETS[setDaArea(a)] ? SETS[setDaArea(a)].curto : '')}` : ''}</option>`).join('')}</select></label>
-    <div id="heExBox" ${d0.exA ? '' : 'hidden'}><fieldset class="sel he-aut"><legend>Quem autorizou (supervisores das duas áreas ou o gestor)</legend>${AUT_HE.map(([v, t]) => `<label class="chk"><input type="checkbox" class="heAutQ" value="${v}" ${(d0.autQ || []).includes(v) ? 'checked' : ''}> ${t}</label>`).join('')}</fieldset>
-    <label class="sel"><span>Nome de quem autorizou</span><input class="in" id="heAut" maxlength="80" placeholder="Ex.: supervisor do Pátio e supervisor da Bateria" value="${esc(d0.aut || '')}"></label>
-    <label class="sel"><span>Justificativa da transferência de custo</span><input class="in" id="heJt" maxlength="200" placeholder="Ex.: reforço no Final do Pátio na descarga extra" value="${esc(d0.jt || '')}"></label>
-    <p class="muted small m0">Origem: ${esc(AREA_S[c.area] || title(c.area || ''))}. Se a área for de outro conjunto (Pátio × Bateria), as horas vão para a medição de lá.</p></div>
-    <p class="muted small m0">Quando o fim é menor que o início, conta como virada para o dia seguinte.</p>`, 'Salvar horário', async () => {
-      const exA = $('heExA').value || '';
-      const x = { ini: $('heIni').value, fim: $('heFim').value, int: Math.max(0, +$('heInt').value || 0), mot: $('heMot').value, obs: ($('heObs').value || '').trim().slice(0, 200) };
-      const eqU = ($('heEq').value || '').trim().toUpperCase().slice(0, 20); if (eqU) x.eq = eqU;
-      if (exA) {
-        Object.assign(x, { exA, exK: setDaArea(exA) || '', aut: ($('heAut').value || '').trim().slice(0, 80), jt: ($('heJt').value || '').trim().slice(0, 200) });
-        x.autQ = [...document.querySelectorAll('.heAutQ:checked')].map(e => /** @type {HTMLInputElement} */ (e).value);
-        if (!autHEOk(x.autQ)) throw new Error('A hora extra em outra área precisa da autorização dos dois supervisores (origem e destino) ou do gestor.');
-        if (!x.aut) throw new Error('Informe o nome de quem autorizou.');
-        if (!x.jt) throw new Error('Informe a justificativa da transferência de custo.');
-      }
-      const h = horasHE(x); if (h == null) throw new Error('Informe o início e o fim.'); if (h > 16) throw new Error('Mais de 16 horas de hora extra num dia: confira o horário.');
+  const k0 = c.id + '|' + dias[0]; const inf = DB.sitInfo(k0, k); const d0 = inf.hed || {};
+  formSheet('Hora extra', `${esc(title(c.nome))} · ${dias.length > 1 ? `${dias.length} dias (${ddmm(dias[0])} a ${ddmm(dias[dias.length - 1])}) · o mesmo horário em todos` : ddmm(dias[0])}`,
+    camposHE({ p: 'he', d: d0, orig: inf.he || '', heOrig: HE_ORIG, area: c.area }), 'Salvar hora extra', async () => {
+      const { orig, hed: x } = lerHE('he', { area: c.area }); const h = horasHE(x);
       const v = { ...x, por: ME.uid, nome: ME.nome || ME.login || '', em: new Date().toISOString() };
-      dias.forEach(d => DB.setSitExtra('hed', c.id + '|' + d, v, k));
-      DB.log(`${title(c.nome)} · hora extra ${ddmm(dias[0])}${dias.length > 1 ? ' a ' + ddmm(dias[dias.length - 1]) : ''} das ${x.ini} às ${x.fim} (${fmtH(h)})`, 'operacao');
+      dias.forEach(d => { DB.setSitExtra('hed', c.id + '|' + d, v, k); DB.setSitExtra('he', c.id + '|' + d, orig || null, k); });
+      DB.log(`${title(c.nome)} · hora extra ${ddmm(dias[0])}${dias.length > 1 ? ' a ' + ddmm(dias[dias.length - 1]) : ''} das ${x.ini} às ${x.fim} (${fmtH(h)})${orig ? ' a pedido da ' + HE_ORIG[orig] : ''}`, 'operacao');
       toast(`Hora extra · ${x.ini} às ${x.fim} · ${fmtH(h)}`); if (fim) fim(); else render();
     });
-  const atual = () => { const h = horasHE({ ini: $('heIni').value, fim: $('heFim').value, int: $('heInt').value }); const t = $('heTot'); if (t) t.innerHTML = h == null ? 'Informe o início e o fim' : `Total: <b>${fmtH(h)}</b>${h > 16 ? ' · confira, passou de 16 h' : ''}`; };
-  ['heIni', 'heFim', 'heInt'].forEach(i => $(i) && $(i).addEventListener('input', atual)); atual();
-  if ($('heExA')) $('heExA').addEventListener('change', () => { $('heExBox').hidden = !$('heExA').value; });
+  ligarHE('he');
 }
 // Cartão dos ajustes das horas extras (horas por dia e limite), mostrado em Administração › Rotas e configurações e,
 // para quem ajusta (editaHeCfg), no fim do RH › Banco de horas extras.
