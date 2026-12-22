@@ -125,6 +125,13 @@ test('Plano do ano em calendário: períodos da janela e concentração por sema
   const s = P.semanasDoPlano(per, '2026-11-30', 3, 2);
   assert.deepEqual(s.map(x => x.total), [3, 4, 1]);
   assert.deepEqual(s[1].porArea, { REC: 3, PRE: 1 });
-  assert.deepEqual(s[1].conflitos, [{ area: 'REC', areaNome: 'Recebimento', turma: 'A', pico: 3 }], 'dia 07 a 10/12: Ana, Bia e Caio');
+  assert.deepEqual(s[1].conflitos, [{ area: 'REC', areaNome: 'Recebimento', turma: 'A', pico: 3, nomes: ['Ana', 'Bia', 'Caio'] }], 'dia 07 a 10/12: Ana, Bia e Caio');
   assert.deepEqual(s[0].conflitos, [], 'na 1ª semana só 2 da turma A');
+  assert.equal(s[1].lista.length, 4, 'quem está de férias na semana');
+  const m = P.mesesDoPlano(per, '2026-12', 2, 2);
+  assert.deepEqual(m.map(x => [x.mes, x.total]), [['2026-12', 4], ['2027-01', 0]]);
+  assert.equal(m[0].conflitos[0].pico, 3);
+  // Mesma pessoa com dois períodos no mês conta uma vez.
+  const dois = P.periodosDaJanela({ ferias: [{ id: 'a', mat: '9', nome: 'Ana', inicio: '2027-03-01', dias: 10 }, { id: 'b', mat: '9', nome: 'Ana', inicio: '2027-03-20', dias: 10 }], ini: '2027-03-01', fim: '2027-03-31', achar: () => null, grupoDe: () => g.A, hoje: '2026-12-01' });
+  assert.equal(P.mesesDoPlano(dois, '2027-03', 1, 2)[0].total, 1);
 });

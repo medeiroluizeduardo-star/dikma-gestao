@@ -157,24 +157,35 @@ export function periodosDaJanela({ ferias = [], ini, fim, achar, grupoDe, hoje }
   }
   return out.sort((a, b) => String(a.g.areaNome || '').localeCompare(String(b.g.areaNome || '')) || a.f.inicio.localeCompare(b.f.inicio) || String(a.f.nome || '').localeCompare(String(b.f.nome || '')));
 }
-// Concentração por semana: para cada semana (segunda ini0 + 7·i), quantas pessoas de cada área estão de férias em algum
-// dia da semana, o total e as turmas (área · turma conhecida) com mais gente ao mesmo tempo do que o máximo (pico no dia).
-// [{ ini, total, porArea: { area: n }, conflitos: [{ area, areaNome, turma, pico }] }]
-export function semanasDoPlano(periodos, ini0, nSem = 53, max = MAX_TURMA_PADRAO) {
-  const out = [];
-  for (let i = 0; i < nSem; i++) {
-    const a = somarDias(ini0, 7 * i); const b = somarDias(a, 6);
+// Concentração em janelas de dias [{ ini, fim }] (semanas ou meses): em cada janela, quantas PESSOAS (cada pessoa conta
+// uma vez, mesmo com dois períodos) de cada área estão de férias em algum dia, o total, quem são e as turmas
+// (área · turma conhecida) com mais gente ao mesmo tempo do que o máximo (pico no mesmo dia).
+// [{ ini, fim, total, porArea: { area: n }, lista: [período], conflitos: [{ area, areaNome, turma, pico, nomes }] }]
+const chavePessoa = x => String((x.p && x.p.mat) || x.f.mat || normNome(x.f.nome || '') || x.f.id);
+export function concentracao(periodos, janelas, max = MAX_TURMA_PADRAO) {
+  return janelas.map(({ ini: a, fim: b }) => {
     const na = periodos.filter(x => x.ini <= b && x.fim >= a);
-    const porArea = {}; for (const x of na) { const k = x.g.area || ''; porArea[k] = (porArea[k] || 0) + 1; }
+    const pessoas = new Map(); for (const x of na) { const k = chavePessoa(x); if (!pessoas.has(k)) pessoas.set(k, x); }
+    const porArea = {}; for (const x of pessoas.values()) { const k = x.g.area || ''; porArea[k] = (porArea[k] || 0) + 1; }
     const grupos = new Map();
     for (const x of na) { if (!x.g.turma) continue; const k = `${x.g.area}|${x.g.turma}`; if (!grupos.has(k)) grupos.set(k, { g: x.g, l: [] }); grupos.get(k).l.push(x); }
     const conflitos = [];
     for (const { g, l } of grupos.values()) {
-      if (l.length <= max) continue;
-      let pico = 0; for (let d = a; d <= b; d = somarDias(d, 1)) pico = Math.max(pico, l.filter(x => x.ini <= d && x.fim >= d).length);
-      if (pico > max) conflitos.push({ area: g.area, areaNome: g.areaNome, turma: g.turma, pico });
+      if (new Set(l.map(chavePessoa)).size <= max) continue;
+      let pico = 0; const dentro = new Set();
+      for (let d = a; d <= b; d = somarDias(d, 1)) { const hoje = l.filter(x => x.ini <= d && x.fim >= d); const n = new Set(hoje.map(chavePessoa)).size; if (n > max) hoje.forEach(x => dentro.add(String(x.f.nome || ''))); pico = Math.max(pico, n); }
+      if (pico > max) conflitos.push({ area: g.area, areaNome: g.areaNome, turma: g.turma, pico, nomes: [...dentro].sort((p, q) => p.localeCompare(q)) });
     }
-    out.push({ ini: a, total: na.length, porArea, conflitos });
-  }
-  return out;
+    return { ini: a, fim: b, total: pessoas.size, porArea, lista: na, conflitos: conflitos.sort((p, q) => q.pico - p.pico) };
+  });
+}
+// Concentração por semana (segunda ini0 + 7·i).
+export function semanasDoPlano(periodos, ini0, nSem = 53, max = MAX_TURMA_PADRAO) {
+  const js = []; for (let i = 0; i < nSem; i++) { const a = somarDias(ini0, 7 * i); js.push({ ini: a, fim: somarDias(a, 6) }); }
+  return concentracao(periodos, js, max);
+}
+// Concentração por mês (mes0 e os seguintes, mês civil).
+export function mesesDoPlano(periodos, mes0, nMeses = 12, max = MAX_TURMA_PADRAO) {
+  const js = []; for (let i = 0; i < nMeses; i++) { const m = somarMeses(mes0, i); js.push({ ini: m + '-01', fim: fimDoMes(m), mes: m }); }
+  return concentracao(periodos, js, max).map((x, i) => ({ ...x, mes: js[i].mes }));
 }
