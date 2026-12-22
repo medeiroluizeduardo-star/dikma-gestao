@@ -165,3 +165,27 @@ test('linhasPeriodo: uma linha por pessoa e dia com ponto, em ordem de data e no
   assert.deepEqual(l.map(x => x.d + ' ' + x.nome), ['2026-12-01 ANA', '2026-12-01 BRUNO', '2026-12-02 ANA']);
   assert.ok(l[2].he > 0); assert.equal(l[2].b, '07:00 17:30');
 });
+
+test('mesmo nome com outra matrícula no ponto: acha, liga pela ficha e não junta homônimos', async () => {
+  const { apelidosDoPonto, aplicarApelidos, mesmoNomeOutraMat } = await import('../public/contas/ponto.js');
+  const lido = () => ({ pessoas: new Map([
+    ['8927', { mat: '8927', nome: 'FULANO DE TAL', dias: { '2026-12-16': { b: '06:58', pv: '', s: [] } } }],
+    ['100', { mat: '100', nome: 'BELTRANO', dias: {} }],
+    ['300', { mat: '300', nome: 'JOSE SILVA', dias: {} }],
+  ]) });
+  const sis = [{ mat: '8954', nome: 'Fulano de Tal' }, { mat: '100', nome: 'Beltrano' }, { mat: '301', nome: 'José Silva' }, { mat: '302', nome: 'JOSE SILVA' }];
+  // Fulano: no ponto 8927, no sistema 8954 → aparece; José tem dois no sistema (homônimo) → fica de fora
+  assert.deepEqual(mesmoNomeOutraMat(lido(), sis), [{ nome: 'FULANO DE TAL', matPonto: '8927', mat: '8954' }]);
+  // ficha com matPonto: o ponto entra na matrícula do sistema
+  const ap = apelidosDoPonto([{ mat: 8954, nome: 'Fulano de Tal', matPonto: '08927' }, { mat: '100', matPonto: '100' }]);
+  assert.deepEqual([...ap], [['8927', '8954']]);
+  const l = lido(); const feitos = aplicarApelidos(l, ap);
+  assert.deepEqual(feitos, [{ nome: 'FULANO DE TAL', mat: '8954', matPonto: '8927' }]);
+  assert.ok(l.pessoas.has('8954') && !l.pessoas.has('8927'));
+  assert.equal(l.pessoas.get('8954').mat, '8954');
+  assert.equal(mesmoNomeOutraMat(l, sis).length, 0);
+  // se a matrícula do sistema também está no arquivo, não junta
+  const l2 = lido(); l2.pessoas.set('8954', { mat: '8954', nome: 'FULANO DE TAL', dias: {} });
+  assert.deepEqual(aplicarApelidos(l2, ap), []);
+  assert.ok(l2.pessoas.has('8927'));
+});

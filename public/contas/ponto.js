@@ -323,6 +323,42 @@ export const MOTIVOS_PONTO = ['Esqueceu de bater o ponto', 'Relógio de ponto co
 export const nomeChave = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 export function matsPorNome(fichas) { const m = new Map(); for (const f of fichas || []) if (f && f.mat && f.nome) m.set(nomeChave(f.nome), String(f.mat)); return m; }
 export function matDaPessoa(c, porNome) { const s = String((c && c.mat) || (porNome && porNome.get(nomeChave(c && c.nome))) || '').trim(); return /^\d+$/.test(s) ? String(+s) : s; }
+// Matrícula do ponto (Senior) diferente da do sistema: o RH liga na importação e a ficha guarda matPonto.
+// Devolve Map(matrícula do ponto → matrícula do sistema).
+const soMat = m => { const s = String(m == null ? '' : m).replace(/\.0$/, '').trim(); return /^\d+$/.test(s) ? String(+s) : s; };
+export function apelidosDoPonto(fichas) {
+  const m = new Map();
+  for (const f of fichas || []) { const a = soMat(f && f.matPonto), s = soMat(f && f.mat); if (a && s && a !== s) m.set(a, s); }
+  return m;
+}
+// Troca, no arquivo lido, a matrícula do ponto pela do sistema (lido.pessoas é refeito). Se a matrícula do sistema
+// também aparece no arquivo, não troca (não junta duas pessoas). Devolve [{ nome, mat, matPonto }] dos trocados.
+export function aplicarApelidos(lido, apelidos) {
+  const feitos = []; if (!apelidos || !apelidos.size) return feitos;
+  const novo = new Map();
+  for (const [k, p] of lido.pessoas) {
+    const s = apelidos.get(k);
+    if (s && !lido.pessoas.has(s)) { novo.set(s, { ...p, mat: s }); feitos.push({ nome: p.nome, mat: s, matPonto: k }); } else novo.set(k, p);
+  }
+  lido.pessoas = novo; return feitos;
+}
+// Mesmo nome, outra matrícula: gente do arquivo cuja matrícula não é de ninguém do sistema com aquele nome, e que tem
+// UMA pessoa do sistema com o mesmo nome e matrícula que não aparece no arquivo. sis: [{ mat, nome }] (fichas e Escala).
+// Devolve [{ nome, matPonto, mat }]; homônimo (duas pessoas do sistema com o nome) fica de fora.
+export function mesmoNomeOutraMat(lido, sis) {
+  const porNome = new Map();
+  for (const x of sis || []) {
+    const mat = soMat(x && x.mat), k = nomeChave(x && x.nome); if (!mat || !k) continue;
+    const s = porNome.get(k) || new Set(); s.add(mat); porNome.set(k, s);
+  }
+  const out = [];
+  for (const p of lido.pessoas.values()) {
+    const mats = porNome.get(nomeChave(p.nome)); if (!mats || mats.has(p.mat)) continue;
+    const l = [...mats].filter(m => !lido.pessoas.has(m));
+    if (l.length === 1 && mats.size === 1) out.push({ nome: p.nome, matPonto: p.mat, mat: l[0] });
+  }
+  return out.sort((a, b) => a.nome.localeCompare(b.nome));
+}
 
 // O que fazer em cada tipo de diferença (explicação da tela e do card do líder).
 export const EXPLICA = {
