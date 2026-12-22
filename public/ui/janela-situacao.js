@@ -6,6 +6,8 @@
 import { NOMES_CODIGO } from '../contas/situacao.js';
 import { DICA, minutosAtraso, minutosSaida } from '../contas/janela-situacao.js';
 import { campoBusca } from './busca.js';
+import { camposHE, ligarHE, lerHE } from './form-he.js';
+import { lerTurno, guardarTurno } from './presenca.js';
 import { esc, $ } from '../nucleo/base.js';
 
 const DIA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -13,10 +15,6 @@ const ddmm = s => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
 const diaSem = s => DIA[new Date(s + 'T12:00:00').getDay()];
 const horaAgora = () => new Date().toTimeString().slice(0, 5);
 const chip = (v, ok) => `<span class="sit ${v}">${v === 'P' ? ok || '✓' : esc(v)}</span>`;
-// entrada e fim do turno usados por último neste aparelho (o sistema não sabe o horário de cada turno)
-const TURNO = 'dk-turno-horario';
-const lerTurno = () => { try { return JSON.parse(localStorage.getItem(TURNO) || '{}') || {}; } catch (e) { return {}; } };
-const guardarTurno = (campo, v) => { if (!v) return; try { const t = lerTurno(); t[campo] = v; localStorage.setItem(TURNO, JSON.stringify(t)); } catch (e) { /* sem armazenamento */ } };
 
 // Códigos que pedem "até quando" (Presente, atraso, saída e hora extra valem só no dia; atestado: o atestado diz)
 const COM_ATE = ['F', 'FT', 'ASO', 'TR', 'AF', 'AB', 'SP', 'DS'];
@@ -27,7 +25,7 @@ const COM_MOTIVO = ['FT', 'ATR', 'SA', 'AF', 'AB', 'SP', 'TR'];
  * o = { nome, dt, meta, ok (ícone de presente), atual: { v, auto, motivo, ferias }, manual (tem lançamento à mão),
  *       grupos: [{ id, titulo, cods }], ponto: { texto, alerta, sugestao } | null, pontoTxt (sem ponto do dia),
  *       resumo: { dias, faltas } | null, quem: { nome, dia, hora, cod } | null, varios: nº de pessoas (marcar vários),
- *       depois: [datas], fim: { t, v }, jus (justificativa atual), he: { orig, hed }, motivos: { cod: [] },
+ *       depois: [datas], fim: { t, v }, jus (justificativa atual), he: { orig, hed }, area (da pessoa), motivos: { cod: [] },
  *       heOrig: { DIKMA: 'Dikma', ... }, motivosHE: [], ocorr(cod) → { tipos } | null,
  *       cobre(cod) → mostra "quem cobre", subst: { atual, opcoes, viraHE(sid) }, extras: [{ t, d, v, ic }],
  *       aoExtra(v), aoAuto(), aoAtestado(), aoSalvar(cod, dias, dados) (pode lançar erro: aparece na janela),
@@ -99,13 +97,7 @@ export function abrirSituacao(o) {
       h += `<div class="sj-lab">Que horas saiu?</div><div class="sj-hora"><input class="in" type="time" id="sjSai" value="${esc(j.saida || '')}"><button type="button" class="btn sm" data-sjagora="sjSai">Agora</button></div>
         <div class="g2eq"><label class="sel"><span>Fim do turno</span><input class="in" type="time" id="sjTurno" value="${esc(t.fim || '')}"></label><label class="sel"><span>Minutos antes do fim</span><input class="in" type="number" id="sjMin" min="1" max="720" inputmode="numeric" value="${j.min || ''}"></label></div><p class="sj-calc" id="sjCalc"></p>`;
     }
-    if (c === 'HE') {
-      const he = o.he || {}; const d = he.hed || {};
-      h += `<div class="sj-lab">A pedido de quem?</div>${radios('sjHeo', [...Object.entries(o.heOrig).map(([v, n]) => ({ v, t: n })), { v: '', t: 'Não informar agora' }], he.orig || Object.keys(o.heOrig)[0])}
-        <div class="g2eq"><label class="sel"><span>Início</span><input class="in" type="time" id="sjHeIni" value="${esc(d.ini || '')}"></label><label class="sel"><span>Fim</span><input class="in" type="time" id="sjHeFim" value="${esc(d.fim || '')}"></label></div>
-        <label class="sel"><span>Motivo da hora extra</span><select class="in" id="sjHeMot">${o.motivosHE.map(m => `<option ${m === d.mot ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
-        <p class="sj-calc" id="sjCalc"></p><p class="muted small m0">O horário pode ficar para depois. Fim menor que o início = virou o dia.</p>`;
-    }
+    if (c === 'HE') { const he = o.he || {}; h += camposHE({ p: 'sjHe', d: he.hed, orig: he.orig || undefined, heOrig: o.heOrig, area: o.area, semHorario: true }); }
     if (COM_ATE.includes(c) && dep.length) {
       h += `<div class="sj-lab">Até quando?</div>${radios('sjAte', [...opcoesAte(), { t: 'Outra data', v: 'outra' }], o.dt)}<input class="in" type="date" id="sjAteData" min="${dep[0]}" max="${dep[dep.length - 1]}" hidden>`;
     }
@@ -126,7 +118,6 @@ export function abrirSituacao(o) {
   };
   const conta = () => {
     const out = $('sjCalc'); if (!out) return;
-    if (sel === 'HE') { const a = $('sjHeIni').value, b = $('sjHeFim').value; const m = a && b ? ((+b.slice(0, 2) * 60 + +b.slice(3)) - (+a.slice(0, 2) * 60 + +a.slice(3)) + 1440) % 1440 || 1440 : 0; out.textContent = m ? `Total: ${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : ''; out.hidden = !m; return; }
     const t = $('sjTurno').value; const h = sel === 'ATR' ? $('sjCheg').value : $('sjSai').value;
     const m = sel === 'ATR' ? minutosAtraso(t, h) : minutosSaida(h, t);
     if (m) $('sjMin').value = String(m);
@@ -139,7 +130,8 @@ export function abrirSituacao(o) {
     sheetEl.querySelectorAll('[data-sjval]').forEach(b => b.classList.toggle('on', (c === '#ESC' && b.dataset.sjval === 'escala') || (c !== '#ESC' && V && c === V.pontoCod && b.dataset.sjval === 'ponto')));
     const p = $('sjPane'); p.innerHTML = paneHtml(c); p.hidden = false;
     if (pre && pre.chegada && $('sjCheg')) $('sjCheg').value = pre.chegada;
-    ['sjCheg', 'sjSai', 'sjTurno', 'sjHeIni', 'sjHeFim'].forEach(i => $(i) && $(i).addEventListener('input', conta)); if ($('sjCalc')) conta();
+    ['sjCheg', 'sjSai', 'sjTurno'].forEach(i => $(i) && $(i).addEventListener('input', conta)); if ($('sjCalc')) conta();
+    if (c === 'HE') ligarHE('sjHe');
     const oc = $('sjOc'); if (oc) oc.addEventListener('change', () => { $('sjOcBox').hidden = !oc.checked; });
     p.querySelectorAll('input[name="sjAte"]').forEach(r => r.addEventListener('change', () => { $('sjAteData').hidden = r.value !== 'outra' || !r.checked; }));
     const sub = $('sjSub'); if (sub) { const mostra = () => { $('sjSubHe').hidden = !(sub.value && o.subst.viraHE(sub.value)); }; sub.addEventListener('change', mostra); mostra(); }
@@ -169,10 +161,8 @@ export function abrirSituacao(o) {
     if (dados.jus && $('sjOc') && $('sjOc').checked) dados.jus.ocorr = $('sjOcTipo').value;
     if (!dados.jus && obs) throw new Error('Escolha o motivo para guardar o detalhe.');
     if (c === 'HE') {
-      dados.heOrig = (sheetEl.querySelector('input[name="sjHeo"]:checked') || {}).value || '';
-      const ini = $('sjHeIni').value, fim = $('sjHeFim').value;
-      if (!!ini !== !!fim) throw new Error('Informe o início e o fim da hora extra (ou deixe os dois em branco).');
-      if (ini) dados.hed = { ini, fim, int: 0, mot: $('sjHeMot').value, obs: '' };
+      // o formulário traz tudo o que já estava gravado (intervalo, observação, área, autorização, equipamento): nada se perde
+      const r = lerHE('sjHe', { area: o.area, semHorario: true }); dados.heOrig = r.orig; if (r.hed) dados.hed = r.hed;
     }
     const sub = $('sjSub'); if (sub && sub.value) { dados.sub = sub.value; dados.subHeo = (sheetEl.querySelector('input[name="sjSubHeo"]:checked') || {}).value || Object.keys(o.heOrig)[0]; }
     const decl = (c === 'ATR' || c === 'SA') && $('sjDecl') && $('sjDecl').checked && !$('sjDecl').disabled;

@@ -376,6 +376,8 @@ export function criarAdministrativo(X) {
     const cmap = colabPorId(conj); const atual = codigo(conj, comp, doc, g, p, dt, cmap);
     const datas = diasDaCompetencia(comp);
     const jAt0 = jusDe(conj, doc, p, dt); const jAt = jAt0 && jAt0.cod === atual.v ? jAt0 : null;
+    // hora extra já gravada (mesma da Escala do dia): a janela mostra tudo e não apaga o que o RH completou
+    const heAt0 = (() => { if (!p.ativ || !DB.sitInfo) return {}; const i = DB.sitInfo(p.ativ + '|' + dt, conj); return { orig: i.he || undefined, hed: i.hed }; })();
     const chave = p.ativ ? p.ativ + '|' + dt : '';
     // dias seguidos com o mesmo lançamento à mão ("Voltar ao automático" desfaz todos de uma vez)
     const mesmoDepois = []; if (!atual.auto) for (const d of datas.filter(x => x > dt)) { const c2 = codigo(conj, comp, doc, g, p, d, cmap); if (c2.auto || c2.v !== atual.v) break; mesmoDepois.push(d); }
@@ -413,7 +415,7 @@ export function criarAdministrativo(X) {
       resumo: resumoDias(x => { const c = codigo(conj, comp, doc, g, p, x, cmap); return { v: c.v, auto: c.auto && c.v !== 'P' }; }, sete, mes),
       quem: chave && DB.admQuem ? DB.admQuem(conj, chave) : null,
       depois: datas.filter(x => x > dt), fim: { t: 'Até o fim da competência', v: datas[datas.length - 1] },
-      jus: jAt0, he: {}, motivos: MOTIVOS_JUS, heOrig: HE_ORIG, motivosHE: MOTIVOS_HE, validar,
+      jus: jAt0, he: heAt0, area: colabAt(conj, g, p).area, motivos: MOTIVOS_JUS, heOrig: HE_ORIG, motivosHE: MOTIVOS_HE, validar,
       extras: !atual.auto && (atual.v === 'ATR' || atual.v === 'SA') && jAt && jAt.at ? [{ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` }] : !atual.auto && atual.v === 'AT' ? [{ t: jAt && jAt.at ? 'Ver o atestado' : 'Lançar o atestado (foto ou PDF)', d: jAt && jAt.at ? `${textoJus({ mot: jAt.mot })}${jAt.dias > 1 ? ` · ${jAt.dias} dias` : ''}` : jAt ? textoJus(jAt) : 'Ainda sem o atestado', v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }] : [],
       aoExtra: v => { if (v === 'atest') verAtestadoFreq(conj, comp, doc, g, p, dt, jAt); if (v === 'decl') verDeclaracao(colabAt(conj, g, p), conj, jAt, true); },
       aoDeclaracao: (cod, jus) => abrirAtestado({ c: colabAt(conj, g, p), conj, dt, decl: true, rh: true, aoSalvar: x => { const j = jusDe(conj, A().comps[conj + '|' + comp] || doc, p, dt); const base = j && j.cod === cod ? j : { ...jus, por: quem().uid, nomePor: quem().nome, em: new Date().toISOString() }; DB.admSetJus(conj, comp, p, dt, { ...base, at: x.id }); render(); toast('Declaração anexada'); } }),

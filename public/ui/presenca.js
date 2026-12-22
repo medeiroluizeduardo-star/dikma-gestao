@@ -2,6 +2,7 @@
 // e no Efetivo diário (Operação): toque no dia → escolha a situação → escolha até quando vale.
 // Quem chama decide onde grava (situacao, folha) e o que vem depois (substituto, hora extra).
 import { NOMES_CODIGO, CODIGOS_LANC, JUS_CODS } from '../contas/situacao.js';
+import { minutosAtraso, minutosSaida } from '../contas/janela-situacao.js';
 
 const DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const dBR = s => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
@@ -23,27 +24,44 @@ export const MOTIVOS_JUS = {
 };
 // Texto curto: "Trânsito · chegou às 07:40 (40 min) · ônibus quebrou"
 export const textoJus = j => (j && j.mot ? [j.mot, j.chegada ? `chegou às ${j.chegada}${j.min ? ` (${j.min} min)` : ''}` : j.saida ? `saiu às ${j.saida}${j.min ? ` (${j.min} min antes)` : ''}` : j.min ? `${j.min} min ${j.cod === 'SA' ? 'antes do fim do turno' : 'de atraso'}` : '', j.obs].filter(Boolean).join(' · ') : '');
+// entrada e fim do turno usados por último neste aparelho (o sistema não sabe o horário de cada turno)
+const TURNO = 'dk-turno-horario';
+export const lerTurno = () => { try { return JSON.parse(localStorage.getItem(TURNO) || '{}') || {}; } catch (e) { return {}; } };
+export const guardarTurno = (campo, v) => { if (!v) return; try { const t = lerTurno(); t[campo] = v; localStorage.setItem(TURNO, JSON.stringify(t)); } catch (e) { /* sem armazenamento */ } };
+// Motivo em botões (o mesmo jeito da janela de situação)
+export const chipsMotivo = (nome, lista, marcado) => `<div class="mchips">${lista.map(m => `<label class="mchip"><input type="radio" name="${nome}" value="${escH(m)}" ${m === marcado ? 'checked' : ''}><span>${escH(m)}</span></label>`).join('')}</div>`;
+export const DICA_DETALHE = { ATR: 'Ex.: ônibus da linha 12 quebrou', SA: 'Ex.: saiu para levar o filho ao médico', FT: 'Ex.: avisou por telefone às 6h' };
+// Formulário ÚNICO da justificativa (RH › Justificativas, Chamada e "corrigir" da Escala do dia): os mesmos campos e
+// regras da janela de situação — motivo em botões, horário de chegada/saída com os minutos calculados pelo horário
+// do turno, detalhe ("Outro" pede o detalhe) e, quando cabe, a ocorrência na ficha.
 // o = { formSheet, nome, dt, cod, atual, salvar(j), depois() } — depois roda ao salvar ou ao fechar ("Agora não")
 export function pedirJus(o) {
-  const at = o.atual && o.atual.cod === o.cod ? o.atual : {}; const ms = MOTIVOS_JUS[o.cod] || ['Outro'];
-  const html = `<label class="sel"><span>Motivo</span><select class="in" id="jsMot">${ms.map(m => `<option ${m === at.mot ? 'selected' : ''}>${escH(m)}</option>`).join('')}</select></label>
-    ${o.cod === 'ATR' ? `<div class="g2eq"><label class="sel"><span>Chegou às</span><input class="in" type="time" id="jsCheg" value="${escH(at.chegada || '')}"></label><label class="sel"><span>Minutos de atraso</span><input class="in" type="number" id="jsMin" min="1" max="720" inputmode="numeric" value="${at.min || ''}" placeholder="Ex.: 30"></label></div>` : ''}
-    ${o.cod === 'SA' ? `<div class="g2eq"><label class="sel"><span>Saiu às</span><input class="in" type="time" id="jsSai" value="${escH(at.saida || '')}"></label><label class="sel"><span>Minutos antes do fim</span><input class="in" type="number" id="jsMin" min="1" max="720" inputmode="numeric" value="${at.min || ''}" placeholder="Ex.: 120"></label></div>` : ''}
-    <label class="sel"><span>Observação ${o.cod === 'AT' ? '(quantos dias · não escreva o CID nem a doença)' : '(opcional)'}</span><textarea class="in" id="jsObs" rows="3" maxlength="300" placeholder="${o.cod === 'ATR' ? 'Ex.: ônibus da linha 12 quebrou' : o.cod === 'SA' ? 'Ex.: saiu para levar o filho ao médico' : 'Detalhe se precisar'}">${escH(at.obs || '')}</textarea></label>
-    ${o.ocorr ? `<label class="switch"><input type="checkbox" id="jsOc"><span>Registrar também como ocorrência na ficha do colaborador</span></label><label class="sel" id="jsOcBox" hidden><span>Tipo de ocorrência</span><select class="in" id="jsOcTipo">${o.ocorr.tipos.map(t => `<option>${escH(t)}</option>`).join('')}</select></label>` : ''}
+  const at = o.atual && o.atual.cod === o.cod ? o.atual : {}; const ms = MOTIVOS_JUS[o.cod] || ['Outro']; const t = lerTurno();
+  const hora = o.cod === 'ATR' || o.cod === 'SA';
+  const html = `<div class="sj-lab">Motivo</div>${chipsMotivo('jsMot', ms, at.mot || '')}
+    ${o.cod === 'ATR' ? `<div class="g2eq"><label class="sel"><span>Que horas chegou?</span><input class="in" type="time" id="jsHora" value="${escH(at.chegada || '')}"></label><label class="sel"><span>Entrada do turno</span><input class="in" type="time" id="jsTurno" value="${escH(t.ini || '')}"></label></div>` : ''}
+    ${o.cod === 'SA' ? `<div class="g2eq"><label class="sel"><span>Que horas saiu?</span><input class="in" type="time" id="jsHora" value="${escH(at.saida || '')}"></label><label class="sel"><span>Fim do turno</span><input class="in" type="time" id="jsTurno" value="${escH(t.fim || '')}"></label></div>` : ''}
+    ${hora ? `<label class="sel"><span>${o.cod === 'ATR' ? 'Minutos de atraso' : 'Minutos antes do fim'}</span><input class="in" type="number" id="jsMin" min="1" max="720" inputmode="numeric" value="${at.min || ''}"></label><p class="sj-calc" id="jsCalc" hidden></p>` : ''}
+    <label class="sel"><span>Detalhe ${o.cod === 'AT' ? '(quantos dias · não escreva o CID nem a doença)' : '(opcional; obrigatório em "Outro")'}</span><input class="in" id="jsObs" maxlength="300" placeholder="${escH(DICA_DETALHE[o.cod] || 'Escreva se precisar')}" value="${escH(at.obs || '')}"></label>
+    ${o.ocorr ? `<label class="switch"><input type="checkbox" id="jsOc"><span>Registrar também como ocorrência na ficha</span></label><label class="sel" id="jsOcBox" hidden><span>Tipo de ocorrência</span><select class="in" id="jsOcTipo">${o.ocorr.tipos.map(x => `<option>${escH(x)}</option>`).join('')}</select></label>` : ''}
     <p class="muted small m0">Fica junto do lançamento e aparece na Escala do dia, na Frequência e nos resumos.</p>`;
   let salvo = false;
+  const g = id => /** @type {HTMLInputElement} */ (document.getElementById(id));
   o.formSheet(`Justificativa · ${NOMES_CODIGO[o.cod] || o.cod}`, `${escH(o.nome)} · ${diaSem(o.dt)}, ${dBR(o.dt)}`, html, 'Salvar justificativa', async () => {
-    const g = id => document.getElementById(id);
-    const j = { cod: o.cod, mot: g('jsMot').value, obs: (g('jsObs').value || '').replace(/\s+/g, ' ').trim().slice(0, 300) };
-    if (o.cod === 'ATR') { const ch = g('jsCheg').value, mi = Math.round(+g('jsMin').value || 0); if (ch) j.chegada = ch; if (mi > 0) j.min = mi; }
-    if (o.cod === 'SA') { const sa = g('jsSai').value, mi = Math.round(+g('jsMin').value || 0); if (sa) j.saida = sa; if (mi > 0) j.min = mi; }
-    if (j.mot === 'Outro' && !j.obs) throw new Error('Em "Outro", escreva o motivo na observação.');
+    const mot = (/** @type {HTMLInputElement|null} */ (document.querySelector('input[name="jsMot"]:checked')) || { value: '' }).value;
+    if (!mot) throw new Error('Escolha o motivo (pode ser "Sem justificativa").');
+    const j = { cod: o.cod, mot, obs: (g('jsObs').value || '').replace(/\s+/g, ' ').trim().slice(0, 300) };
+    if (hora) { const h = g('jsHora').value, mi = Math.round(+g('jsMin').value || 0); if (h) j[o.cod === 'ATR' ? 'chegada' : 'saida'] = h; if (mi > 0) j.min = mi; guardarTurno(o.cod === 'ATR' ? 'ini' : 'fim', g('jsTurno').value); }
+    if (j.mot === 'Outro' && !j.obs) throw new Error('Em "Outro", escreva o motivo no detalhe.');
+    if (at.at) j.at = at.at; // declaração já anexada continua ligada
     if (g('jsOc') && g('jsOc').checked) j.ocorr = g('jsOcTipo').value;
     await o.salvar(j); salvo = true; if (o.depois) setTimeout(o.depois, 30);
   }, { cancelarTxt: 'Agora não', aoCancelar: () => { if (!salvo && o.depois) setTimeout(o.depois, 30); } });
-  const oc = document.getElementById('jsOc'); if (oc) oc.addEventListener('change', () => { document.getElementById('jsOcBox').hidden = !oc.checked; });
-  const m = document.getElementById('jsMot'); if (m) m.focus();
+  const oc = g('jsOc'); if (oc) oc.addEventListener('change', () => { g('jsOcBox').hidden = !oc.checked; });
+  if (hora) {
+    const conta = () => { const tu = g('jsTurno').value, h = g('jsHora').value; const m = o.cod === 'ATR' ? minutosAtraso(tu, h) : minutosSaida(h, tu); if (m) g('jsMin').value = String(m); const out = g('jsCalc'); out.textContent = m ? (o.cod === 'ATR' ? `${m} minutos de atraso (entrada ${tu})` : `${m} minutos antes do fim (${tu})`) : h && !tu ? `Informe ${o.cod === 'ATR' ? 'a entrada' : 'o fim'} do turno para calcular os minutos` : ''; out.hidden = !out.textContent; };
+    ['jsHora', 'jsTurno'].forEach(i => g(i).addEventListener('input', conta)); if (!at.min) conta();
+  }
 }
 // Chip colorido da situação (o mesmo da grade)
 export const chipSit = (v, ok) => `<span class="sit ${v}">${v === 'P' ? ok || '✓' : v}</span>`;
