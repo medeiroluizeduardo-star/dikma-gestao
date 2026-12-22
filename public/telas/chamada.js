@@ -7,7 +7,7 @@
 import { AREA_S, AUSENCIA } from '../contas/cal.js';
 import { estadoChamada, resumoChamada, podeEnviarChamada, marcaVeio } from '../contas/chamada.js';
 import { AUS_COBRIVEL } from '../contas/situacao.js';
-import { MOTIVOS_JUS, pedirJus } from '../ui/presenca.js';
+import { MOTIVOS_JUS, pedirJus, chipsMotivo, DICA_DETALHE } from '../ui/presenca.js';
 import { campoBusca } from '../ui/busca.js';
 import { etiqueta } from '../ui/padrao.js';
 import { abrirAtestado } from '../ui/atestado.js';
@@ -17,7 +17,8 @@ import { acoes } from '../nucleo/acoes.js';
 import { sitDia, folgaEscala, folgaNoDia, removerCobertura, cobertoPor, nomeDe, curto, turmaDe, desligadoNoDia, areasSitDe, HE_ORIG, SIT_NOME } from '../calc/presenca.js';
 import { formSheet, sheet, toast } from '../ui/janelas.js';
 import { render } from '../ui/shell.js';
-import { ocorrOpc, salvarJus, horarioHE, MOTIVOS_HE, horasHE, textoHE } from './horas-justificativas.js';
+import { ocorrOpc, salvarJus, horarioHE, textoHE } from './horas-justificativas.js';
+import { camposHE, ligarHE, lerHE } from '../ui/form-he.js';
 import { estadoEf, podeEf } from '../contas/efetivo-dia.js';
 import { editaAdm } from '../contas/acessos.js';
 import { cardPontoLider } from './ponto-lider.js';
@@ -127,8 +128,8 @@ function marcarFalta(c) {
   const html = `<p class="q m0"><b>Trouxe atestado?</b></p>
     <div class="mchips chat"><label class="mchip"><input type="radio" name="chAt" value="sim"><span>Sim, tem atestado</span></label><label class="mchip"><input type="radio" name="chAt" value="nao" checked><span>Não</span></label></div>
     <div id="chAtSim" hidden><p class="muted small m0">Ao salvar, abre o atestado para tirar a foto ou anexar o PDF e dizer quantos dias.</p></div>
-    <div id="chAtNao"><label class="sel"><span>Motivo da falta</span><select class="in" id="chMot">${ms.map(m => `<option ${j0 && j0.cod === 'FT' && j0.mot === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
-      <label class="sel"><span>Observação (opcional)</span><input class="in" id="chObs" maxlength="300" placeholder="Ex.: avisou por telefone às 6h"></label>
+    <div id="chAtNao"><div class="sj-lab">Motivo da falta (pode ficar para depois)</div>${chipsMotivo('chMot', ms, j0 && j0.cod === 'FT' ? j0.mot : '')}
+      <label class="sel"><span>Detalhe (opcional; obrigatório em "Outro")</span><input class="in" id="chObs" maxlength="300" placeholder="${esc(DICA_DETALHE.FT)}" value="${esc(j0 && j0.cod === 'FT' ? j0.obs || '' : '')}"></label>
       ${oc ? `<label class="switch"><input type="checkbox" id="chOc"><span>Registrar também como ocorrência na ficha</span></label><label class="sel" id="chOcBox" hidden><span>Tipo de ocorrência</span><select class="in" id="chOcTipo">${oc.tipos.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>` : ''}</div>
     <div class="sel"><span>Alguém vai cobrir? (opcional)</span>${campoBusca('chSub', cobertoPor(c.id, TODAY), opcoesSubst(c, TODAY), { placeholder: 'Digite o nome de quem cobre', vazio: '—' })}</div>
     <div id="chSubHe" hidden><p class="small m0">Quem cobre está de folga: vira <b>hora extra</b>. A pedido de:</p><div class="mchips">${Object.entries(HE_ORIG).map(([v, n], i) => `<label class="mchip"><input type="radio" name="chHeo" value="${v}" ${i === 0 ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`;
@@ -146,11 +147,12 @@ function marcarFalta(c) {
       } }), 30);
       return;
     }
-    const obs = ($('chObs').value || '').replace(/\s+/g, ' ').trim().slice(0, 300); const mot = $('chMot').value;
-    if (mot === 'Outro' && !obs) throw new Error('Em "Outro", escreva o motivo na observação.');
+    const obs = ($('chObs').value || '').replace(/\s+/g, ' ').trim().slice(0, 300); const mot = (document.querySelector('input[name="chMot"]:checked') || {}).value || '';
+    if (mot === 'Outro' && !obs) throw new Error('Em "Outro", escreva o motivo no detalhe.');
+    if (!mot && obs) throw new Error('Escolha o motivo para guardar o detalhe.');
     limpar(c, 'FT'); DB.setSit(k, 'FT');
-    const j = { cod: 'FT', mot, obs }; if ($('chOc') && $('chOc').checked) j.ocorr = $('chOcTipo').value;
-    salvarJus(c, [TODAY], j); cobrir([TODAY]);
+    if (mot) { const j = { cod: 'FT', mot, obs }; if ($('chOc') && $('chOc').checked) j.ocorr = $('chOcTipo').value; salvarJus(c, [TODAY], j); }
+    cobrir([TODAY]);
     DB.log(`${title(c.nome)} · chamada: faltou`, 'operacao'); render();
   });
   const troca = () => { const sim = (document.querySelector('input[name="chAt"]:checked') || {}).value === 'sim'; $('chAtSim').hidden = !sim; $('chAtNao').hidden = sim; const b = document.querySelector('#fSheet [type=submit]'); if (b) b.textContent = sim ? 'Próximo: o atestado' : 'Salvar'; };
@@ -170,22 +172,18 @@ function abrirHE() {
     .sort((a, b) => a.ord - b.ord || a.t.localeCompare(b.t));
   const ausentes = () => doDia.filter(c => { const x = sitDia(c, TODAY); return !x.auto && AUS_COBRIVEL.has(x.v); }).map(c => ({ v: c.id, t: title(c.nome), d: `${c.rota} · ${SIT_NOME[sitDia(c, TODAY).v] || ''}` }));
   const html = `<div class="sel"><span>Quem fez?</span>${campoBusca('heQuem', '', quem, { placeholder: 'Digite o nome', vazio: '—' })}</div>
-    <p class="small m0"><b>A pedido de quem?</b></p><div class="mchips">${Object.entries(HE_ORIG).map(([v, n], i) => `<label class="mchip"><input type="radio" name="heOrigC" value="${v}" ${i === 0 ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
-    <div class="g2eq"><label class="sel"><span>Começou</span><input class="in" type="time" id="heCIni" required></label><label class="sel"><span>Terminou</span><input class="in" type="time" id="heCFim" required></label></div>
-    <label class="sel"><span>Motivo</span><select class="in" id="heCMot">${MOTIVOS_HE.map(m => `<option>${esc(m)}</option>`).join('')}</select></label>
-    <div class="sel"><span>Está cobrindo alguém? (opcional)</span>${campoBusca('heCob', '', ausentes, { placeholder: 'Quem faltou e ele está cobrindo', vazio: '—' })}</div>
-    <p class="muted small m0">Quando o fim é menor que o início, conta como virada para o dia seguinte.</p>`;
+    ${camposHE({ p: 'heC', heOrig: HE_ORIG })}
+    <div class="sel"><span>Está cobrindo alguém? (opcional)</span>${campoBusca('heCob', '', ausentes, { placeholder: 'Quem faltou e ele está cobrindo', vazio: '—' })}</div>`;
   formSheet('Hora extra hoje', esc(hojeTxt()), html, 'Salvar hora extra', async () => {
     const id = $('heQuem').value; const c = colabDe(id); if (!c) throw new Error('Escolha da lista quem fez a hora extra.');
-    const x = { ini: $('heCIni').value, fim: $('heCFim').value, int: 0, mot: $('heCMot').value, obs: '' };
-    const h = horasHE(x); if (h == null) throw new Error('Informe a hora que começou e a que terminou.'); if (h > 16) throw new Error('Mais de 16 horas de hora extra num dia: confira o horário.');
-    const orig = (document.querySelector('input[name="heOrigC"]:checked') || {}).value || 'DIKMA';
+    const { orig, hed: x } = lerHE('heC', { area: c.area });
     const k = chave(c); limpar(c, 'HE');
-    DB.setSit(k, 'HE'); DB.setSitExtra('he', k, orig); DB.setSitExtra('hed', k, { ...x, por: ME.uid, nome: ME.nome || ME.login || '', em: new Date().toISOString() });
+    DB.setSit(k, 'HE'); DB.setSitExtra('he', k, orig || null); DB.setSitExtra('hed', k, { ...x, por: ME.uid, nome: ME.nome || ME.login || '', em: new Date().toISOString() });
     const aus = $('heCob').value; if (aus && aus !== id) { removerCobertura(aus, TODAY); DB.setSitExtra('cob', aus + '|' + TODAY, id); }
-    DB.log(`${title(c.nome)} · hora extra ${TODAY.slice(8)}/${TODAY.slice(5, 7)} a pedido da ${HE_ORIG[orig]}${aus ? ` cobrindo ${title(nomeDe(aus))}` : ''}`, 'operacao');
+    DB.log(`${title(c.nome)} · hora extra ${TODAY.slice(8)}/${TODAY.slice(5, 7)}${orig ? ' a pedido da ' + HE_ORIG[orig] : ''} · ${textoHE(x)}${aus ? ` cobrindo ${title(nomeDe(aus))}` : ''}`, 'operacao');
     toast(`${curto(title(c.nome))}: hora extra salva`); render();
   });
+  ligarHE('heC');
 }
 
 // "mudar": as três opções da chamada e, para o resto (saída antecipada, treinamento...), a janela completa

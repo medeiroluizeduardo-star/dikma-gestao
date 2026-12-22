@@ -3039,3 +3039,6 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .org-gente small{color:var(--ink-3)}
 .org-acts{display:flex;justify-content:center;padding:0 0 var(--s3,12px)}
 @media (max-width:640px){.org-cx{width:calc(50% - 5px)}.org-cx[open]{width:100%}.org-topo{min-width:0;width:100%}}
+/* formulário único da hora extra (ui/form-he.js) */
+.he-mais summary{cursor:pointer;font-size:var(--t-12);color:var(--ink-3);padding:4px 0}
+.he-mais[open] summary{margin-bottom:6px}
