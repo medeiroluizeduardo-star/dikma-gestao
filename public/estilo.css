@@ -3042,3 +3042,13 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 /* formulário único da hora extra (ui/form-he.js) */
 .he-mais summary{cursor:pointer;font-size:var(--t-12);color:var(--ink-3);padding:4px 0}
 .he-mais[open] summary{margin-bottom:6px}
+.fpc-in.m12{min-width:560px}
+.fpc-qs.m12{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
+.fpc-qs.m12 .fpc-q{height:30px;font-size:var(--t-12)}
+.fpc-cab .fpc-qs span{font-size:var(--t-11);color:var(--ink-3);text-align:center;white-space:nowrap}
+.fpc-guia{background:var(--surface-2,#f3f4f6);border-radius:8px;padding:10px 12px;font-size:var(--t-12);line-height:1.5}
+.fpc-guia ol{padding-left:18px;margin-top:4px}
+.fpc-ver{display:flex;gap:4px}
+.fpc-resolver ul{padding-left:18px}.fpc-resolver .btn.link{padding:0;min-height:0;height:auto;font-weight:600;border:0;vertical-align:baseline}
+.opt.fpc-opconf{border-color:var(--critico)}
+.fpc-guia summary{cursor:pointer}
