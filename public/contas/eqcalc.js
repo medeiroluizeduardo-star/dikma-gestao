@@ -2,6 +2,7 @@
 // Reproduz as fórmulas da planilha CONTROLE DE EQUIPAMENTOS - COQUERIA (abas LANÇAMENTOS, PARADAS e CALC).
 // Sem dependências de tela: roda no navegador e no Node (usado para conferir os números com a planilha).
 import { comoEra } from './escala.js'; // troca de escala do operador: vale só a partir da data dela
+import { fimAdm } from './jornada.js'; // jornada nova do ADM (16/12/2026): vale só a partir da data dela
 
 const toMin = h => { if (!h) return null; const [a, b] = String(h).split(':').map(Number); return a * 60 + (b || 0); };
 const pdate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -27,7 +28,7 @@ export function criarCalc(cfg, cad, ext, prev) {
   const causaResp = new Map((cfg.causas || []).map(c => [c.causa, c.resp]));
   const feriadosSemOp = new Set((cfg.feriados || []).filter(f => f.semOp).map(f => f.data));
   const escalaDe = (op, data) => { const o = opMap.get(op); return ((o && data ? comoEra(o, data) : o) || {}).escala === '4x4' ? '4x4' : 'ADM'; };
-  const fimPadrao = (esc, data) => (esc === '4x4' ? T.x4Fim : dow(data) === 5 ? T.admFimSex : T.admFim);
+  const fimPadrao = (esc, data) => (esc === '4x4' ? T.x4Fim : fimAdm(data) || (dow(data) === 5 ? T.admFimSex : T.admFim));
 
   // Janela (horas previstas) de um lançamento — coluna JANELA H
   function janela(l) {
