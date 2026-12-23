@@ -1,6 +1,6 @@
 // Chamada do turno: a Escala do dia simplificada do líder (Operação › Escala). Só hoje e só as pessoas que trabalham
 // hoje nas áreas do líder, por turno. Cada pessoa tem Veio / Atrasou / Faltou; cada botão abre no máximo uma janela
-// com tudo o que precisa (atestado com foto/PDF, hora que chegou, motivo, quem cobre). Hora extra tem botão próprio,
+// com tudo o que precisa (atestado: só marca, o RH lança o documento; hora que chegou, motivo, quem cobre). Hora extra tem botão próprio,
 // numa janela só (quem, a pedido de quem, horário e quem está cobrindo). O envio ao RH só libera com todos marcados.
 // A Escala completa (semana, rotas, mover de rota, filtros) continua a um toque ("Ver a escala completa").
 // Contas: contas/chamada.js. Gravação: as mesmas da Escala do dia (situação, justificativa, cobertura, hora extra).
@@ -10,7 +10,6 @@ import { AUS_COBRIVEL } from '../contas/situacao.js';
 import { MOTIVOS_JUS, pedirJus, chipsMotivo, DICA_DETALHE } from '../ui/presenca.js';
 import { campoBusca } from '../ui/busca.js';
 import { etiqueta } from '../ui/padrao.js';
-import { abrirAtestado } from '../ui/atestado.js';
 import { DB, TODAY, esc, title, $ } from '../nucleo/base.js';
 import { ME, COLABS, SK, UI, isAdmin, perfil } from '../nucleo/estado.js';
 import { acoes } from '../nucleo/acoes.js';
@@ -22,7 +21,7 @@ import { camposHE, ligarHE, lerHE } from '../ui/form-he.js';
 import { estadoEf, podeEf } from '../contas/efetivo-dia.js';
 import { editaAdm } from '../contas/acessos.js';
 import { cardPontoLider } from './ponto-lider.js';
-import { equipeCheckin, editaDia, PER_NOME, lancarEfetivo, pedirEnvioEf, opcoesSubst, aplicarCobertura, salvarJusAt, diasAt } from './efetivo.js';
+import { equipeCheckin, editaDia, PER_NOME, lancarEfetivo, pedirEnvioEf, opcoesSubst, aplicarCobertura, salvarJusAtSimples } from './efetivo.js';
 
 const DIA_SEM = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const hojeTxt = () => { const [a, m, d] = TODAY.split('-'); return `${DIA_SEM[new Date(+a, +m - 1, +d).getDay()]}, ${d}/${m}`; };
@@ -51,7 +50,7 @@ function rotuloMarcado(c, e) {
   if (e.tipo === 'veio') return ['Veio', 'ok'];
   if (e.tipo === 'atrasou') return [`Atrasou${j && j.chegada ? ' · ' + j.chegada : ''}${j ? '' : ' · falta o motivo'}`, 'atencao'];
   if (e.tipo === 'faltou') return [`Faltou${j ? ' · ' + j.mot : ' · falta o motivo'}${cob ? ' · coberto por ' + curto(nomeDe(cob)) : ''}`, 'critico'];
-  if (e.tipo === 'atestado') return [`Atestado${j && j.at ? '' : ' · falta lançar'}${cob ? ' · coberto por ' + curto(nomeDe(cob)) : ''}`, 'critico'];
+  if (e.tipo === 'atestado') return [`Atestado${cob ? ' · coberto por ' + curto(nomeDe(cob)) : ''}`, 'critico'];
   if (e.tipo === 'he') return [`Hora extra${inf.he ? ' · ' + HE_ORIG[inf.he] : ''}${inf.hed ? ' · ' + textoHE(inf.hed) : ''}`, 'info'];
   return [SIT_NOME[e.cod] || e.cod, 'neutro'];
 }
@@ -121,13 +120,13 @@ function marcarAtraso(c) {
 }
 
 // Faltou: uma janela com "tem atestado?", motivo (sem atestado) e quem cobre (opcional).
-// Com atestado, segue para o formulário do atestado (foto ou PDF, quantos dias) e grava tudo junto.
+// Com atestado, só marca AT hoje (e quem cobre, se escolheu): o documento (foto, dias) o RH lança em Atestados e declarações.
 function marcarFalta(c) {
   const k = chave(c); const j0 = DB.sitInfo(k).jus; const oc = ocorrOpc(c, 'FT');
   const ms = MOTIVOS_JUS.FT;
   const html = `<p class="q m0"><b>Trouxe atestado?</b></p>
     <div class="mchips chat"><label class="mchip"><input type="radio" name="chAt" value="sim"><span>Sim, tem atestado</span></label><label class="mchip"><input type="radio" name="chAt" value="nao" checked><span>Não</span></label></div>
-    <div id="chAtSim" hidden><p class="muted small m0">Ao salvar, abre o atestado para tirar a foto ou anexar o PDF e dizer quantos dias.</p></div>
+    <div id="chAtSim" hidden><p class="muted small m0">Fica marcado como atestado hoje. O atestado em si (foto, dias) é com o RH.</p></div>
     <div id="chAtNao"><div class="sj-lab">Motivo da falta (pode ficar para depois)</div>${chipsMotivo('chMot', ms, j0 && j0.cod === 'FT' ? j0.mot : '')}
       <label class="sel"><span>Detalhe (opcional; obrigatório em "Outro")</span><input class="in" id="chObs" maxlength="300" placeholder="${esc(DICA_DETALHE.FT)}" value="${esc(j0 && j0.cod === 'FT' ? j0.obs || '' : '')}"></label>
       ${oc ? `<label class="switch"><input type="checkbox" id="chOc"><span>Registrar também como ocorrência na ficha</span></label><label class="sel" id="chOcBox" hidden><span>Tipo de ocorrência</span><select class="in" id="chOcTipo">${oc.tipos.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>` : ''}</div>
@@ -138,13 +137,10 @@ function marcarFalta(c) {
     const sid = $('chSub').value; const heOrig = (document.querySelector('input[name="chHeo"]:checked') || {}).value || 'DIKMA';
     const cobrir = dias => { if (!sid) return; const { r, s, feitos } = aplicarCobertura(c, TODAY, dias, sid, heOrig); if (feitos.length) setTimeout(() => horarioHE({ ...s, id: r.id }, feitos, () => render(), r.k), 350); };
     if (sim) {
-      // a falta só é gravada quando o atestado é salvo (cancelar o atestado não muda nada)
-      setTimeout(() => abrirAtestado({ c, conj: SK, dt: TODAY, aoSalvar: (x, it) => {
-        const dias = diasAt(it);
-        dias.forEach(d => { const kk = c.id + '|' + d; DB.setSit(kk, 'AT'); DB.setSitExtra('he', kk, null); DB.setSitExtra('hed', kk, null); });
-        salvarJusAt(c, dias, x); cobrir(dias);
-        DB.log(`${title(c.nome)} · chamada: atestado${dias.length > 1 ? ` (${dias.length} dias)` : ''}`, 'operacao'); render();
-      } }), 30);
+      limpar(c, 'AT'); DB.setSit(k, 'AT');
+      if (!(j0 && j0.cod === 'AT' && j0.at)) salvarJusAtSimples(c, [TODAY]);
+      cobrir([TODAY]);
+      DB.log(`${title(c.nome)} · chamada: atestado`, 'operacao'); render();
       return;
     }
     const obs = ($('chObs').value || '').replace(/\s+/g, ' ').trim().slice(0, 300); const mot = (document.querySelector('input[name="chMot"]:checked') || {}).value || '';
@@ -155,7 +151,7 @@ function marcarFalta(c) {
     cobrir([TODAY]);
     DB.log(`${title(c.nome)} · chamada: faltou`, 'operacao'); render();
   });
-  const troca = () => { const sim = (document.querySelector('input[name="chAt"]:checked') || {}).value === 'sim'; $('chAtSim').hidden = !sim; $('chAtNao').hidden = sim; const b = document.querySelector('#fSheet [type=submit]'); if (b) b.textContent = sim ? 'Próximo: o atestado' : 'Salvar'; };
+  const troca = () => { const sim = (document.querySelector('input[name="chAt"]:checked') || {}).value === 'sim'; $('chAtSim').hidden = !sim; $('chAtNao').hidden = sim; const b = document.querySelector('#fSheet [type=submit]'); if (b) b.textContent = 'Salvar'; };
   document.querySelectorAll('input[name="chAt"]').forEach(i => i.addEventListener('change', troca));
   const ocb = $('chOc'); if (ocb) ocb.addEventListener('change', () => { $('chOcBox').hidden = !ocb.checked; });
   const mostrarHe = () => { const o = opcoesSubst(c, TODAY)().find(x => x.v === $('chSub').value); $('chSubHe').hidden = !(o && /vira hora extra/.test(o.tag)); };
