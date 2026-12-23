@@ -1085,6 +1085,53 @@ function inspExemplo() {
   return l.map(([n, tipo, A, local, rs, obs], i) => { const data = dia(n); const itens = it(tipo, rs, obs); return { id: 'sp' + i, tipo, data, mes: data.slice(0, 7), ...A, local, itens, nota: notaInsp(itens), obs: '', ...TEC, em: ms(data, 8 + i) }; });
 }
 // O que a pessoa lê da Segurança: o que a Segurança dá a ela e, nos Indicadores, os registros dos conjuntos do escopo.
+// Cartão de Segurança (demonstração): 3 cartões de exemplo (nomes fictícios) e rascunhos esperando conferência.
+const CARTOES_DEMO = { demoabcdefg2: { n: 'Carlos', conj: 'patio' }, demoabcdefg3: { n: 'Rafael', conj: 'patio' }, demoabcdefg4: { n: 'Marcos', conj: 'bateria' } };
+function cartExemplo() {
+  const h = today(); const ont = add(h, -1); const ms = (d, hh) => new Date(`${d}T${hh}:00`).getTime();
+  return [
+    { id: 'sk1', cod: 'demoabcdefg2', n: 'Carlos', tipo: 'cartao', conj: 'patio', data: h, mes: h.slice(0, 7), hora: '08:10', area: 'PÁTIO DE CARVÃO', local: 'CORREIA C5613A', desc: 'Parei a limpeza da correia porque o bloqueio não estava feito.', extra: 'Pedir o bloqueio ao eletricista antes de começar.', st: 'pendente', nf: 0, por: '', em: ms(h, '08:10') },
+    { id: 'sk2', cod: 'demoabcdefg3', n: 'Rafael', tipo: 'anom', conj: 'patio', data: ont, mes: ont.slice(0, 7), hora: '14:30', area: 'PÁTIO DE CARVÃO', local: 'PREPARAÇÃO - PENEIRAS', desc: 'Guarda-corpo solto perto da peneira 2.', extra: 'Alguém pode cair.', st: 'pendente', nf: 0, por: '', em: ms(ont, '14:30') },
+    { id: 'sk3', cod: 'demoabcdefg2', n: 'Carlos', tipo: 'evv', conj: 'patio', data: ont, mes: ont.slice(0, 7), hora: '10:05', area: '', local: '', desc: 'Isolou a área antes de lavar o piso, sem ninguém pedir.', extra: '', cat: 'Fez o bloqueio ou o isolamento', ac: 'demoabcdefg3', an: 'Rafael', st: 'pendente', nf: 0, por: '', em: ms(ont, '10:05') }
+  ];
+}
+const LSC = 'coqueria-demo-cartao-v1';
+function cartaoDemo() {
+  let x; try { x = JSON.parse(localStorage.getItem(LSC) || 'null'); } catch (e) { x = null; }
+  if (!x || !x.pub) x = { pub: Object.fromEntries(Object.entries(CARTOES_DEMO).map(([k, v]) => [k, { ...v, s: false, a: true }])), pin: {} };
+  return x;
+}
+const cartaoGuardar = x => { try { localStorage.setItem(LSC, JSON.stringify(x)); } catch (e) { /* sem espaço */ } };
+const segcartFotos = new Map();
+export async function cartaoPub(cod) { return cartaoDemo().pub[cod] || null; }
+export async function cartaoCriarSenha(cod, h) {
+  const x = cartaoDemo(); const p = x.pub[cod];
+  if (!p || p.a === false || x.pin[cod]) throw Object.assign(new Error('negado'), { code: 'permission-denied' });
+  x.pin[cod] = h; p.s = true; cartaoGuardar(x);
+}
+// As mesmas conferências das regras do banco: cartão ativo, senha certa e o cartão do colega ativo.
+export async function cartaoEnviar(item, foto) {
+  const x = cartaoDemo(); const p = x.pub[item.cod];
+  const ok = p && p.a !== false && x.pin[item.cod] && x.pin[item.cod] === item.ph && item.conj === (p.conj || '') && (item.tipo !== 'evv' || (x.pub[item.ac] && x.pub[item.ac].a !== false && item.ac !== item.cod));
+  if (!ok) throw Object.assign(new Error('negado'), { code: 'permission-denied' });
+  iniciarSeg(); const id = segId('sk'); const { ph, ...resto } = item;
+  SEG.cart.push({ ...resto, id, nf: foto ? 1 : 0, por: '', em: Date.now() }); if (foto) segcartFotos.set(id, foto);
+  segCh(); return id;
+}
+export function segCartNovo(item) { iniciarSeg(); const id = segId('sk'); SEG.cart.push({ ...item, id, por: me.uid, porNome: me.nome || me.login || '', em: Date.now() }); segCh(); return id; }
+export async function segCartConferir(id, campos) { const i = SEG.cart.findIndex(x => x.id === id); if (i >= 0) { const { ph, ...r } = SEG.cart[i]; SEG.cart[i] = { ...r, ...campos, conf: { uid: me.uid, nome: me.nome || me.login || '', em: new Date().toISOString() } }; } segCh(); }
+export async function segCartFoto(id) { return segcartFotos.get(id) || null; }
+export function cartaoPubWatch() { const x = cartaoDemo(); cache.cartaopub = { loaded: true, d: x.pub }; }
+export function cartaoGerar(cod, dados, pub, antigos = []) {
+  puExemplos(); cache.crachas ||= { loaded: true, d: {} }; const x = cartaoDemo();
+  for (const v of antigos) { if (cache.crachas.d[v]) cache.crachas.d[v].ativo = false; if (x.pub[v]) x.pub[v].a = false; }
+  cache.crachas.d[cod] = { id: cod, ...dados, ativo: true }; x.pub[cod] = { ...pub }; cartaoGuardar(x); cache.cartaopub = { loaded: true, d: x.pub }; changed(); return Promise.resolve();
+}
+export function cartaoLiberar(cod, dados, pub) {
+  const x = cartaoDemo(); if (cache.crachas && cache.crachas.d[cod]) Object.assign(cache.crachas.d[cod], dados);
+  x.pub[cod] = { ...(x.pub[cod] || {}), ...pub }; cartaoGuardar(x); cache.cartaopub = { loaded: true, d: x.pub }; changed(); return Promise.resolve();
+}
+export function cartaoZerarSenha(cod) { const x = cartaoDemo(); delete x.pin[cod]; if (x.pub[cod]) x.pub[cod].s = false; cartaoGuardar(x); cache.cartaopub = { loaded: true, d: x.pub }; changed(); return Promise.resolve(); }
 const veSegMock = r => veRegSeg(me, r) || conjsInd(me).includes(r.conj);
 function iniciarSeg() {
   if (SEG) return;
@@ -1092,13 +1139,14 @@ function iniciarSeg() {
   if (!SEG || !Array.isArray(SEG.inter)) { SEG = segExemplo(); segPersist(); }
   if (!Array.isArray(SEG.cartao)) { SEG.cartao = cartoesExemplo(); segPersist(); }
   if (!Array.isArray(SEG.insp)) { SEG.insp = inspExemplo(); segPersist(); }
+  if (!Array.isArray(SEG.cart)) { SEG.cart = cartExemplo(); segPersist(); }
   segVer++;
 }
 Object.defineProperty(cache, 'seg', {
   get: () => {
-    if (!SEG) return { on: false, loaded: false, cfg: null, cfgLoaded: false, inter: [], anom: [], cartao: [], insp: [], meses: new Set(), v: 0 };
+    if (!SEG) return { on: false, loaded: false, cfg: null, cfgLoaded: false, inter: [], anom: [], cartao: [], insp: [], cart: [], meses: new Set(), v: 0 };
     const k = segVer + '|' + (me ? me.uid : '');
-    if (segMemo.k !== k) segMemo = { k, v: { on: true, loaded: true, cfg: SEG.cfg, cfgLoaded: true, inter: SEG.inter.filter(veSegMock), anom: SEG.anom.filter(veSegMock), cartao: SEG.cartao.filter(veSegMock), insp: SEG.insp.filter(veSegMock), meses: new Set(), v: segVer } };
+    if (segMemo.k !== k) segMemo = { k, v: { on: true, loaded: true, cfg: SEG.cfg, cfgLoaded: true, inter: SEG.inter.filter(veSegMock), anom: SEG.anom.filter(veSegMock), cartao: SEG.cartao.filter(veSegMock), insp: SEG.insp.filter(veSegMock), cart: (SEG.cart || []).filter(veSegMock), meses: new Set(), v: segVer } };
     return segMemo.v;
   },
   enumerable: false

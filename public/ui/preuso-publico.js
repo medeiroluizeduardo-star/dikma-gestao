@@ -41,6 +41,8 @@ export function consultaPublica(aoCarregar) {
   if (C.carregando) return '<div class="pu-pub" role="status"><p class="muted m0">Consultando o pré-uso…</p></div>';
   if (C.erro) return `<div class="pu-pub" role="alert"><p class="m0"><b>${esc(C.erro)}</b></p></div>`;
   const p = C.r; const st = PU.situacaoPublica(p, Date.now());
+  // Crachá de quem nunca fez pré-uso (o mesmo cartão serve para a segurança, 23/12/2026): nada a mostrar aqui.
+  if (a.c && !p) return '';
   const quem = a.c ? (p && p.op ? `Operador <b>${esc(title(p.op))}</b>` : 'Crachá do pré-uso') : `Equipamento <b class="mono">${esc(a.eq)}</b>`;
   const linha = (k, v) => `<div class="pu-pub-l"><span class="muted">${k}</span><span>${v}</span></div>`;
   const corpo = p && st !== 'pendente'

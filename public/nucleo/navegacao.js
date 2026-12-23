@@ -106,6 +106,8 @@ export const VIEWS = [
   { id: 'sginter', nome: 'Interações', ic: 'conversa', grp: 'Registros', mod: 'seguranca', sup: true, tela: 'SG' },
   { id: 'sganom', nome: 'Anomalias', ic: 'anomalia', grp: 'Registros', mod: 'seguranca', sup: true, tela: 'SG' },
   { id: 'sgcartao', nome: 'Cartão Amarelo', ic: 'cartao', grp: 'Registros', mod: 'seguranca', sup: true, tela: 'SG' },
+  // Cartão de Segurança com QR (23/12/2026): caixa de entrada do que chega pelo cartão, Eu vi você e os cartões (telas/cartao-seg.js).
+  { id: 'sgcart', nome: 'Cartão de segurança', ic: 'qr', grp: 'Registros', mod: 'seguranca', sup: true, tela: 'CS' },
   // Inspeções de 5S, segurança e da área (telas/inspecoes.js; vieram do Campo do Meu painel). Não OK vira anomalia.
   // Consulta do pré-uso dos equipamentos para quem faz interação e inspeção (a mesma tela da Operação, só leitura).
   { id: 'segpreuso', nome: 'Pré-uso dos equipamentos', ic: 'ok', grp: 'Registros', mod: 'seguranca', req: () => !!perfil('seguranca'), tela: 'PU' },
@@ -211,6 +213,7 @@ export const SUB_S = {
   sganom: 'O que pede atenção agora e a fila das anomalias: situação, responsável e prazo',
   sginsp: '5S, segurança e limpeza da área, com nota: o que estiver Não OK vira anomalia na fila',
   sgcartao: 'Direito ao Trabalho Seguro: cartões dados em campo e a validação do líder ou da segurança',
+  sgcart: 'O que os colaboradores registram pelo cartão com QR, o "Eu vi você fazendo certo" e os cartões',
   sgpainel: 'Os números do mês, a evolução, as áreas e os treinamentos',
   sgconfig: 'Áreas, tipos de atividade, regimes e desvios dos formulários',
   sespainel: 'Prioridades, ações, planejamento, inspeções e caminhadas, com filtros',

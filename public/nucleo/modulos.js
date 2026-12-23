@@ -17,7 +17,7 @@ import { render, schedule, isMobile } from '../ui/shell.js';
 // Criadas por inicio.js (PES, AV) ou quando o arquivo da tela chega (EQ, AD, GE). Os outros arquivos leem estas variáveis.
 export let PES = null, AV = null, EQ = null, AD = null, GE = null, SG = null;
 // Telas que quase ninguém abre, baixadas só quando abertas: configurações da Administração (CF), e Resumos (RE).
-let PU = null, SE = null, QZ = null, CF = null, RE = null, CO = null, IC = null, MD = null, AG = null, PR = null, FN = null, OM = null, OI = null, FP = null, AT = null, EM = null, RC = null;
+let PU = null, SE = null, QZ = null, CF = null, RE = null, CO = null, IC = null, MD = null, AG = null, PR = null, FN = null, OM = null, OI = null, FP = null, AT = null, EM = null, RC = null, CS = null;
 
 // Pessoas e Avisos no celular (antes de abrir o link recebido).
 export function criarModulos() {
@@ -53,6 +53,8 @@ const CARGA = {
   AG: () => import('../telas/agenda.js').then(m => { AG = m; }),
   // RC: Gestão › Reconhecimento (pontos do mês da folha, ranking e destaques)
   RC: () => import('../telas/reconhecimento.js').then(m => { RC = m; }),
+  // CS: SESMT e Segurança › Cartão de segurança (caixa de entrada do cartão com QR, Eu vi você, cartões)
+  CS: () => import('../telas/cartao-seg.js').then(m => { CS = m; }),
   // EM: Gestão › Escala do mês (quadro por rota)
   EM: () => import('../telas/escala-mes.js').then(m => { EM = m; }),
   // PR: Administração › Processos e rotina (rotina do analista)
@@ -77,7 +79,7 @@ const CARGA = {
   PU: () => import('../telas/preuso.js').then(m => { PU = m; }),
   GE: () => import('../telas/gestao.js').then(m => { GE = m.criarGestao({ podeItem: id => podeItem(id, 'gestao'), PES, get ME() { return meEm('gestao'); }, DB, esc, title, I, sheet, formSheet, toast, showErr, render: () => render(), isAdmin: () => admDe('fichas'), prepararFoto, framed, UI }); })
 };
-const pronto = { PU: () => PU, SE: () => SE, RC: () => RC, EM: () => EM, QZ: () => QZ, AT: () => AT, AG: () => AG, OM: () => OM, OI: () => OI, FN: () => FN, PR: () => PR, MD: () => MD, IC: () => IC, EQ: () => EQ, AD: () => AD, GE: () => GE, SG: () => SG, CF: () => CF, RE: () => RE, CO: () => CO, FP: () => FP };
+const pronto = { CS: () => CS, PU: () => PU, SE: () => SE, RC: () => RC, EM: () => EM, QZ: () => QZ, AT: () => AT, AG: () => AG, OM: () => OM, OI: () => OI, FN: () => FN, PR: () => PR, MD: () => MD, IC: () => IC, EQ: () => EQ, AD: () => AD, GE: () => GE, SG: () => SG, CF: () => CF, RE: () => RE, CO: () => CO, FP: () => FP };
 const pedidos = {};
 // Baixa (uma vez só) o arquivo da tela; quando chega, a tela é redesenhada. Devolve uma promessa.
 export function carregarModulo(k) {

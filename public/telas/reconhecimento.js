@@ -8,6 +8,7 @@ import { PONTOS, COMO_PONTUA, TIPOS_DESTAQUE, DESC_MAX, DESEMPATE, SELOS, compet
   faltasDe, proximoSelo, distribSelos, origemPontos, porArea, porCargo, atencao, posicoesAnteriores, posNaArea, diasParaFechar,
   donosSeg, ocorrDaPessoa, REG_AUTO, REG_MAX, regulamentoPadrao, regulamentoDe, conferirRegulamento, editaRegulamento } from '../contas/reconhecimento.js';
 import { CODIGOS } from '../contas/situacao.js';
+import { evvValidos, partesEvv } from '../contas/cartao-seg.js';
 import { melhoriasDoPeriodo } from '../contas/melhorias.js';
 import { AREA_S, SETS, foraDaCoqueria } from '../contas/cal.js';
 import { sitDia, desligadoDe } from '../calc/presenca.js';
@@ -56,7 +57,7 @@ function segDoPeriodo(comp, ini, fim) {
   if (DB.segWatch) DB.segWatch(mesesDaComp(comp));
   // Qualquer conjunto: o registro é da pessoa (matrícula ou nome), não do lugar onde foi feito.
   const dentro = r => r && r.data >= ini && r.data <= fim;
-  const linha = (r, tipo) => ({ mat: r.mat != null ? String(r.mat) : '', resp: r.resp || '', comunic: r.comunic || '', porNome: r.porNome || '', dt: r.data, tipo, conj: r.conj || '', area: r.area || '' });
+  const linha = (r, tipo) => ({ mat: r.mat != null ? String(r.mat) : '', resp: r.resp || '', comunic: r.comunic || '', porNome: r.porNome || '', orig: r.orig || '', dt: r.data, tipo, conj: r.conj || '', area: r.area || '' });
   return [
     ...(s.inter || []).filter(dentro).map(r => linha(r, 'Interação')),
     // anomalia que saiu de uma inspeção já conta pela inspeção
@@ -64,6 +65,15 @@ function segDoPeriodo(comp, ini, fim) {
     ...(s.insp || []).filter(dentro).map(r => linha(r, 'Inspeção')),
     ...(s.cartao || []).filter(r => dentro(r) && r.status === 'validado').map(r => linha(r, 'Cartão Amarelo'))
   ];
+}
+// "Eu vi você fazendo certo" (Cartão de Segurança) confirmados no período, sem repetir a dupla: um registro para quem
+// recebeu (rec) e outro para quem deu (deu), no formato que donosSeg entende (mat + resp). null = sem a Segurança.
+function evvDoPeriodo(ini, fim) {
+  const s = DB.cache.seg; if (!s || !s.on) return null;
+  const l = evvValidos((s.cart || []).filter(r => r && r.data >= ini && r.data <= fim));
+  const rec = [], deu = [];
+  for (const r of l) { const { de, para } = partesEvv(r); rec.push({ mat: para.mat || '', resp: para.nome || '', dt: r.data, cat: r.cat || '', de: title(de.nome || '') }); if (de.nome) deu.push({ mat: de.mat || '', resp: de.nome, dt: r.data, para: title(para.nome || '') }); }
+  return { rec, deu };
 }
 // Ocorrências das Fichas de acompanhamento; null = sem as Fichas.
 function ocorrDoPeriodo(ini, fim) {
@@ -118,6 +128,7 @@ function calcular(comp) {
   const dias = []; for (let d = ini; d <= ate; d = mais1(d)) dias.push(d);
   // donos dos registros da Segurança entre as pessoas do conjunto (nome abreviado só vale se for de uma pessoa só)
   const donos = seg ? donosSeg(seg, COLABS) : null;
+  const ev = evvDoPeriodo(ini, ate); const evR = ev ? donosSeg(ev.rec, COLABS).por : null, evD = ev ? donosSeg(ev.deu, COLABS).por : null;
   const lista = pessoasVisiveis(ini).map(c => {
     const ds = dias.map(dt => { const v = sitDia(c, dt).v; return { dt, v, jus: v === 'FT' ? (DB.sitInfo(c.id + '|' + dt, SK) || {}).jus : null }; });
     const mat = c.mat != null && c.mat !== '' ? String(c.mat) : '';
@@ -127,7 +138,8 @@ function calcular(comp) {
       melhorias: mlPor.get(String(c.id)) || [],
       seg: donos ? donos.por.get(String(c.id)) || [] : null,
       ocorr: oc ? ocorrDaPessoa(oc, c) : null,
-      destaques: dest.filter(d => d.cid === String(c.id))
+      destaques: dest.filter(d => d.cid === String(c.id)),
+      evv: ev ? { rec: evR.get(String(c.id)) || [], deu: evD.get(String(c.id)) || [] } : null
     });
     return { c, nome: title(c.nome || ''), area: c.area, rota: c.rota || '', func: c.funcao || '', mat, ...r };
   });
@@ -254,7 +266,7 @@ function vRanking(D) {
   const soma = (x, ks) => x.itens.filter(i => ks.includes(i.k)).reduce((s, i) => s + i.p, 0);
   const cel = n => (n ? `<span class="rc-n ${n > 0 ? 'pos' : 'neg'}">${pts(n)}</span>` : '<span class="muted">—</span>');
   const ls = rk.map(x => [`<b>${x.pos}</b>`, ...(pa ? [varPos(x)] : []), `<button type="button" class="rc-lnk" data-act="rcVer" data-id="${esc(x.c.id)}"><b>${esc(x.nome)}</b></button> ${seloTag(x.total)}<br><span class="muted small">${esc(nomeArea(x.area))}${x.rota ? ' · ' + esc(x.rota) : ''}${x.func ? ' · ' + esc(title(x.func)) : ''}</span>`,
-    cel(soma(x, ['semFalta', 'plena', 'falta'])), cel(soma(x, ['exec', 'melhoria', 'seg'])), cel(soma(x, ['destaque', 'fichaRec', 'ficha'])), `<b class="mono">${x.total}</b>`]);
+    cel(soma(x, ['semFalta', 'plena', 'falta'])), cel(soma(x, ['exec', 'melhoria', 'seg', 'evv', 'evvDeu'])), cel(soma(x, ['destaque', 'fichaRec', 'ficha'])), `<b class="mono">${x.total}</b>`]);
   h += tabela(cols, ls, { rotulo: 'Ranking' });
   if (pa) h += `<p class="muted small">Mês ant.: quantas posições subiu (▲) ou caiu (▼) em relação à ${esc(nomeComp(ant.comp).replace(/ \(.*$/, '').replace(/^Folha/, 'folha'))}.</p>`;
   h += `<p class="muted small">Selos: ${SELOS.map(([, t, m]) => `${t} a partir de ${m} pontos`).join(' · ')}.</p>`;

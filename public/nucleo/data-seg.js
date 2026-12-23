@@ -2,7 +2,7 @@
 // Separado de data.js, que reexporta as funções públicas daqui: as telas continuam usando DB.segNovo etc.
 // startSeg (abrir as escutas), pararSeg (fechar ao sair) e novoSeg (cache vazio) são só para data.js.
 // O estado da conexão (banco, quem entrou, cache, avisos à tela) vem de data.js › interno, lido na hora de cada chamada.
-import { doc, setDoc, updateDoc, collection, query, where, writeBatch, serverTimestamp } from '../vendor/firebase.js';
+import { doc, setDoc, updateDoc, getDoc, collection, query, where, writeBatch, serverTimestamp, deleteField } from '../vendor/firebase.js';
 import { today, addMonth } from '../contas/cal.js';
 import { conjsInd } from '../contas/acessos.js';
 import { veTudoSeg, registraSeg, supConjs, fotosDoReg } from '../contas/segcalc.js';
@@ -12,13 +12,13 @@ import { interno as I } from './data.js';
 // Lido por mês (o atual e o anterior; a tela pede outros) e, à parte, todas as anomalias ainda em aberto.
 // As regras só deixam ler o que é da pessoa: quem só registra pede os próprios (por == uid); o supervisor, os da área
 // dele (conj); quem vê tudo, sem filtro. Cada consulta fica numa lista própria e o cache junta tudo.
-export function novoSeg() { return { on: false, loaded: false, cfg: null, cfgLoaded: false, inter: [], anom: [], cartao: [], insp: [], meses: new Set(), v: 0 }; }
+export function novoSeg() { return { on: false, loaded: false, cfg: null, cfgLoaded: false, inter: [], anom: [], cartao: [], insp: [], cart: [], meses: new Set(), v: 0 }; }
 let segOn = false; const segSubs = new Map(), segRes = new Map(); let segIniciais = [];
 const segDoc = d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, em: x.em && x.em.toMillis ? x.em.toMillis() : (+x.em || Date.now()) }; };
 function segJuntar() {
-  const inter = {}, anom = {}, cartao = {}, insp = {};
-  for (const [k, l] of segRes) { const alvo = k.startsWith('seginter') ? inter : k.startsWith('segcartao') ? cartao : k.startsWith('seginsp') ? insp : anom; for (const x of l) alvo[x.id] = x; }
-  I.cache.seg.inter = Object.values(inter); I.cache.seg.anom = Object.values(anom); I.cache.seg.cartao = Object.values(cartao); I.cache.seg.insp = Object.values(insp);
+  const inter = {}, anom = {}, cartao = {}, insp = {}, cart = {};
+  for (const [k, l] of segRes) { const alvo = k.startsWith('seginter') ? inter : k.startsWith('segcartao') ? cartao : k.startsWith('seginsp') ? insp : k.startsWith('segcart|') ? cart : anom; for (const x of l) alvo[x.id] = x; }
+  I.cache.seg.inter = Object.values(inter); I.cache.seg.anom = Object.values(anom); I.cache.seg.cartao = Object.values(cartao); I.cache.seg.insp = Object.values(insp); I.cache.seg.cart = Object.values(cart);
   I.cache.seg.loaded = segIniciais.every(k => segRes.has(k)); I.cache.seg.v++; I.changed();
 }
 function segOuvir(key, q) {
@@ -42,13 +42,15 @@ export function startSeg() {
   for (const st of ['aberta', 'tratamento']) filtrosSeg().forEach((f, i) => { const k = `seganom|${st}|${i}`; segIniciais.push(k); segOuvir(k, query(collection(I.db, 'seganom'), where('status', '==', st), ...f)); });
   // Cartões Amarelos ainda sem validação (de qualquer mês)
   filtrosSeg().forEach((f, i) => { const k = `segcartao|pendente|${i}`; segIniciais.push(k); segOuvir(k, query(collection(I.db, 'segcartao'), where('status', '==', 'pendente'), ...f)); });
+  // Cartão de Segurança: rascunhos ainda sem conferência (de qualquer mês)
+  filtrosSeg().forEach((f, i) => { segOuvir(`segcart|pendente|${i}`, query(collection(I.db, 'segcart'), where('st', '==', 'pendente'), ...f)); });
   segWatch([addMonth(m, -1), m], true);
 }
 export function segWatch(meses, inicial) {
   if (!I.db || !I.me || !segOn) return;
   for (const m of new Set(meses.filter(Boolean))) {
     if (I.cache.seg.meses.has(m)) continue; I.cache.seg.meses.add(m);
-    for (const col of ['seginter', 'seganom', 'segcartao', 'seginsp']) filtrosSeg().forEach((f, i) => { const k = `${col}|${m}|${i}`; if (inicial) segIniciais.push(k); segOuvir(k, query(collection(I.db, col), where('mes', '==', m), ...f)); });
+    for (const col of ['seginter', 'seganom', 'segcartao', 'seginsp', 'segcart']) filtrosSeg().forEach((f, i) => { const k = `${col}|${m}|${i}`; if (inicial) segIniciais.push(k); segOuvir(k, query(collection(I.db, col), where('mes', '==', m), ...f)); });
   }
 }
 // Novo registro com as fotos: tudo num lote só. Sem sinal, fica na fila do aparelho (inclusive as fotos) e sobe
@@ -102,4 +104,73 @@ export const segSalvarCfg = cfg => I.track(setDoc(doc(I.db, 'config', 'seguranca
 // Ao sair: fecha as escutas e esvazia o cache da Segurança.
 export function pararSeg() {
   for (const f of segSubs.values()) { try { f(); } catch (e) { /* já fechado */ } } segSubs.clear(); segRes.clear(); segOn = false; segIniciais = []; I.cache.seg = novoSeg();
+}
+
+// ---------- Cartão de Segurança com QR (23/12/2026; contas/cartao-seg.js) ----------
+// Sem login (página do cartão): lê o documento público daquele código, cria a senha e envia o rascunho.
+const ESPERA_MS = 20000; // sem resposta do banco em 20 s: avisa (sem sinal) em vez de ficar parado
+const comPrazo = p => Promise.race([p, new Promise((_, n) => setTimeout(() => n(Object.assign(new Error('sem sinal'), { code: 'unavailable' })), ESPERA_MS))]);
+export async function cartaoPub(cod) { const s = await getDoc(doc(I.db, 'cartaopub', cod)); return s.exists() ? s.data() : null; }
+export function cartaoCriarSenha(cod, h) {
+  const b = writeBatch(I.db);
+  b.set(doc(I.db, 'segpin', cod), { h, em: serverTimestamp() });
+  b.update(doc(I.db, 'cartaopub', cod), { s: true });
+  return comPrazo(b.commit());
+}
+// item = rascunho conferido (contas/cartao-seg.js › conferirRascunho) + ph e conj; foto = dados (JPEG) ou ''.
+export function cartaoEnviar(item, foto) {
+  const r = doc(collection(I.db, 'segcart')); const b = writeBatch(I.db);
+  b.set(r, { ...item, nf: foto ? 1 : 0, por: '', em: serverTimestamp() });
+  if (foto) b.set(doc(I.db, 'segcartfoto', r.id), { conj: item.conj, dados: foto, em: serverTimestamp() });
+  return comPrazo(b.commit()).then(() => r.id);
+}
+// Com login: "Eu vi você" lançado pela tela (escolhendo o colega no cadastro).
+export function segCartNovo(item) {
+  const r = doc(collection(I.db, 'segcart'));
+  I.track(setDoc(r, { ...item, por: I.me.uid, porNome: I.me.nome || I.me.login || '', em: serverTimestamp() }));
+  return r.id;
+}
+// Conferência do rascunho: { st, mot?, ref?, dono?, alvo? }. O ph sai do documento.
+export function segCartConferir(id, campos) {
+  const atual = (I.cache.seg.cart || []).find(x => x.id === id);
+  if (atual) { Object.assign(atual, campos); delete atual.ph; I.cache.seg.v++; I.changed(); }
+  return I.track(updateDoc(doc(I.db, 'segcart', id), { ...campos, ph: deleteField(), conf: { uid: I.me.uid, nome: I.me.nome || I.me.login || '', em: new Date().toISOString() } }));
+}
+export async function segCartFoto(id) { const s = await getDoc(doc(I.db, 'segcartfoto', id)); return s.exists() ? s.data().dados : null; }
+// Gestão dos cartões: documentos públicos de todos (lista) e gerar, trocar, liberar e zerar a senha.
+let pubSub = null;
+export function cartaoPubWatch() {
+  if (!I.me || pubSub) return;
+  I.cache.cartaopub = { d: {}, loaded: false };
+  pubSub = I.onSnapshot(collection(I.db, 'cartaopub'), qs => { const d = {}; qs.forEach(x => { d[x.id] = x.data(); }); I.cache.cartaopub = { d, loaded: true }; I.changed(); },
+    e => { I.cache.cartaopub = { d: {}, loaded: true, erro: e.code || e.message || 'erro' }; I.changed(); });
+  I.dataSubs.push(() => { if (pubSub) pubSub(); pubSub = null; });
+}
+// Cartão novo (gerar ou "perdeu"): desliga os antigos da pessoa e cria o novo com o documento público.
+// dados = { nome, mat, cid, conj }; antigos = [códigos].
+export function cartaoGerar(cod, dados, pub, antigos = []) {
+  const b = writeBatch(I.db); const quem = { por: I.me.uid, porNome: I.me.nome || I.me.login || '', em: serverTimestamp(), atualizadoEm: serverTimestamp(), atualizadoPor: I.me.uid };
+  for (const v of antigos) { b.update(doc(I.db, 'crachas', v), { ativo: false, atualizadoEm: serverTimestamp(), atualizadoPor: I.me.uid }); b.set(doc(I.db, 'cartaopub', v), { a: false }, { merge: true }); }
+  b.set(doc(I.db, 'crachas', cod), { ...dados, ativo: true, ...quem });
+  b.set(doc(I.db, 'cartaopub', cod), pub);
+  if (I.cache.crachas) { for (const v of antigos) if (I.cache.crachas.d[v]) I.cache.crachas.d[v].ativo = false; I.cache.crachas.d[cod] = { id: cod, ...dados, ativo: true }; }
+  if (I.cache.cartaopub) { for (const v of antigos) I.cache.cartaopub.d[v] = { ...(I.cache.cartaopub.d[v] || {}), a: false }; I.cache.cartaopub.d[cod] = pub; }
+  I.changed();
+  return I.track(b.commit());
+}
+// Crachá do Pré-uso que já existe: completa (cid, conj, mat) e cria o documento público.
+export function cartaoLiberar(cod, dados, pub) {
+  const b = writeBatch(I.db);
+  b.update(doc(I.db, 'crachas', cod), { ...dados, atualizadoEm: serverTimestamp(), atualizadoPor: I.me.uid });
+  b.set(doc(I.db, 'cartaopub', cod), pub, { merge: true });
+  if (I.cache.cartaopub) I.cache.cartaopub.d[cod] = { ...(I.cache.cartaopub.d[cod] || {}), ...pub };
+  I.changed();
+  return I.track(b.commit());
+}
+export function cartaoZerarSenha(cod) {
+  const b = writeBatch(I.db);
+  b.delete(doc(I.db, 'segpin', cod));
+  b.set(doc(I.db, 'cartaopub', cod), { s: false }, { merge: true });
+  if (I.cache.cartaopub && I.cache.cartaopub.d[cod]) { I.cache.cartaopub.d[cod].s = false; I.changed(); }
+  return I.track(b.commit());
 }
