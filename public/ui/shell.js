@@ -26,6 +26,7 @@ import './indicadores-acoes.js';
 import { avisoOm } from './aviso-om.js';
 import { avisoFrequencia } from './aviso-frequencia.js';
 import { consultaPublica } from './preuso-publico.js';
+import { cartaoPublico } from './cartao-publico.js';
 // Resumos (relatorios.js) e configurações (config.js) chegam só quando abertos (modulos.js: RE, CF).
 const resTipo = () => { const m = modulo('RE'); return m ? m.resTipo() : 'ativ'; };
 const rConj = () => { const m = modulo('RE'); return m ? m.rConj() : 'patio'; };
@@ -79,7 +80,7 @@ function renderGate() {
   if (s === 'noConfig') return gate(`<h2>Sistema ainda não conectado</h2><p>Este endereço não encontrou a configuração do Firebase. Publique pelo Firebase Hosting (veja o README do projeto).</p><a class="btn" href="?demo">Abrir a demonstração</a>`);
   if (s === 'signedOut') {
     // Todo mundo entra direto nos módulos que tem (Operação, Gestão, Segurança, RH, Administração).
-    return gate(`${consultaPublica(render)}<h2>Entrar</h2><p class="muted m0">Use o usuário e a senha que o administrador passou.</p>
+    return gate(`${cartaoPublico(render)}${consultaPublica(render)}<h2>Entrar</h2><p class="muted m0">Use o usuário e a senha que o administrador passou.</p>
     ${AUTH.expirou ? '<p class="small m0" role="status"><b>Sua sessão terminou depois de 7 dias sem uso.</b> Entre de novo.</p>' : ''}
     ${AUTH.msg ? `<p class="err m0" role="alert">${esc(AUTH.msg)}</p>` : ''}
     <form id="fLogin" class="stackform" novalidate>
@@ -169,6 +170,7 @@ function renderTela() {
   }
   if (arq === 'PR') return tela(comModulo('PR', m => m.renderView(v)));
   if (arq === 'PU') return tela(comModulo('PU', m => m.renderView(v)));
+  if (arq === 'CS') return tela(comModulo('CS', m => m.renderView(v)));
   if (arq === 'OM') return tela(comModulo('OM', m => m.renderView(v)));
   if (arq === 'OI') return tela(comModulo('OI', m => m.renderView(v)));
   if (arq === 'FN') return tela(comModulo('FN', m => m.renderView(v)));

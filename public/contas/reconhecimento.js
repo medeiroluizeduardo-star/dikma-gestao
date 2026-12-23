@@ -9,6 +9,7 @@
 // Banco: reconh/{id} = { comp, conj, area, cid, mat, nome, tipo, desc, pts, st: indicado|ok|recusado, mot,
 //   criadoPor, criadoNome, criadoEm, confPor, confNome, confEm, atualizadoEm, atualizadoPor } (firestore.rules › reconh).
 import { diasDaCompetencia, competenciaDe } from './planilhas-adm.js';
+import { PONTOS_EVV } from './cartao-seg.js';
 
 export { diasDaCompetencia, competenciaDe };
 
@@ -39,6 +40,7 @@ export const COMO_PONTUA = [
   ['Execução da rota', `+${PONTOS.exec90} ou +${PONTOS.exec70}`, '90% ou mais das atividades feitas: +' + PONTOS.exec90 + '; de 70% a 89%: +' + PONTOS.exec70 + ' (vale para a equipe da rota)'],
   ['Melhoria', `+${PONTOS.melhoria} cada`, `Apontar › Melhorias, com a pessoa em "Quem fez" (até ${PONTOS.melhoriaMax} no mês)`],
   ['Segurança', `+${PONTOS.seg} cada`, `Interação, anomalia ou inspeção registrada, ou Cartão Amarelo validado (${Number.isFinite(PONTOS.segMax) ? `até ${PONTOS.segMax} no mês` : 'todos contam'})`],
+  ['Eu vi você fazendo certo', `+${PONTOS_EVV.recebe} / +${PONTOS_EVV.deu}`, `Pelo Cartão de Segurança, confirmado pela Segurança: +${PONTOS_EVV.recebe} para quem foi visto (até ${PONTOS_EVV.recebeMax} no mês) e +${PONTOS_EVV.deu} para quem viu (até ${PONTOS_EVV.deuMax}); a mesma dupla conta uma vez por mês`],
   ['Reconhecimento na ficha', `+${PONTOS.fichaRec} cada`, `Ocorrência do tipo "Reconhecimento" nas Fichas de acompanhamento (até ${PONTOS.fichaRecMax})`],
   ['Advertência / suspensão', `${PONTOS.advVerbal} / ${PONTOS.advEscrita} / ${PONTOS.suspensao}`, 'Advertência verbal, escrita e suspensão nas Fichas de acompanhamento'],
   ['Destaque', `+${PONTOS.destaque} cada`, 'Boa prática, elogio, atitude segura… lançado pelo supervisor ou indicado pelo líder e confirmado']
@@ -104,7 +106,8 @@ export function pontosOcorrencia(tipo) {
 const porData = l => [...l].sort((a, b) => String(a.dt).localeCompare(String(b.dt)));
 const comTeto = (tot, n, p, um, varios) => (tot > n ? `${tot} ${tot > 1 ? varios : um}, valem no máximo ${n} no mês: ${n} × ${p} = +${n * p}. ` : '');
 // o = { dias, exec ({ prog, feitas, pct } | null), melhorias ([{ dt, t }] | null), seg ([{ dt, tipo }] | null),
-//       ocorr ([{ data, tipo }] | null), destaques ([{ tipo, desc, pts, st, criadoNome }]) }
+//       ocorr ([{ data, tipo }] | null), destaques ([{ tipo, desc, pts, st, criadoNome }]),
+//       evv ({ rec: [{ dt, cat, de }], deu: [{ dt, para }] } | null: "Eu vi você fazendo certo" confirmados e válidos) }
 // Devolve { total, itens: [{ k, t, p, det }], ass }.
 export function pontosPessoa(o) {
   const P = PONTOS; const itens = []; const add = (k, t, p, det = '') => { if (p) itens.push({ k, t, p, det }); };
@@ -126,6 +129,12 @@ export function pontosPessoa(o) {
   if (o.seg && o.seg.length) {
     const n = Math.min(o.seg.length, P.segMax);
     add('seg', `Segurança (${o.seg.length})`, P.seg * n, comTeto(o.seg.length, n, P.seg, 'registro', 'registros') + porData(o.seg).map(x => `${ddmm(x.dt)} ${x.tipo}`).join(' · '));
+  }
+  if (o.evv) {
+    const P2 = PONTOS_EVV; const rec = porData(o.evv.rec || []), deu = porData(o.evv.deu || []);
+    const nr = Math.min(rec.length, P2.recebeMax), nd = Math.min(deu.length, P2.deuMax);
+    if (nr) add('evv', `Eu vi você: reconhecido (${rec.length})`, P2.recebe * nr, comTeto(rec.length, nr, P2.recebe, 'vez', 'vezes') + rec.map(x => `${ddmm(x.dt)} ${x.cat}${x.de ? ' (por ' + x.de + ')' : ''}`).join(' · '));
+    if (nd) add('evvDeu', `Eu vi você: reconheceu colegas (${deu.length})`, P2.deu * nd, comTeto(deu.length, nd, P2.deu, 'vez', 'vezes') + deu.map(x => `${ddmm(x.dt)} ${x.para || ''}`).join(' · '));
   }
   if (o.ocorr && o.ocorr.length) {
     let rec = 0;
@@ -319,7 +328,7 @@ export function distribSelos(rk) {
 }
 // De onde vêm os pontos (somados de todos): por critério, positivos e negativos separados.
 export const ORIGEM = [['semFalta', 'Mês sem falta'], ['plena', 'Presença plena'], ['exec', 'Execução da rota'], ['melhoria', 'Melhorias'], ['seg', 'Segurança'],
-  ['destaque', 'Destaques'], ['fichaRec', 'Reconhecimento na ficha'], ['falta', 'Faltas sem justificativa'], ['ficha', 'Advertências e suspensões']];
+  ['evv', 'Eu vi você (reconhecido)'], ['evvDeu', 'Eu vi você (reconheceu)'], ['destaque', 'Destaques'], ['fichaRec', 'Reconhecimento na ficha'], ['falta', 'Faltas sem justificativa'], ['ficha', 'Advertências e suspensões']];
 export function origemPontos(rk) {
   const m = new Map(ORIGEM.map(([k, t]) => [k, { k, t, p: 0, n: 0 }]));
   for (const x of rk || []) for (const i of x.itens || []) { const o = m.get(i.k); if (o) { o.p += i.p; o.n++; } }
@@ -455,7 +464,8 @@ export function donosSeg(regs, colabs) {
     const m = soDig(r.mat); const lm = m ? porMat.get(m) || [] : [];
     if (lm.length === 1) ids.add(String(lm[0].id));
     else if (lm.length > 1) { const n = lm.filter(c => [r.resp, r.comunic, r.porNome].some(x => x && mesmoNome(x, c.nome))); for (const c of (n.length ? n : lm)) ids.add(String(c.id)); }
-    for (const x of [r.resp, r.comunic, r.porNome]) { const c = peloNome(x); if (c) ids.add(String(c.id)); }
+    // Registro que veio do Cartão de Segurança: o ponto é do dono do cartão, não de quem conferiu (porNome).
+    for (const x of [r.resp, r.comunic, r.orig === 'cartao' ? '' : r.porNome]) { const c = peloNome(x); if (c) ids.add(String(c.id)); }
     if (!ids.size) { semDono.push(r); continue; }
     for (const id of ids) { const l = por.get(id) || []; l.push(r); por.set(id, l); }
   }

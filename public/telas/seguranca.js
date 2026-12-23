@@ -125,6 +125,7 @@ export function criarSeguranca() {
   const lerRasc = tipo => { try { return JSON.parse(localStorage.getItem(chaveR(tipo)) || 'null'); } catch (e) { return null; } };
   const apagarRasc = tipo => { try { localStorage.removeItem(chaveR(tipo)); } catch (e) { /* ignora */ } };
   function gravarRasc(tipo, v, fotos) {
+    if (F && F.pre) return true; // conferência do Cartão de Segurança: não mexe no rascunho de quem confere
     const x = { v, fotos, em: Date.now() };
     try { localStorage.setItem(chaveR(tipo), JSON.stringify(x)); return true; } catch (e) {
       try { localStorage.setItem(chaveR(tipo), JSON.stringify({ ...x, fotos: [], semFotos: fotos.length })); } catch (e2) { /* sem espaço */ }
@@ -252,20 +253,22 @@ export function criarSeguranca() {
     l.innerHTML = F.fotos.map((f, i) => `<div class="sgfth"><img src="${f.mini}" alt="Foto ${i + 1}"><button type="button" class="btn sm ghost" data-sgf="tirarFoto" data-i="${i}" aria-label="Tirar a foto ${i + 1}">✕</button></div>`).join('') || '<p class="muted small m0">Nenhuma foto ainda.</p>';
     const b = document.querySelector('label[for="sgf_fotos_in"]'); if (b) b.classList.toggle('dis', F.fotos.length >= MAX_FOTOS);
   }
-  function abrirForm(tipo, reg) {
+  // pre (Cartão de Segurança, telas/cartao-seg.js): { v: valores do rascunho, fotos: [{ dados, mini }], aoEnviar(id, col) }.
+  // O supervisor da área confere mesmo sem perfil na Segurança (as regras do banco deixam com orig = 'cartao').
+  function abrirForm(tipo, reg, pre) {
     const def = FORMS[tipo]; if (!def) return;
-    if (!reg && !podeRegistrar()) { toast('Seu perfil não registra na Segurança'); return; }
-    const rasc = reg ? null : lerRasc(tipo);
+    if (!reg && !pre && !podeRegistrar()) { toast('Seu perfil não registra na Segurança'); return; }
+    const rasc = reg || pre ? null : lerRasc(tipo);
     const padrao = { data: hoje(), hora: new Date().toTimeString().slice(0, 5), resp: ME ? title(ME.nome || ME.login || '') : '', comunic: ME ? title(ME.nome || ME.login || '') : '', mat: minhaMat(), desvios: [] };
-    const v = reg ? { ...reg } : { ...padrao, ...((rasc && rasc.v) || {}) };
-    F = { tipo, reg: reg || null, fotos: reg ? [] : ((rasc && rasc.fotos) || []), outro: v.desvioOutro || '' };
+    const v = reg ? { ...reg } : pre ? { ...padrao, ...pre.v } : { ...padrao, ...((rasc && rasc.v) || {}) };
+    F = { tipo, reg: reg || null, pre: pre || null, fotos: reg ? [] : pre ? (pre.fotos || []) : ((rasc && rasc.fotos) || []), outro: v.desvioOutro || '' };
     const cfg = L();
     const aviso = rasc ? `<div class="sgrasc" role="status">${I.ok}<span>Rascunho recuperado de ${umDia(rasc.em)}${rasc.semFotos ? ` · as ${rasc.semFotos} foto(s) não couberam no aparelho, escolha de novo` : ''}.</span><button type="button" class="btn sm ghost" data-sgf="descartar">Descartar rascunho</button></div>` : '';
     const corpo = `${aviso}${reg ? `<p class="muted small m0">Correção do seu registro: vale por ${PRAZO_EDICAO_H} horas depois de enviado${tipo === 'anom' ? ' e enquanto a anomalia estiver aberta' : tipo === 'cartao' ? ' e enquanto o cartão não for validado' : ''}.</p>` : '<p class="muted small m0">* obrigatória · o rascunho fica guardado neste aparelho enquanto você preenche.</p>'}
       ${blocosForm(def, v, cfg)}`;
-    const rodape = `<p class="err" id="sgErr" role="alert" hidden></p><div class="row-gap"><button class="btn pri big" type="submit">${reg ? 'Salvar correção' : 'Enviar registro'}</button><button class="btn" type="button" data-sgclose>${reg ? 'Cancelar' : 'Fechar e guardar rascunho'}</button></div>`;
+    const rodape = `<p class="err" id="sgErr" role="alert" hidden></p><div class="row-gap"><button class="btn pri big" type="submit">${reg ? 'Salvar correção' : 'Enviar registro'}</button><button class="btn" type="button" data-sgclose>${reg || pre ? 'Cancelar' : 'Fechar e guardar rascunho'}</button></div>`;
     const prog = '<div class="sgprog" aria-live="polite"><span class="meter"><i id="sgProgI"></i></span><span class="small" id="sgProgT"></span></div>';
-    const fo = folha({ titulo: reg ? `Corrigir ${def.curto}` : def.nome, sub: (reg ? `${dBR(reg.data)} · ${esc(reg.local || '')}` : 'Segurança') + prog, corpo, rodape, form: true, aoFechar: () => { if (F && !F.enviado && !F.reg && F.mexeu) toast('Rascunho guardado neste aparelho'); F = null; } });
+    const fo = folha({ titulo: reg ? `Corrigir ${def.curto}` : def.nome, sub: (reg ? `${dBR(reg.data)} · ${esc(reg.local || '')}` : pre ? 'Veio do Cartão de Segurança: confira e complete' : 'Segurança') + prog, corpo, rodape, form: true, aoFechar: () => { if (F && !F.enviado && !F.reg && !F.pre && F.mexeu) toast('Rascunho guardado neste aparelho'); F = null; } });
     const el = fo.el;
     pintarFotos(); pintarProgresso(def);
     const salvarLogo = () => { pintarProgresso(def); if (!F || F.reg) return; F.mexeu = true; clearTimeout(F.salvarT); F.salvarT = setTimeout(() => { if (F) gravarRasc(tipo, lerValores(def), F.fotos); }, 250); };
@@ -303,7 +306,7 @@ export function criarSeguranca() {
     const faltam = [];
     for (const c of def.campos) {
       let msg = '';
-      if (c.t === 'fotos') { if (c.obr && !F.reg && !F.fotos.length) msg = 'Adicione pelo menos uma foto.'; }
+      if (c.t === 'fotos') { if (c.obr && !F.reg && !F.pre && !F.fotos.length) msg = 'Adicione pelo menos uma foto.'; }
       else if (c.obr && (Array.isArray(v[c.k]) ? !v[c.k].length : !v[c.k])) msg = c.t === 'radio' ? 'Escolha uma opção.' : 'Preencha este campo.';
       else if (c.t === 'date' && v[c.k] && !/^\d{4}-\d{2}-\d{2}$/.test(v[c.k])) msg = 'Data inválida.';
       else if (c.t === 'date' && v[c.k] > add(hoje(), 1)) msg = 'A data não pode ser no futuro.';
@@ -332,11 +335,16 @@ export function criarSeguranca() {
     if (def === FORMS.cartao) dados.comunic = dados.comunic.toUpperCase();
     dados.mes = dados.data.slice(0, 7); dados.conj = conjDaArea(S().cfg, dados.area);
     if (def === FORMS.inter) dados.desvioOutro = dados.desvios.includes('OUTROS') ? t(v.desvioOutro, 200) : '';
-    try { localStorage.setItem('dikma-seg-mat|' + ME.uid, dados.mat); } catch (e) { /* ignora */ }
+    if (!F.pre) try { localStorage.setItem('dikma-seg-mat|' + ME.uid, dados.mat); } catch (e) { /* ignora */ }
+    if (F.pre) dados.orig = 'cartao';
     const offline = !navigator.onLine;
     if (F.reg) {
       DB.segEditar(def.col, F.reg.id, dados);
       toast(`Correção salva${offline ? ' · sobe quando o sinal voltar' : ''}`);
+    } else if (F.pre) {
+      const id = DB.segNovo(def.col, def === FORMS.anom ? { ...dados, status: 'aberta' } : def === FORMS.cartao ? { ...dados, status: 'pendente' } : dados, F.fotos);
+      F.pre.aoEnviar(id, def.col);
+      toast(`${def === FORMS.anom ? 'Anomalia registrada' : def === FORMS.cartao ? 'Cartão Amarelo registrado · falta a validação' : 'Interação registrada'} a partir do cartão${offline ? ' · sobe quando o sinal voltar' : ''}`);
     } else {
       DB.segNovo(def.col, def === FORMS.anom ? { ...dados, status: 'aberta' } : def === FORMS.cartao ? { ...dados, status: 'pendente' } : dados, F.fotos);
       apagarRasc(F.tipo);
@@ -724,6 +732,8 @@ export function criarSeguranca() {
 
   // ---------- ações (botões com data-act) ----------
   acoes.sgNova = (t, d) => abrirForm(d.tipo);
+  // Cartão de Segurança (telas/cartao-seg.js): abre o formulário oficial já preenchido com o rascunho.
+  acoes.sgDoCartao = (t, d) => abrirForm(d.tipo, null, d.pre);
   acoes.sgVer = (t, d) => abrirDetalhe(d.col, d.id);
   acoes.sgTratar = (t, d) => abrirTratar(d.id);
   acoes.sgAssumir = (t, d) => assumir(d.id);

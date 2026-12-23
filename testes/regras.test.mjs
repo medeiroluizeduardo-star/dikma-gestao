@@ -2552,3 +2552,78 @@ test('SESMT: DCP com participantes e a ação da providência no mesmo lote; tro
   await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'C2'), sesReg('segReg', { tipo: 'cap', colab: '', troca: '' })), 'sem colaborador');
   await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'C3'), sesReg('segReg', { tipo: 'cap', colab: 'A', nota: 'dez' })), 'nota é número');
 });
+test('Cartão de Segurança (cartaopub, segpin, segcart, segcartfoto): senha sem login, rascunho só com a senha certa, conferência da Segurança', async () => {
+  const A = 'abcdefghjk23', B = 'mnpqrstuvw45', X = 'zzzzzzzzzz22';
+  const H = 'a'.repeat(64), H2 = 'b'.repeat(64);
+  await env.withSecurityRulesDisabled(async ctx => {
+    const d = ctx.firestore();
+    await setDoc0(doc(d, 'cartaopub', A), { n: 'Ana', conj: 'patio', s: false, a: true });
+    await setDoc0(doc(d, 'cartaopub', B), { n: 'Bruno', conj: 'patio', s: false, a: true });
+    await setDoc0(doc(d, 'cartaopub', X), { n: 'Velho', conj: 'patio', s: false, a: false });
+    await setDoc0(doc(d, 'crachas', A), { nome: 'ANA LIMA', mat: '10', ativo: true });
+  });
+  // documento público: lê pelo código, ninguém lista sem ser da gestão; só a gestão cria
+  await assertSucceeds(getDoc(doc(db(null), 'cartaopub', A)), 'sem login lê o cartão pelo código');
+  await assertFails(getDocs(collection(db(null), 'cartaopub')), 'sem login não lista os cartões');
+  await assertSucceeds(getDocs(collection(db('segTrata'), 'cartaopub')), 'quem trata a Segurança lista');
+  await assertFails(setDoc0(doc(db(null), 'cartaopub', 'cccccccccc22'), { n: 'X', conj: 'patio', s: false, a: true }), 'sem login não cria cartão');
+  await assertFails(setDoc0(doc(db('segReg'), 'cartaopub', 'cccccccccc22'), { n: 'X', conj: 'patio', s: false, a: true }), 'quem só registra não cria cartão');
+  await assertSucceeds(setDoc0(doc(db('segTrata'), 'cartaopub', 'cccccccccc22'), { n: 'Caio', conj: 'patio', s: false, a: true }), 'quem trata a Segurança cria');
+  await assertFails(setDoc0(doc(db('segTrata'), 'cartaopub', 'cccccccccc22'), { n: 'Caio', conj: 'patio', s: true, a: true }), 'a gestão não marca senha criada');
+  await assertSucceeds(setDoc0(doc(db('segTrata'), 'crachas', 'cccccccccc22'), { nome: 'CAIO MELO', mat: '30', cid: '7', conj: 'patio', ativo: true }), 'quem trata a Segurança gera o crachá');
+  // senha: cria no mesmo lote em que marca s; não dá para trocar nem ler
+  const criar = (cod, h) => { const f = db(null); const b = writeBatch0(f); b.set(doc(f, 'segpin', cod), { h, em: serverTimestamp() }); b.update(doc(f, 'cartaopub', cod), { s: true }); return b.commit(); };
+  await assertFails(setDoc0(doc(db(null), 'segpin', A), { h: H, em: serverTimestamp() }), 'a senha sozinha (sem marcar o cartão) não vale');
+  await assertFails(updateDoc0(doc(db(null), 'cartaopub', A), { s: true }), 'marcar senha criada sem criar a senha não vale');
+  await assertFails(criar(X, H), 'cartão desligado não cria senha');
+  await assertSucceeds(criar(A, H), 'sem login cria a senha na 1ª vez');
+  await assertSucceeds(criar(B, H2), 'o colega também');
+  await assertFails(criar(A, H2), 'ninguém cria outra senha por cima');
+  await assertFails(getDoc(doc(db(null), 'segpin', A)), 'ninguém lê a senha (sem login)');
+  await assertFails(getDoc(doc(db('admin'), 'segpin', A)), 'nem o administrador');
+  // rascunho sem login
+  const rasc = (x = {}) => ({ cod: A, ph: H, n: 'Ana', tipo: 'anom', conj: 'patio', data: '2026-12-23', mes: '2026-12', hora: '09:00', area: 'PÁTIO DE CARVÃO', local: 'CORREIA', desc: 'guarda-corpo solto', extra: '', st: 'pendente', nf: 0, por: '', em: serverTimestamp(), ...x });
+  await assertSucceeds(setDoc0(doc(db(null), 'segcart', 'r1'), rasc()), 'com a senha certa cria o rascunho');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r2'), rasc({ ph: H2 })), 'senha errada não grava');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r3'), rasc({ conj: 'bateria' })), 'o conjunto é o do cartão');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r4'), rasc({ st: 'ok' })), 'entra sempre esperando conferência');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r5'), rasc({ cod: X })), 'cartão desligado não grava');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r6'), rasc({ resp: 'outro' })), 'sem campo fora da lista');
+  await assertSucceeds(setDoc0(doc(db(null), 'segcart', 'r7'), rasc({ tipo: 'evv', area: '', local: '', ac: B, an: 'Bruno', cat: 'Usou o EPI certo', desc: 'usou o protetor' })), '"Eu vi você" com o cartão do colega');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r8'), rasc({ tipo: 'evv', ac: A, cat: 'Usou o EPI certo' })), 'ninguém reconhece o próprio cartão');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r9'), rasc({ tipo: 'evv', ac: X, cat: 'Usou o EPI certo' })), 'nem um cartão desligado');
+  // foto no mesmo lote
+  const comFoto = (id, nf) => { const f = db(null); const b = writeBatch0(f); b.set(doc(f, 'segcart', id), rasc({ nf })); b.set(doc(f, 'segcartfoto', id), { conj: 'patio', dados: 'data:image/jpeg;base64,AAAA', em: serverTimestamp() }); return b.commit(); };
+  await assertSucceeds(comFoto('f1', 1), 'rascunho com a foto no mesmo lote');
+  await assertFails(comFoto('f2', 0), 'a foto só vai com o rascunho marcado com foto');
+  await assertFails(setDoc0(doc(db(null), 'segcartfoto', 'r1'), { conj: 'patio', dados: 'data:image/jpeg;base64,AAAA', em: serverTimestamp() }), 'não põe foto em rascunho que já existe');
+  await assertFails(getDoc(doc(db(null), 'segcartfoto', 'f1')), 'sem login não lê a foto');
+  await assertSucceeds(getDoc(doc(db('segTrata'), 'segcartfoto', 'f1')), 'quem trata lê a foto');
+  // leitura e conferência
+  await assertFails(getDoc(doc(db(null), 'segcart', 'r1')), 'sem login não lê de volta');
+  await assertSucceeds(getDocs(query(collection(db('segTrata'), 'segcart'), where('st', '==', 'pendente'))), 'quem trata lê a caixa de entrada');
+  await assertSucceeds(getDocs(query(collection(db('supPatio'), 'segcart'), where('st', '==', 'pendente'), where('conj', '==', 'patio'))), 'o supervisor da área lê a do conjunto dele');
+  await assertFails(getDocs(query(collection(db('segReg'), 'segcart'), where('st', '==', 'pendente'))), 'quem só registra não lê a caixa de entrada inteira');
+  const conf = uid => ({ uid, nome: 'X', em: '2026-12-23T10:00:00.000Z' });
+  await assertFails(updateDoc0(doc(db('segReg'), 'segcart', 'r1'), { st: 'ok', ph: deleteField(), conf: conf('segReg') }), 'quem só registra não confere');
+  await assertFails(updateDoc0(doc(db('segTrata'), 'segcart', 'r1'), { st: 'ok', conf: conf('segTrata') }), 'ao conferir, a senha (ph) sai do documento');
+  await assertSucceeds(updateDoc0(doc(db('supPatio'), 'segcart', 'r1'), { st: 'ok', ph: deleteField(), ref: { col: 'seganom', id: 'x' }, dono: { nome: 'ANA LIMA', mat: '10' }, conf: conf('supPatio') }), 'o supervisor da área confere');
+  await assertFails(updateDoc0(doc(db('segTrata'), 'segcart', 'r1'), { st: 'recusado', mot: 'x', conf: conf('segTrata') }), 'conferido não muda mais');
+  await assertSucceeds(updateDoc0(doc(db('segTrata'), 'segcart', 'r7'), { st: 'recusado', mot: 'repetido', ph: deleteField(), conf: conf('segTrata') }), 'quem trata recusa com o motivo');
+  // registro oficial que veio do cartão: o supervisor da área grava, marcado com orig
+  await assertSucceeds(setDoc(doc(db('supPatio'), 'seganom', 'oc1'), novaAnom('supPatio', { data: '2026-12-23', mes: '2026-12', orig: 'cartao' })), 'o supervisor da área grava a anomalia do cartão');
+  await assertFails(setDoc(doc(db('supPatio'), 'seganom', 'oc2'), novaAnom('supPatio', { data: '2026-12-23', mes: '2026-12' })), 'sem vir do cartão, o supervisor sem perfil não registra');
+  await assertFails(setDoc(doc(db('supPatio'), 'seganom', 'oc3'), novaAnom('supPatio', { data: '2026-12-23', mes: '2026-12', orig: 'outro' })), 'orig só "cartao"');
+  await assertSucceeds(setDoc(doc(db('segReg'), 'seginter', 'oc4'), novaInter('segReg', { data: '2026-12-23', mes: '2026-12', orig: 'cartao' })), 'quem registra também grava com orig');
+  // "Eu vi você" com login
+  const evv = (por, x = {}) => ({ tipo: 'evv', conj: 'patio', data: '2026-12-23', mes: '2026-12', area: 'PÁTIO DE CARVÃO', desc: 'isolou a área', cat: 'Fez o bloqueio ou o isolamento', alvo: { nome: 'BRUNO REIS', mat: '20' }, st: 'pendente', por, porNome: 'X', em: serverTimestamp(), ...x });
+  await assertSucceeds(setDoc0(doc(db('segReg'), 'segcart', 'e1'), evv('segReg')), 'quem registra lança "Eu vi você" para conferir');
+  await assertFails(setDoc0(doc(db('segReg'), 'segcart', 'e2'), evv('segReg', { st: 'ok' })), 'quem só registra não lança já confirmado');
+  await assertSucceeds(setDoc0(doc(db('segTrata'), 'segcart', 'e3'), evv('segTrata', { st: 'ok' })), 'quem trata lança já confirmado');
+  await assertFails(setDoc0(doc(db('liderRec'), 'segcart', 'e4'), evv('liderRec')), 'sem a Segurança e sem ser supervisor da área, não lança');
+  // zerar a senha
+  const zerar = uid => { const f = db(uid); const b = writeBatch0(f); b.delete(doc(f, 'segpin', A)); b.set(doc(f, 'cartaopub', A), { s: false }, { merge: true }); return b.commit(); };
+  await assertFails(zerar('segReg'), 'quem só registra não zera a senha');
+  await assertSucceeds(zerar('segTrata'), 'quem trata a Segurança zera a senha');
+  await assertSucceeds(criar(A, H2), 'e a pessoa cria outra');
+});

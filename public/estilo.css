@@ -3061,3 +3061,31 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .fpc-resolver ul{padding-left:18px}.fpc-resolver .btn.link{padding:0;min-height:0;height:auto;font-weight:600;border:0;vertical-align:baseline}
 .opt.fpc-opconf{border-color:var(--critico)}
 .fpc-guia summary{cursor:pointer}
+/* Cartão de Segurança com QR (23/12/2026): página sem login (ui/cartao-publico.js) e aba da Segurança (telas/cartao-seg.js) */
+.cs-pub{display:flex;flex-direction:column;gap:10px;text-align:left;border:1.5px solid var(--line);border-radius:var(--r-m);padding:14px;background:var(--surface);margin-bottom:6px}
+.cs-pub-tit{margin:0;font-weight:700;font-size:var(--t-18,18px)}
+.cs-pin{font-size:22px;letter-spacing:.4em;text-align:center;max-width:9em}
+.cs-menu{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cs-bt{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;padding:14px 12px;min-height:88px;border-radius:var(--r-m);border:1.5px solid var(--line);background:var(--surface-2);color:inherit;font:inherit;cursor:pointer}
+.cs-bt b{font-size:16px;line-height:1.2}.cs-bt small{opacity:.8;line-height:1.25}
+.cs-bt.cs-inter{border-left:5px solid var(--st-at)}.cs-bt.cs-anom{border-left:5px solid var(--st-atr)}.cs-bt.cs-cartao{border-left:5px solid #e0b400;background:#fff8d6;color:#3a2f00}.cs-bt.cs-evv{border-left:5px solid var(--st-real)}
+.cs-alerta{border-radius:var(--r-s);padding:10px 12px;background:#fff3c4;color:#3a2f00;border:1px solid #e0b400}
+.cs-fim{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:var(--r-m);background:color-mix(in srgb,var(--st-real) 14%,transparent);border:1px solid var(--st-real)}
+.cs-foto{display:flex;gap:10px;align-items:center}.cs-foto img{width:72px;height:72px;object-fit:cover;border-radius:var(--r-s)}
+.cs-sn,.cs-cats{border:1px solid var(--line);border-radius:var(--r-s);padding:8px 10px;display:flex;flex-wrap:wrap;gap:8px 16px}.cs-cats{flex-direction:column;gap:8px}.cs-sn legend,.cs-cats legend{font-weight:600;padding:0 4px}
+.cs-sn label,.cs-cats label{display:flex;gap:8px;align-items:center;min-height:32px}
+.cs-lista{display:flex;flex-direction:column;gap:10px;margin:10px 0}
+.cs-rasc.cs-cartao{border-left:5px solid #e0b400}.cs-rasc.cs-anom{border-left:5px solid var(--st-atr)}.cs-rasc.cs-inter{border-left:5px solid var(--st-at)}.cs-rasc.cs-evv{border-left:5px solid var(--st-real)}
+.cs-rasc-c{display:flex;gap:12px;align-items:flex-start}.cs-rasc-c>.minw{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cs-mini{border:0;padding:0;background:none;cursor:pointer}.cs-mini img{width:84px;height:84px;object-fit:cover;border-radius:var(--r-s)}
+.cs-top{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:4px}.cs-top li span{display:inline-block;min-width:60%}
+.cs-imps{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;margin-top:14px}
+.cs-imp{width:85.6mm;height:54mm;box-sizing:border-box;display:flex;gap:8px;padding:3mm 3.5mm;border:1.5px dashed #999;border-radius:3mm;background:#fff;color:#111;break-inside:avoid;overflow:hidden}
+.cs-imp-t{flex:1;display:flex;flex-direction:column;gap:1.2mm;min-width:0}.cs-imp-t b{font-size:10pt;letter-spacing:.04em;color:#1C1B4A}.cs-imp-n{font-weight:700;font-size:10.5pt;line-height:1.15}
+.cs-imp-t small{font-size:6.5pt;line-height:1.25}.cs-imp-i{margin-top:auto;color:#333}
+.cs-imp-q{width:27mm;display:flex;flex-direction:column;align-items:center;gap:1mm}.cs-imp-q .qrsvg{width:27mm}.cs-imp-q small{font-size:6pt}
+.cs-ads{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:14px}
+.cs-ad{width:60mm;height:30mm;box-sizing:border-box;display:flex;gap:2.5mm;align-items:center;padding:2mm;border:1.5px dashed #999;border-radius:2mm;background:#fff;color:#111;break-inside:avoid}
+.cs-ad .qrsvg{width:25mm;flex:none}.cs-ad-t{display:flex;flex-direction:column;gap:1mm;min-width:0}.cs-ad-t b{font-size:8.5pt;color:#1C1B4A}.cs-ad-t span{font-size:9pt;font-weight:600}.cs-ad-t small{font-size:6pt}
+@media print{.cs-imps{grid-template-columns:repeat(2,85.6mm);gap:4mm}.cs-ads{grid-template-columns:repeat(3,60mm);gap:3mm}}
+@media (max-width:420px){.cs-menu{grid-template-columns:1fr}}
