@@ -19,7 +19,7 @@ export const DICA = {
   HE: 'Trabalhou além do turno ou num dia de folga, a pedido da Dikma ou da ArcelorMittal.',
   FT: 'Não veio e não trouxe atestado. Pede o motivo e, se precisar, quem cobre.',
   ASO: 'Não pode trabalhar porque o ASO (exame médico) está vencido. Na Medição conta como falta.',
-  AT: 'Não veio e trouxe atestado ou declaração. Abre o atestado para a foto ou o PDF.',
+  AT: 'Não veio e trouxe atestado ou declaração. Só marca: o RH lança o documento.',
   F: 'Folga fora da escala (troca, folga combinada). A folga da escala já aparece sozinha.',
   TR: 'Está em treinamento ou integração e não trabalha na rota.',
   AF: 'Afastado pelo INSS, acidente ou licença. Lançado pelo RH.',

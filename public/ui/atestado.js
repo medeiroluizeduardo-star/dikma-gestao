@@ -9,6 +9,7 @@ import { TIPOS_AT, TIPOS_DECL, ehDecl, LIM, PDF, conferirAt, conferirPdf, partir
 import { reduzirFotoAtividade, verFotoGrande } from './fotos.js';
 import { formSheet, toast } from './janelas.js';
 import { DB, TODAY, esc, title } from '../nucleo/base.js';
+import { ME } from '../nucleo/estado.js';
 import { I } from './icones.js';
 import { dBR } from '../contas/formato.js';
 
@@ -63,13 +64,13 @@ export async function baixarAtestado(a, rh) {
 }
 
 // o = { c: { id, area, nome, mat }, conj, dt (1º dia sugerido), atual (atestado já lançado ou null), titulo,
-//       decl (true = só os tipos de declaração: atraso/saída com declaração), aoSalvar(at, dias, diasAntes) depois de
-//       gravar, aoCancelar() }
+//       decl (true = só os tipos de declaração: atraso/saída com declaração), dias (sugestão de quantos dias),
+//       rh (quem lança é do RH: o atestado novo já fica conferido), aoSalvar(at, dias, diasAntes) depois de gravar, aoCancelar() }
 export function abrirAtestado(o) {
   const a = o.atual || null; const c = o.c;
   const soDecl = !!o.decl;
   const tipos = soDecl ? TIPOS_DECL : TIPOS_AT;
-  const x = a || { tipo: tipos[0], ini: o.dt || TODAY, emis: o.dt || TODAY, dias: 1, horas: null, obs: '', minis: [], nf: 0 };
+  const x = a || { tipo: tipos[0], ini: o.dt || TODAY, emis: o.dt || TODAY, dias: Math.max(1, Math.min(LIM.diasMax, Math.round(+o.dias || 1))), horas: null, obs: '', minis: [], nf: 0 };
   const nomeDoc = () => (ehDecl($('atTipo') ? $('atTipo').value : x.tipo) ? 'declaração' : 'atestado');
   const tem = (a && a.nf) || 0; const cabe = Math.max(0, LIM.fotos - tem);
   const novas = []; let ocupado = 0;
@@ -103,7 +104,11 @@ export function abrirAtestado(o) {
     if (a) { if (a.st === 'recusado') Object.assign(dados, { st: 'conferir', motRec: '' }); }
     else Object.assign(dados, { conj: o.conj, area: c.area, cid: String(c.id || ''), mat: String(c.mat || ''), nome: String(c.nome || '').slice(0, LIM.nome), diaLanc: TODAY });
     const diasAntes = a ? { ini: a.ini, dias: a.dias } : null;
-    DB.atSalvar(id, dados, !a, fotos).catch(e => toast(e && e.code === 'permission-denied' ? 'Sem permissão para gravar este atestado' : 'Não foi possível salvar o atestado agora'));
+    const erro = e => toast(e && e.code === 'permission-denied' ? 'Sem permissão para gravar este atestado' : 'Não foi possível salvar o atestado agora');
+    DB.atSalvar(id, dados, !a, fotos).catch(erro);
+    // Lançado pelo RH (Atestados e declarações): já fica conferido, sem passar pela conferência.
+    const conf = !a && o.rh && ME ? { st: 'conferido', motRec: '', orig: false, confPor: ME.uid, confNome: ME.nome || ME.login || '', confEm: new Date().toISOString() } : null;
+    if (conf) { DB.atSalvar(id, conf).catch(erro); Object.assign(dados, conf); }
     DB.log(`${nomeDoc() === 'declaração' ? 'Declaração' : 'Atestado'} ${a ? 'alterad' + (nomeDoc() === 'declaração' ? 'a' : 'o') : 'lançad' + (nomeDoc() === 'declaração' ? 'a' : 'o')}: ${title(c.nome)} · ${dBR(it.ini)}${it.dias > 1 ? ` a ${dBR(it.fim)}` : ''}${nFoto ? ` · ${nFoto} foto${nFoto > 1 ? 's' : ''}` : ''}${nPdf ? ' · PDF' : ''}`, 'operacao'); // sem tipo nem observação (todos do módulo leem o histórico)
     if (!minis.length) toast(`${nomeDoc() === 'declaração' ? 'Declaração lançada' : 'Atestado lançado'} sem foto · junte a foto ou o PDF depois em Atestados e declarações`);
     if (o.aoSalvar) o.aoSalvar({ ...(a || {}), id, ...dados }, it, diasAntes);

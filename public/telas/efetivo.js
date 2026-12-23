@@ -9,7 +9,7 @@ import { deLider } from '../contas/ponto.js';
 import { situacaoDoDia, PARCIAL, AUS_COBRIVEL } from '../contas/situacao.js';
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import * as M from '../ui/movimento.js';
-import { semAcento, casa, caixaBusca, campoBusca } from '../ui/busca.js';
+import { semAcento, casa, caixaBusca } from '../ui/busca.js';
 import { PERIODO } from '../contas/escala.js';
 import { DB, TODAY, framed, esc, pct, title, $ } from '../nucleo/base.js';
 import { ME, COLABS, SK, AREAS, UI, salvarUI, isAdmin, myArea, areaScope, canEditSit, temFichas, setsDe, aplicarSet, perfil, modsDe } from '../nucleo/estado.js';
@@ -140,7 +140,8 @@ export function lancarEfetivo(key) {
   if (!sx.auto && AUS_COBRIVEL.has(sx.v) && info.cob) extras.push({ t: 'Tirar o substituto', d: `Hoje cobre: ${nomeDe(info.cob)}`, v: 'semcob', ic: `<span class="opt-ic">${I.swap}</span>` });
   if (cobre) extras.push({ t: `Deixar de cobrir ${nomeDe(cobre)}`, v: 'sairCob', ic: `<span class="opt-ic">${I.swap}</span>` });
   if (!sx.auto && (sx.v === 'ATR' || sx.v === 'SA') && info.jus && info.jus.cod === sx.v && info.jus.at) extras.unshift({ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` });
-  if (!sx.auto && sx.v === 'AT') { const j = info.jus && info.jus.cod === 'AT' ? info.jus : null; extras.unshift({ t: j && j.at ? 'Ver o atestado' : 'Lançar o atestado (foto ou PDF)', d: j && j.at ? `${textoJus({ mot: j.mot })}${j.dias > 1 ? ` · ${j.dias} dias` : ''} · detalhes e foto só com o RH e quem lançou` : j ? textoJus(j) : 'Ainda sem o atestado', v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }); }
+  // Atestado: o líder só marca AT; o documento (foto, dias) o RH lança em Atestados e declarações. Aqui só "Ver" quando já tem.
+  if (!sx.auto && sx.v === 'AT') { const j = info.jus && info.jus.cod === 'AT' ? info.jus : null; if (j && j.at) extras.unshift({ t: 'Ver o atestado', d: `${textoJus({ mot: j.mot })}${j.dias > 1 ? ` · ${j.dias} dias` : ''} · detalhes e foto só com o RH`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }); }
   const k = (pd(dt).getDay() + 6) % 7; const domingo = add(dt, 6 - k);
   const depois = []; for (let i = 1; i <= 30; i++) depois.push(add(dt, i));
   // dias seguidos com o mesmo lançamento à mão ("Voltar ao automático" desfaz todos de uma vez)
@@ -157,13 +158,12 @@ export function lancarEfetivo(key) {
     return { nome, desfazer };
   };
   const aviso = (nome, dias, mais = '') => `${curto(title(c.nome))}: ${nome.toLowerCase()}${dias.length > 1 ? ` em ${dias.length} dias` : ''}${mais}`;
-  // Atestado: o formulário (tipo, emissão, dias, foto) diz os dias e grava tudo junto; depois, quem cobre (opcional).
-  const atestado = () => abrirAtestado({ c, conj: SK, dt, aoSalvar: (x, it) => {
-    const dias = diasAt(it); const { desfazer } = aplicar('AT', dias); salvarJusAt(c, dias, x); fimToque();
-    const desf = () => { desfazer(); DB.atFotos(x.id, editaAdm(ME)).then(l => DB.atApagar(x.id, l.map(f => f.id))).catch(() => {}); };
-    if (gravar('AT', dias[0])) return setTimeout(() => passoCobertura(c, dias[0], dias, desf, fimToque), 30);
-    toast(`${curto(title(c.nome))}: atestado em ${dias.length > 1 ? dias.length + ' dias' : ddmm(dias[0])}`, { desfazer: desf });
-  } });
+  // Atestado: um toque marca AT neste dia, sem pedir nada. O RH lança o documento (foto, dias) em Atestados e declarações.
+  const atestado = () => {
+    const ja = info.jus && info.jus.cod === 'AT' && info.jus.at ? info.jus : null;
+    const { desfazer } = aplicar('AT', [dt]); if (!ja) salvarJusAtSimples(c, [dt]); fimToque();
+    toast(`${curto(title(c.nome))}: atestado em ${ddmm(dt)}`, { desfazer });
+  };
   const voltarAuto = () => {
     const vai = dias => { const { desfazer } = aplicar('', dias); fimToque(); toast(aviso('automático', dias), { desfazer }); };
     if (!mesmoDepois.length) return vai([dt]);
@@ -253,6 +253,22 @@ export function salvarJusAt(c, dias, at) {
   const v = { cod: 'AT', mot: at.tipo, at: at.id, dias: dias.length, ...(at.horas ? { horas: at.horas } : {}), por: ME.uid, nomePor: ME.nome || ME.login || '', em: new Date().toISOString() };
   dias.forEach(d => DB.setSitExtra('jus', c.id + '|' + d, v));
 }
+// Atestado marcado só com um toque (Escala do dia, Chamada, Frequência): só o código, sem tipo, dias nem foto.
+export const jusAtSimples = () => ({ cod: 'AT', por: ME.uid, nomePor: ME.nome || ME.login || '', em: new Date().toISOString() });
+export function salvarJusAtSimples(c, dias, k = SK) { const v = jusAtSimples(); dias.forEach(d => DB.setSitExtra('jus', c.id + '|' + d, v, k)); }
+// RH › Atestados e declarações: grava AT nos dias do atestado na Escala do dia do conjunto (k), ligado ao atestado.
+// Os dias que saíram (edição) voltam ao automático. Quem não está na Escala do dia (só na folha) não muda aqui.
+export function gravarAtNaEscala(c, k, x, it, antes) {
+  if (!c || !c.id) return [];
+  const novos = diasAt(it); const velhos = antes ? diasAt({ tipo: x.tipo, ini: antes.ini, dias: antes.dias }) : [];
+  const sitK = key => ((((DB.dados(k) || {}).sitByMonth || {})[key.split('|')[1].slice(0, 7)]) || {})[key];
+  for (const d of velhos.filter(d => !novos.includes(d))) { const key = c.id + '|' + d; if (sitK(key) === 'AT') { DB.setSit(key, null, k); DB.setSitExtra('jus', key, null, k); } }
+  for (const d of novos) { const key = c.id + '|' + d; if (sitK(key) !== 'AT') DB.setSit(key, 'AT', k); DB.setSitExtra('he', key, null, k); DB.setSitExtra('hed', key, null, k); }
+  const v = { cod: 'AT', mot: x.tipo, at: x.id, dias: novos.length, ...(x.horas ? { horas: x.horas } : {}), por: ME.uid, nomePor: ME.nome || ME.login || '', em: new Date().toISOString() };
+  novos.forEach(d => DB.setSitExtra('jus', c.id + '|' + d, v, k));
+  DB.log(`${title(c.nome)} · ${ddmm(novos[0])}${novos.length > 1 ? ' a ' + ddmm(novos[novos.length - 1]) : ''} → Atestado (RH)`, 'rh');
+  return novos;
+}
 // Justificativas › "Justificar" num dia de AT: abre o atestado em vez da justificativa comum.
 export function abrirAtestadoDia(c, dt) { verAtestadoDia(c, dt, DB.sitInfo(c.id + '|' + dt).jus, () => render()); }
 // Tocou em "Ver o atestado" (ou "Lançar o atestado") num dia com AT.
@@ -285,26 +301,6 @@ export function aplicarCobertura(c, dt, dias, sid, heOrig) {
   for (const d of dias) { removerCobertura(id, d); DB.setSitExtra('cob', id + '|' + d, sid); if (folgaNoDia(sitDoSub(r, d))) { DB.setSit(r.id + '|' + d, 'HE', r.k); DB.setSitExtra('he', r.id + '|' + d, heOrig, r.k); feitos.push(d); } }
   DB.log(`${title(s.nome)}${r.outro ? ' (' + SETS[r.k].curto + ')' : ''} cobre ${title(c.nome)} · ${ddmm(dt)}${dias.length > 1 ? ' a ' + ddmm(dias[dias.length - 1]) : ''}${feitos.length ? ` (hora extra a pedido da ${HE_ORIG[heOrig]})` : ''}`, 'operacao');
   return { r, s, feitos };
-}
-// Depois de uma ausência: quem cobre (opcional). Se quem cobre está de folga pela escala, vira hora extra.
-function passoCobertura(c, dt, dias, desfazerBase, fimToque) {
-  const id = c.id;
-  formSheet('Quem vai cobrir?', `${esc(title(c.nome))} · ${SIT_NOME[DB.sit(id + '|' + dt)] || 'ausência'} ${dias.length > 1 ? `de ${ddmm(dt)} a ${ddmm(dias[dias.length - 1])}` : `em ${ddmm(dt)}`} · opcional`,
-    `<div class="sel"><span>Substituto</span>${campoBusca('spSub', cobertoPor(id, dt), opcoesSubst(c, dt), { placeholder: 'Digite o nome de quem substitui', vazio: '—' })}</div>
-     <div id="spSubHe" hidden><p class="small m0">Está de folga pela escala: vira <b>hora extra</b>. A pedido de:</p><div class="mchips">${Object.entries(HE_ORIG).map(([k, n], i) => `<label class="mchip"><input type="radio" name="spHeo" value="${k}" ${i === 0 ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>`,
-    'Confirmar substituto', async () => {
-      const sid = $('spSub').value; if (!sid) { if (desfazerBase) toast('Lançado sem substituto', { desfazer: desfazerBase }); return; }
-      const heOrig = (document.querySelector('input[name="spHeo"]:checked') || {}).value || 'DIKMA';
-      const { r, s, feitos } = aplicarCobertura(c, dt, dias, sid, heOrig);
-      fimToque();
-      toast(`${curto(title(s.nome))} cobre ${curto(title(c.nome))}${feitos.length ? ' · hora extra ' + HE_ORIG[heOrig] : ''}`, { desfazer: () => { dias.forEach(d => removerCobertura(id, d)); if (desfazerBase) desfazerBase(); render(); } });
-      // Virou hora extra: já pede o horário (senão cai em "Sem horário" no Banco de horas extras)
-      if (feitos.length) setTimeout(() => horarioHE({ ...s, id: r.id }, feitos, fimToque, r.k), 350);
-    });
-  const cancelar = document.querySelector('#fSheet [data-close]'); if (cancelar) cancelar.textContent = 'Sem substituto';
-  const mostrarHe = () => { const r = refSub($('spSub').value); $('spSubHe').hidden = !(r.c && dias.some(d => folgaNoDia(sitDoSub(r, d)))); };
-  $('spSub').addEventListener('change', mostrarHe);
-  setTimeout(() => { const q = $('spSub_q'); if (q) q.focus(); }, 60);
 }
 
 /* ---------------- MÓDULO ESCALA E EFETIVO ---------------- */
