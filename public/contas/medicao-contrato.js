@@ -8,6 +8,9 @@
 // Configuração em config/medicao: { patio: { fun: { id: { adm, turno } }, depara: { CARGO: id | '' }, eq: { id: { cont, h } } }, bateria: {...} }.
 // Ajustes do mês (gordura + / descontos −, com motivo) em medicao/{AAAA-MM}.aj['conj|funcao|data'] = { v, mot, por, nome, em }.
 
+import { HORAS_EQ_ANTES, horasEqDia } from './jornada.js';
+export { horasEqDia, textoHorasEq } from './jornada.js';
+
 // As 16 linhas do contrato (ordem da medição). turno: a linha é só de turno; fixo: entra com o contratado em todo dia útil.
 export const FUNCOES = [
   { id: 'coord', nome: 'Coordenador', fixo: true },
@@ -33,7 +36,8 @@ export const CONTRATADO_PADRAO = {
   patio: { coord: { adm: 0.5 }, sup: { adm: 2 }, liderA: { adm: 5 }, tst: { adm: 1 }, artif: { adm: 3 }, execA: { adm: 74 }, execT: { turno: 2 }, opA: { adm: 1 }, opT: { turno: 3 }, motMP: { adm: 3 }, minipa: { adm: 3 } },
   bateria: { coord: { adm: 0.5 }, sup: { adm: 1 }, liderA: { adm: 3 }, tst: { adm: 1 }, artif: { adm: 2 }, execA: { adm: 17 }, opA: { adm: 10 }, opT: { turno: 6 }, motMP: { adm: 1 }, minipa: { adm: 2, turno: 2 } }
 };
-export const HORAS_EQ = 9; // horas de um equipamento do contrato no dia útil
+// Horas de um equipamento do contrato no dia útil: 9 h até 15/12/2026; desde 16/12, pela jornada (contas/jornada.js).
+export const HORAS_EQ = HORAS_EQ_ANTES;
 
 const semAc = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 export const chaveCargo = semAc;
@@ -245,7 +249,7 @@ export function gradeEquip({ k, ym, cfgConj, frota, lanc, dias, util, statusHE =
     if (!dias.includes(l.data) || statusHE.includes(l.status) || !tipoDe.has(l.eq)) continue;
     const f = funDoTipo(tipoDe.get(l.eq)); if (!f) { semTipo.add(l.eq); continue; }
     const g = porFun.get(f); if (!g) continue;
-    const alo = Math.min(g.h, Math.max(0, Number(l.jan != null ? l.jan : l.hoper) || 0));
+    const alo = Math.min(horasEqDia(l.data), Math.max(0, Number(l.jan != null ? l.jan : l.hoper) || 0));
     let G = 0, A = 0; const pc = (l.pc || []).filter(p => Number(p.dur) > 0);
     for (const p of pc) {
       const dur = Number(p.dur); const desc = gl(p.causa || '', p.resp || '');
@@ -266,7 +270,7 @@ export function gradeEquip({ k, ym, cfgConj, frota, lanc, dias, util, statusHE =
       const ls = g.det[dt] || []; const u = util(dt);
       let R = ls.reduce((s, x) => s + x.fat, 0), Gt = ls.reduce((s, x) => s + x.gl, 0), At = ls.reduce((s, x) => s + x.ab, 0);
       vs.forEach((v, i) => {
-        const pv = u ? v.h : 0; const rv = r2(Math.min(pv, R)); R = r2(R - rv);
+        const pv = u ? horasEqDia(dt) : 0; const rv = r2(Math.min(pv, R)); R = r2(R - rv);
         const gv = r2(Math.min(pv - rv, Gt)); Gt = r2(Gt - gv); const av = r2(Math.min(pv - rv - gv, At)); At = r2(At - av);
         v.prev[dt] = pv; v.real[dt] = rv; if (gv) v.gl[dt] = gv; if (av) v.ab[dt] = av; if (ls.length > i) v.nl[dt] = 1;
         tot.prev[dt] = r2((tot.prev[dt] || 0) + pv); tot.real[dt] = r2((tot.real[dt] || 0) + rv); tot.gl[dt] = r2((tot.gl[dt] || 0) + gv);

@@ -1,5 +1,6 @@
 // Dikma Gestão — módulo OPERAÇÃO: controle de equipamentos e operadores (planilha CONTROLE DE EQUIPAMENTOS - COQUERIA).
 // Telas: Painel, Lançamentos e paradas (uma aba só), Equipe (operadores, frota e escala), Inspeções, Avaliação, Análises e Configurações.
+import { textoJornada } from '../contas/jornada.js';
 import { add, pad, today, MESES_L, addMonth, DAYS, SETS, AREA_S } from '../contas/cal.js';
 import { anotarTroca } from '../contas/escala.js';
 import { campoBusca, definirValor, semAcento, casa, filtrarLista, caixaBusca } from '../ui/busca.js';
@@ -658,6 +659,7 @@ export function criarEquip(X) {
         ${row('ADM · início', ler('admIni', t.admIni, 'time'))}${row('ADM · fim (seg a qui)', ler('admFim', t.admFim, 'time'))}${row('ADM · fim na sexta', ler('admFimSex', t.admFimSex, 'time'))}
         ${row('Almoço · início', ler('almIni', t.almIni, 'time'))}${row('Almoço · fim', ler('almFim', t.almFim, 'time'))}
         ${row('4x4 · início', ler('x4Ini', t.x4Ini, 'time'))}${row('4x4 · fim', ler('x4Fim', t.x4Fim, 'time'))}${row('4x4 · intervalo (h, turno > 6 h)', ler('x4Int', t.x4Int))}
+        <p class="muted small m0"><b>Jornada nova do ADM.</b> ${esc(textoJornada())}. Os horários acima valem só para os dias anteriores (o passado não muda).</p>
         <p class="lbl m0">Turmas 4x4</p><p class="muted small m0">Os horários, as turmas e os regimes mudam em <b>Administração › Escalas e turnos</b>, valendo para todos os módulos. <button class="btn ghost link" data-go="cfescala">Abrir</button></p></div></details>
       <details class="card dobra" data-dobra="eq-metas"${abre('eq-metas')}><summary><h2>Metas do painel</h2></summary><div class="body cfg">
         ${row('Disponibilidade física ≥', inp('metas', 'disp', m.disp, 'number', '0.01'))}${row('Efetividade ≥', inp('metas', 'efet', m.efet, 'number', '0.01'))}${row('Aproveitamento de horas ≥', inp('metas', 'aprov', m.aprov, 'number', '0.01'))}

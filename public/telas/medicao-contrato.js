@@ -2,7 +2,7 @@
 // (Pátio = ICCP, Bateria = ICCC): pessoas por função (Previsto, Realizado, Faltas), equipamentos (horas) e horas extras
 // diurnas e noturnas. Contas em contas/medicao-contrato.js. Configuração (contratado, de-para de cargos, equipamentos do
 // contrato) em config/medicao; ajustes do mês (gordura e descontos, com motivo) em medicao/{mês}.aj.
-import { FUNCOES, funcaoDe, contratado, linhaDe, linhaSugerida, chaveCargo, gradePessoas, gradeEquip, gradeEquipFrota, vagasDoContrato, gradeHE, gradeHEEquip, porArea, indiceMes, fteLinha, HORAS_EQ, criarGlosa, vigenciaNova } from '../contas/medicao-contrato.js';
+import { FUNCOES, funcaoDe, contratado, linhaDe, linhaSugerida, chaveCargo, gradePessoas, gradeEquip, gradeEquipFrota, vagasDoContrato, gradeHE, gradeHEEquip, porArea, indiceMes, fteLinha, horasEqDia, textoHorasEq, criarGlosa, vigenciaNova } from '../contas/medicao-contrato.js';
 import { estadoEf } from '../contas/efetivo-dia.js';
 import { fotoConj, difFoto } from '../contas/medicao-fechamento.js';
 import { tomDia, resumoFuncoes, linhaVisivel } from '../contas/medicao-visao.js';
@@ -22,6 +22,8 @@ import { formSheet, sheet, toast } from '../ui/janelas.js';
 import { render } from '../ui/shell.js';
 import { baixarExcel } from '../ui/exportar.js';
 import { criarPrevia } from './medicao-previa.js';
+// Última quinta e última sexta do mês (para mostrar as horas do equipamento pela jornada que vale no fim do mês).
+const diasRefMes = ym => { const [y, m] = ym.split('-').map(Number); const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; const ult = w => { const d = new Date(y, m, 0); while (d.getDay() !== w) d.setDate(d.getDate() - 1); return iso(d); }; return [ult(4), ult(5)]; };
 
 const TODAY = today();
 const NOME_CJ = { patio: 'Pátio', bateria: 'Bateria' };
@@ -260,7 +262,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
   const COMO = `<ul class="small mdg-como">
     <li><b>Pessoas</b>: presença pela Frequência (o lançado na Escala do dia e validado pelo RH). Cada função conta os presentes do dia, limitados ao contratado, mais os ajustes (gordura e descontos). Dia com * é provisório: alguma área ainda não foi validada pelo RH (veja a Conferência).</li>
     <li>Feriado e fim de semana zeram o ADM; o turno conta todo dia, até os postos do dia (metade do total de pessoas do turno). O dia só com hora extra fica fora (vai para as horas extras).</li>
-    <li><b>Equipamentos</b>: cada operador ADM de equipamento no contrato é uma vaga de ${HORAS_EQ} h por dia útil. Faturado = horas lançadas em Operação › Equipamentos menos as paradas que descontam (glosa); o reserva cobre a vaga.</li>
+    <li><b>Equipamentos</b>: cada operador ADM de equipamento no contrato é uma vaga de ${textoHorasEq()}. Faturado = horas lançadas em Operação › Equipamentos menos as paradas que descontam (glosa); o reserva cobre a vaga.</li>
     <li><b>Horas extras</b>: do ponto do Senior (60% e 120%, diurnas e noturnas); equipamentos pelos lançamentos em hora extra.</li>
     <li><b>Índice</b> (ICCP no Pátio, ICCC na Bateria) = realizado ÷ previsto do mês. Meta: 95%.</li></ul>`;
   let PV = null; const prev = () => (PV ||= criarPrevia({ U, dadosConj, conjsVista, vista, editaMedicao }));
@@ -305,7 +307,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
       if (g) {
         const ls = g.det[dt] || [];
         const tb = ls.length ? `<table class="mdcf"><thead><tr><th>Equipamento</th><th>Área do dia</th><th>Situação</th><th>Horas</th><th>Glosa</th><th>Abonado</th><th>Faturável</th></tr></thead><tbody>${ls.map(l => `<tr><th>${esc(`${l.tipo} ${l.eq}`.trim())}</th><td>${esc(l.area || "—")}</td><td>${esc(String(l.status || '').toLowerCase())}</td><td>${nd(l.alo)}</td><td>${nd(l.gl)}</td><td>${nd(l.ab)}</td><td><b>${nd(l.fat)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nenhum equipamento deste tipo lançado no dia.</p>';
-        sheet(`${g.nome} · ${dBR}`, `<p>No contrato: <b>${g.qtd}</b> (${nd(g.qtd * g.h)} h no dia útil) · lançados: <b>${ls.length}</b> · faturado no dia: <b>${nd(x.equ.lista.filter(v => v.fun === g.fun).reduce((s2, v) => s2 + (v.real[dt] || 0), 0))} h</b></p>${tb}<p class="muted small">As horas vêm de Operação › Equipamentos. "Em manutenção" sem parada lançada conta o dia todo como glosa; "Fora de operação" sem parada é abonado. O que cada causa desconta fica em Medição › Equipamentos e glosa.</p>`, [], () => {}, { fechar: 'Fechar' });
+        sheet(`${g.nome} · ${dBR}`, `<p>No contrato: <b>${g.qtd}</b> (${nd(g.qtd * horasEqDia(dt))} h neste dia útil) · lançados: <b>${ls.length}</b> · faturado no dia: <b>${nd(x.equ.lista.filter(v => v.fun === g.fun).reduce((s2, v) => s2 + (v.real[dt] || 0), 0))} h</b></p>${tb}<p class="muted small">As horas vêm de Operação › Equipamentos. "Em manutenção" sem parada lançada conta o dia todo como glosa; "Fora de operação" sem parada é abonado. O que cada causa desconta fica em Medição › Equipamentos e glosa.</p>`, [], () => {}, { fechar: 'Fechar' });
         return;
       }
       sheet(`${e.tipo || ''} ${e.id} · ${dBR}`.trim(), `<p>Previsto: <b>${nd(e.prev[dt])} h</b> · operado: <b>${nd(e.op[dt] || 0)} h</b> · paradas que descontam (glosa): <b>${nd(e.gl[dt] || 0)} h</b> · paradas abonadas: <b>${nd(e.ab[dt] || 0)} h</b> · faturado: <b>${nd(e.real[dt])} h</b></p><p class="muted small">Mês fechado no modelo antigo.</p>`, [], () => {}, { fechar: 'Fechar' });
@@ -344,11 +346,12 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const cargos = (x ? x.cargos : []).flatMap(c => [[c, false], [c, true]]).filter(([c, t]) => (x.ps || []).some(p => (p.cargo || '') === c && (x.dias.some(dt => turnoDe(p, dt)) === t)));
     const dp = cargos.map(([c, t]) => `<tr><th>${esc(c || 'Sem cargo')} <span class="muted small">${t ? 'turno' : 'ADM'}</span></th><td><select class="in mdcf-d" data-c="${esc(chaveCargo(c) + (t ? '|T' : '|A'))}">${opt(linhaDe(c, t, dep))}</select></td></tr>`).join('');
     const vg = vagasDoContrato(cf, k, ymC);
-    const eqs = vg.map(g => `<tr><th>${esc(g.nome)}</th><td>${g.qtd}</td><td>${nd(g.qtd * HORAS_EQ)} h</td></tr>`).join('');
+    const [hQui, hSex] = diasRefMes(ymC).map(horasEqDia);
+    const eqs = vg.map(g => `<tr><th>${esc(g.nome)}</th><td>${g.qtd}</td><td>${hQui === hSex ? `${nd(g.qtd * hQui)} h` : `${nd(g.qtd * hQui)} h seg a qui · ${nd(g.qtd * hSex)} h sexta`}</td></tr>`).join('');
     formSheet(`Configurar contrato · ${NOME_CJ[k]}`, 'Vale para todos os meses até mudar. Os números de novembro já vêm preenchidos.',
       `<h4>Contratado por função</h4><label class="sel"><span>Vale a partir de</span><select class="in" id="mdcfDesde">${[-2, -1, 0, 1, 2].map(n => mesMais(ymC, n)).map(m => `<option value="${m}" ${m === ymC ? 'selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select></label><p class="muted small">Os meses antes desta data continuam com o contratado de antes.</p><p class="muted small">No turno, digite o <b>total de pessoas</b> do contrato (todas as turmas). O sistema divide por 2 e conta os postos por dia (ex.: 12 pessoas = 6 postos).</p><table class="mdcf"><thead><tr><th>Função</th><th>ADM</th><th>Turno: total de pessoas</th><th>Postos por dia</th></tr></thead><tbody>${fun}</tbody></table>
       <h4>Cargo da ficha → função do contrato</h4><p class="muted small">Sugerido pelo nome do cargo. Mude só o que estiver errado.</p><table class="mdcf"><tbody>${dp || '<tr><td class="muted">Carregando as pessoas…</td></tr>'}</tbody></table>
-      <h4>Equipamentos do contrato</h4><p class="muted small">Saem sozinhos do contratado ADM dos operadores acima (Mot Op equipamentos, Operador Mini Pá, Operador de Retro, Mini Escavadeira): cada operador = um equipamento de ${HORAS_EQ} h por dia útil. Para mudar, mude o contratado do operador. O tipo de cada equipamento vem do cadastro da frota.</p><table class="mdcf"><thead><tr><th>Equipamento</th><th>Quantidade</th><th>Horas no dia útil</th></tr></thead><tbody>${eqs || '<tr><td class="muted">Nenhum operador de equipamento no contrato.</td></tr>'}</tbody></table>`, 'Salvar', async () => {
+      <h4>Equipamentos do contrato</h4><p class="muted small">Saem sozinhos do contratado ADM dos operadores acima (Mot Op equipamentos, Operador Mini Pá, Operador de Retro, Mini Escavadeira): cada operador = um equipamento de ${textoHorasEq()}. Para mudar, mude o contratado do operador. O tipo de cada equipamento vem do cadastro da frota.</p><table class="mdcf"><thead><tr><th>Equipamento</th><th>Quantidade</th><th>Horas no dia útil (fim do mês)</th></tr></thead><tbody>${eqs || '<tr><td class="muted">Nenhum operador de equipamento no contrato.</td></tr>'}</tbody></table>`, 'Salvar', async () => {
         const num = s => { const v = Number(String(s || '0').replace(',', '.')); if (!Number.isFinite(v) || v < 0 || v > 500) throw new Error('Contratado inválido: use números de 0 a 500.'); return v; };
         // No turno a pessoa digita o total de pessoas; o contrato guarda os postos por dia (metade)
         const funN = {}; document.querySelectorAll('.mdcf-n').forEach(i => { (funN[i.dataset.f] ||= {})[i.dataset.l] = i.dataset.l === 'turno' ? r2(num(i.value) / 2) : num(i.value); });

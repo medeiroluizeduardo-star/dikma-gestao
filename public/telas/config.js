@@ -1,5 +1,6 @@
 // Módulo Configurações: Visão geral, Escalas e turnos, Conferência, Uso do plano, Rotas, Plano padrão, Gerador,
 // Usuários, Perfis e permissões e o primeiro acesso (importar).
+import { textoJornada } from '../contas/jornada.js';
 import { SETS, SET_KEYS, setDaArea, areasDoSet, AREA_S, limparNomeArea, nomeAreaPadrao, todasAsAreas, DAYS, DL, pd, add, ddmm, weeksOfMonth, weekLabel, monthLabel, addMonth } from '../contas/cal.js';
 import { competenciaDe, diasDaCompetencia } from '../contas/planilhas-adm.js';
 import { semAcento, casa, caixaBusca } from '../ui/busca.js';
@@ -132,7 +133,7 @@ const TURNO_EQ = [['admIni', 'ADM · início', 'time'], ['admFim', 'ADM · fim (
 function cartaoHorarios() {
   const c = DB.cache.e && DB.cache.e.config; const t = (c && c.turno) || null; const ed = admDe('equip');
   const eq = !t ? '<p class="muted small m0">Os horários dos equipamentos aparecem aqui depois que a configuração dos equipamentos carrega.</p>'
-    : `<div class="cfg">${TURNO_EQ.map(([k, rot, tp]) => `<label class="cfgrow"><span>${rot}</span>${ed ? `<input class="in cfgin" type="${tp}" step="any" data-eqturno="${k}" value="${esc(t[k] ?? '')}">` : `<b class="cfgval num">${esc(String(t[k] ?? '—'))}</b>`}</label>`).join('')}</div>`;
+    : `<div class="cfg">${TURNO_EQ.map(([k, rot, tp]) => `<label class="cfgrow"><span>${rot}</span>${ed ? `<input class="in cfgin" type="${tp}" step="any" data-eqturno="${k}" value="${esc(t[k] ?? '')}">` : `<b class="cfgval num">${esc(String(t[k] ?? '—'))}</b>`}</label>`).join('')}</div><p class="muted small"><b>Jornada nova do ADM.</b> ${esc(textoJornada())}. Os horários do ADM acima valem só para os dias anteriores (o passado não muda).</p>`;
   return `<div class="grid2"><div class="card"><header><h2>Horários do turno (Equipamentos)</h2><p>Início e fim do ADM, almoço e 4x4 usados nas contas dos equipamentos${ed ? ' · cada valor salva ao sair da caixa' : ''}</p></header><div class="body">${eq}</div></div>${cartaoAjustesHE()}</div>`;
 }
 const dBRs = s => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
