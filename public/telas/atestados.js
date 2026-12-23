@@ -46,31 +46,45 @@ export function renderView(v) {
   const u = U();
   if (u.sel) { const a = achar(u.sel); if (a) return vDetalhe(a); u.sel = null; }
   const ehRH = rh();
-  const lista = ehRH ? [['lista', 'Atestados e declarações'], ['folha', 'Lista da folha'], ['ind', 'Indicador'], ['regras', 'Regras']] : [['lista', 'Os que eu lancei'], ['ind', 'Dias por área']];
-  if (!lista.some(([k]) => k === u.aba)) u.aba = 'lista';
-  const corpo = u.aba === 'folha' ? vFolha() : u.aba === 'ind' ? (ehRH ? vIndicadorRH() : vIndicadorArea()) : u.aba === 'regras' ? vRegras() : vLista(ehRH);
-  return `<p class="aviso small" role="note">${I.pend || ''} ${esc(AVISO_LGPD)}</p>
-    ${abas(lista, u.aba, 'at-aba', 'Atestados e declarações')}
-    ${corpo}`;
+  if (!ehRH) {
+    const lista = [['lista', 'Os que eu lancei'], ['ind', 'Dias por área']];
+    if (!lista.some(([k]) => k === u.aba)) u.aba = 'lista';
+    return `<p class="aviso small" role="note">${I.pend || ''} ${esc(AVISO_LGPD)}</p>${abas(lista, u.aba, 'at-aba', 'Atestados e declarações')}${u.aba === 'ind' ? vIndicadorArea() : vLista(false)}`;
+  }
+  // RH: primeiro o que falta lançar (marcado com AT na Escala ou na Frequência), depois o que já foi lançado.
+  const pend = pendentes(); const c = cfg();
+  const nConf = AT.contagensAt(todos(), c).conferir;
+  const lista = [['lancar', `Para lançar${pend.length ? ` (${pend.length})` : ''}`], ['lista', 'Lançados'], ['folha', 'Lista da folha'], ['ind', 'Indicador'], ['regras', 'Regras']];
+  if (!u.abaRH) u.abaRH = 'lancar';
+  if (!lista.some(([k]) => k === u.abaRH)) u.abaRH = 'lancar';
+  const corpo = u.abaRH === 'lancar' ? vPendentes(pend) : u.abaRH === 'folha' ? vFolha() : u.abaRH === 'ind' ? vIndicadorRH() : u.abaRH === 'regras' ? vRegras() : vLista(true);
+  return `${abas(lista, u.abaRH, 'at-aba', 'Atestados e declarações')}
+    ${nConf && u.abaRH === 'lancar' ? `<p class="aviso small" role="note">${I.pend || ''} ${nConf} lançado${nConf > 1 ? 's' : ''} antes da mudança ainda a conferir: veja em <button type="button" class="btn ghost link" data-at-ir="conferir">Lançados › A conferir</button>.</p>` : ''}
+    ${corpo}
+    <p class="muted small at-lgpd">${esc(AVISO_LGPD)}</p>`;
 }
 
 function vLista(ehRH) {
   const u = U(); const c = cfg(); const l = todos();
   const n = AT.contagensAt(l, c);
   const inss = ehRH ? AT.alertasINSS(l, TODAY, c) : [];
-  const fs = [['conferir', 'A conferir', n.conferir], ['semfoto', 'Sem foto', n.semfoto], ['prazo', 'Fora do prazo', n.prazo], ['recusado', 'Recusados', n.recusado], ['conferido', 'Conferidos', null], ['semorig', 'Original pendente', null], ['', 'Todos', null]];
-  const f = AT.filtrarAt(l, { st: u.st, tipo: u.tipo, conj: u.conj, q: u.q, comp: ehRH && u.st === 'conferido' ? u.comp : '' }, c);
+  // RH: lançados pelo RH já ficam conferidos; "A conferir" e "Recusados" só aparecem quando sobrou algum de antes.
+  const fs = ehRH ? [['', 'Todos', null], ...(n.conferir ? [['conferir', 'A conferir', n.conferir]] : []), ['semfoto', 'Sem foto', n.semfoto], ['semorig', 'Original pendente', null], ...(n.recusado ? [['recusado', 'Recusados', n.recusado]] : []), ['conferido', 'Conferidos', null]]
+    : [['conferir', 'A conferir', n.conferir], ['semfoto', 'Sem foto', n.semfoto], ['prazo', 'Fora do prazo', n.prazo], ['recusado', 'Recusados', n.recusado], ['conferido', 'Conferidos', null], ['semorig', 'Original pendente', null], ['', 'Todos', null]];
+  if (ehRH && !fs.some(([k]) => k === u.stRH)) u.stRH = '';
+  const st = ehRH ? u.stRH : u.st;
+  const f = AT.filtrarAt(l, { st, tipo: u.tipo, conj: u.conj, q: u.q, comp: ehRH && st === 'conferido' ? u.comp : '' }, c);
   const nDecl = l.filter(a => AT.ehDecl(a.tipo)).length;
   const tps = [['', 'Todos', l.length], ['at', 'Atestados', l.length - nDecl], ['decl', 'Declarações', nDecl]];
-  let h = ehRH ? vPendentes() : '';
+  let h = '';
   if (inss.length) h += `<div class="card at-inss"><div class="body stackcol"><b>${I.pend || ''} Encaminhar ao INSS: ${inss.length} pessoa${inss.length > 1 ? 's' : ''}</b><p class="muted small m0">Os atestados somam mais de ${c.inssDias} dias nos últimos ${c.inssJanela} dias (cada dia conta uma vez; recusados e declarações não contam).</p>
     <ul class="at-inss-l">${inss.map(p => `<li><b>${esc(title(p.nome))}</b>${p.mat ? ` <span class="muted mono small">${esc(p.mat)}</span>` : ''} · <span class="num">${p.dias}</span> dias (${ddmm(p.de)} a ${ddmm(p.ate)})</li>`).join('')}</ul></div></div>`;
-  h += `<div class="card"><div class="body lbar"><div class="rchips" role="group" aria-label="Tipo de documento">${tps.map(([k, t, q]) => `<button type="button" class="rchip" data-at-tp="${k}" aria-pressed="${u.tipo === k}">${t} <span class="num">${q}</span></button>`).join('')}</div><div class="rchips">${fs.map(([k, t, q]) => `<button type="button" class="rchip" data-at-st="${k}" aria-pressed="${u.st === k}">${t}${q != null ? ` <span class="num">${q}</span>` : ''}</button>`).join('')}</div>
+  h += `<div class="card"><div class="body lbar"><div class="rchips" role="group" aria-label="Tipo de documento">${tps.map(([k, t, q]) => `<button type="button" class="rchip" data-at-tp="${k}" aria-pressed="${u.tipo === k}">${t} <span class="num">${q}</span></button>`).join('')}</div><div class="rchips">${fs.map(([k, t, q]) => `<button type="button" class="rchip" data-at-st="${k}" aria-pressed="${st === k}">${t}${q != null ? ` <span class="num">${q}</span>` : ''}</button>`).join('')}</div>
     ${ehRH ? `<label class="sel"><span>Conjunto</span><select class="in" id="atConj"><option value="">Todos</option>${['patio', 'bateria', 'sinter'].map(k => `<option value="${k}" ${u.conj === k ? 'selected' : ''}>${conjNome(k)}</option>`).join('')}</select></label>
     <label class="sel"><span>Buscar</span><input class="in" type="search" id="atQ" value="${esc(u.q)}" placeholder="Nome ou matrícula" autocomplete="off"></label>` : ''}
-    ${ehRH && u.st === 'conferido' ? `<label class="sel"><span>Competência</span>${selComp('atCompL', u.comp)}</label>` : ''}</div></div>`;
+    ${ehRH && st === 'conferido' ? `<label class="sel"><span>Competência</span>${selComp('atCompL', u.comp)}</label>` : ''}</div></div>`;
   const doc = u.tipo === 'decl' ? 'declaração' : u.tipo === 'at' ? 'atestado' : 'documento';
-  if (!f.length) return h + vazio(u.st === 'conferir' ? `Nenhum${doc === 'declaração' ? 'a' : ''} ${doc} a conferir` : `Nenhum${doc === 'declaração' ? 'a' : ''} ${doc} aqui`, ehRH ? 'Os atestados lançados aqui já ficam conferidos. Na Escala do dia e na Frequência só se marca AT (um toque); depois o RH lança o documento aqui.' : 'Na Escala do dia, atestado é só um toque em AT; o documento (foto, dias) o RH lança.');
+  if (!f.length) return h + vazio(st === 'conferir' ? `Nenhum${doc === 'declaração' ? 'a' : ''} ${doc} a conferir` : `Nenhum${doc === 'declaração' ? 'a' : ''} ${doc} aqui`, ehRH ? 'Os atestados lançados aqui já ficam conferidos. Na Escala do dia e na Frequência só se marca AT (um toque); depois o RH lança o documento aqui.' : 'Na Escala do dia, atestado é só um toque em AT; o documento (foto, dias) o RH lança.');
   const cel = isMobile();
   const nome = a => `<button type="button" class="btn ghost link" data-act="atAbrir" data-id="${esc(a.id)}">${esc(title(a.nome))}</button>`;
   const colunas = cel ? [{ t: 'Documento' }, { t: 'Situação' }] : [{ t: 'Colaborador' }, { t: 'Período' }, { t: 'Tipo' }, { t: 'Lançado' }, { t: 'Situação' }];
@@ -105,15 +119,20 @@ function pendentes() {
   }
   return out.sort((a, b) => (a.ini < b.ini ? 1 : a.ini > b.ini ? -1 : a.c.nome.localeCompare(b.c.nome)));
 }
-function vPendentes() {
-  const l = pendentes(); const u = U(); const q = String(u.q || '').toLowerCase().trim();
+// Para lançar: busca e conjunto no topo, um botão para lançar de outra pessoa e a lista (uma linha por pessoa e dias seguidos).
+function vPendentes(l) {
+  const u = U(); const q = String(u.q || '').toLowerCase().trim();
   const f = l.filter(x => (!u.conj || x.k === u.conj) && (!q || String(x.c.nome || '').toLowerCase().includes(q) || String(x.c.mat || '').includes(q)));
-  const novo = `<div class="row-gap">${botaoAcao('Lançar atestado ou declaração', 'data-act="atNovo"', I.cam || '')}</div>`;
-  if (!f.length) return `<div class="card"><div class="body stackcol"><b>Atestados para lançar</b><p class="muted small m0">Ninguém marcado com AT sem o atestado nos últimos 45 dias. O que for lançado aqui já fica conferido.</p>${novo}</div></div>`;
-  const linhas = f.slice(0, 200).map((x, i) => [`<b>${esc(title(x.c.nome))}</b><div class="muted small">${x.c.mat ? `<span class="mono">${esc(x.c.mat)}</span> · ` : ''}${esc(AREA_S[x.c.area] || x.c.area || '')} · ${conjNome(x.k)}</div>`, x.n > 1 ? `${ddmm(x.ini)} a ${ddmm(add(x.ini, x.n - 1))} · ${x.n} dias` : `${ddmm(x.ini)} · 1 dia`, `<button type="button" class="btn sm" data-act="atLancarPend" data-i="${i}">Lançar</button>`]);
   PEND = f;
-  return `<div class="card"><div class="body stackcol"><b>${I.pend || ''} Atestados para lançar: ${f.length}</b><p class="muted small m0">Marcados com AT na Escala do dia ou na Frequência e ainda sem o atestado (últimos 45 dias). Lance aqui a foto ou o PDF, o tipo e os dias: já fica conferido.</p>${novo}</div>
-    ${tabela([{ t: 'Colaborador' }, { t: 'Dias com AT' }, { t: '' }], linhas, { rotulo: 'Atestados para lançar' })}</div>`;
+  const barra = `<div class="card"><div class="body lbar at-barra">
+    <label class="sel"><span>Buscar</span><input class="in" type="search" id="atQ" value="${esc(u.q)}" placeholder="Nome ou matrícula" autocomplete="off"></label>
+    <label class="sel"><span>Conjunto</span><select class="in" id="atConj"><option value="">Todos</option>${['patio', 'bateria', 'sinter'].map(k => `<option value="${k}" ${u.conj === k ? 'selected' : ''}>${conjNome(k)}</option>`).join('')}</select></label>
+    <button type="button" class="btn" data-act="atNovo">${I.cam || ''} Lançar de outra pessoa</button></div></div>`;
+  if (!f.length) return barra + vazio(l.length ? 'Ninguém com esse nome na lista' : 'Nada para lançar', l.length ? 'Limpe a busca ou troque o conjunto.' : 'Quem for marcado com AT na Escala do dia ou na Frequência aparece aqui (últimos 45 dias).');
+  const dias = x => (x.n > 1 ? `${ddmm(x.ini)} a ${ddmm(add(x.ini, x.n - 1))} · ${x.n} dias` : `${ddmm(x.ini)} · 1 dia`);
+  const itens = f.slice(0, 300).map((x, i) => `<li class="at-pend"><div class="minw"><b>${esc(title(x.c.nome))}</b><small class="muted">${x.c.mat ? `<span class="mono">${esc(x.c.mat)}</span> · ` : ''}${esc(AREA_S[x.c.area] || x.c.area || '')} · ${conjNome(x.k)}</small></div>
+    <span class="at-pend-d">${dias(x)}</span><button type="button" class="btn sm pri" data-act="atLancarPend" data-i="${i}">Lançar</button></li>`).join('');
+  return barra + `<p class="muted small">${f.length} para lançar · o que você lança aqui já fica conferido</p><ul class="at-pendl">${itens}</ul>${f.length > 300 ? '<p class="muted small">Mostrando os 300 mais recentes. Use a busca.</p>' : ''}`;
 }
 let PEND = [];
 // Lançar pelo RH: o formulário do atestado; ao salvar, fica conferido e os dias do atestado viram AT na Escala do dia.
@@ -317,8 +336,9 @@ export function abrirDe(id) { U().sel = id; }
 document.addEventListener('click', e => {
   const t = /** @type {any} */ (e.target);
   if (!['ratest', 'esatest'].includes(UI.view)) return;
-  const ab = t.closest('[data-at-aba]'); if (ab) { U().aba = ab.dataset.atAba; U().sel = null; render(); return; }
-  const st = t.closest('[data-at-st]'); if (st) { U().st = st.dataset.atSt; render(); return; }
+  const ab = t.closest('[data-at-aba]'); if (ab) { if (rh()) U().abaRH = ab.dataset.atAba; else U().aba = ab.dataset.atAba; U().sel = null; render(); return; }
+  const ir = t.closest('[data-at-ir]'); if (ir) { Object.assign(U(), { abaRH: 'lista', stRH: ir.dataset.atIr, sel: null }); render(); return; }
+  const st = t.closest('[data-at-st]'); if (st) { if (rh()) U().stRH = st.dataset.atSt; else U().st = st.dataset.atSt; render(); return; }
   const tp = t.closest('[data-at-tp]'); if (tp) { U().tipo = tp.dataset.atTp; render(); }
 });
 document.addEventListener('change', e => {
