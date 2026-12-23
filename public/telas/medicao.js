@@ -6,6 +6,7 @@ import { MESES_L, today } from '../contas/cal.js';
 import { vazio } from '../ui/padrao.js';
 import { DB, esc } from '../nucleo/base.js';
 import { ME, UI, isAdmin, podeItem, setsDe, temEquipEm, perfil } from '../nucleo/estado.js';
+import { temMedU } from '../contas/acessos.js';
 import { acoes } from '../nucleo/acoes.js';
 import { render } from '../ui/shell.js';
 import { criarMedContrato } from './medicao-contrato.js';
@@ -20,7 +21,8 @@ export const veMedicao = () => isAdmin() || !!perfil('medicao');
 export const editaMedicao = () => isAdmin() || (['gestor', 'confere'].includes(perfil('medicao')) && podeItem('i_medicao', 'medicao'));
 // Pátio e Bateria que a pessoa lê (pela Operação ou pela Gestão) e Equipamentos de qualquer um dos dois.
 export const conjs = () => setsDe(ME).filter(k => k === 'patio' || k === 'bateria');
-export const temEq = () => temEquipEm(ME, 'gestao') || temEquipEm(ME, 'operacao');
+// Equipamentos na Medição: quem tem a Medição lê as horas e as paradas (as regras liberam), mesmo sem o escopo Equipamentos.
+export const temEq = () => temEquipEm(ME, 'gestao') || temEquipEm(ME, 'operacao') || temMedU(ME);
 function vista() {
   const cs = conjs(); const u = U();
   if (cs.length < 2) u.vista = cs[0] || 'coq';

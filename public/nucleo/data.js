@@ -91,7 +91,7 @@ import { ouvirIncremental as ouvirInc } from './incremental.js';
 import { SETS, SET_KEYS, ATIVOS, weeksOfMonth, novaSemana, seedParaBanco, setDaArea, today, addMonth, add, weekOf, monthOfWeek, aplicarAreasExtras } from '../contas/cal.js';
 import { chaveFicha, veTodasFichas, areasFichaDe, FICHA_GERAL } from '../contas/pessoas.js';
 import { temFreq, editaAdm, resumoFerias, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, conjsInd, eqInd } from '../contas/acessos.js';
-import { veTreinos } from '../contas/acessos.js';
+import { veTreinos, temMedU } from '../contas/acessos.js';
 import { juntarFalha, motivoFalha, lerGuardada } from '../contas/fila-envio.js';
 import { competenciaDe, juntarFolha } from '../contas/planilhas-adm.js';
 import { temSeg } from '../contas/segcalc.js';
@@ -216,7 +216,8 @@ cache.ses = novoSes();
 function novoE() { return { loaded: false, config: null, cad: { operadores: [], frota: [] }, lanc: [], par: [], insp: [], aval: {}, meses: new Set() }; }
 // Que dados carregar: tirado do acesso por módulo (escopos com Operação ou Gestão, Fichas, RH) e, para quem tem os
 // Indicadores, os conjuntos do escopo (só leitura; as regras liberam a leitura do que está por trás dos painéis).
-export const temEquip = u => marcasDe(u).includes('equipamentos') || eqInd(u);
+// A Medição também lê os equipamentos (faturamento e glosa), mesmo sem o escopo Equipamentos.
+export const temEquip = u => marcasDe(u).includes('equipamentos') || eqInd(u) || temMedU(u);
 export const temSet = (u, k) => marcasDe(u).includes(SETS[k].mod) || conjsInd(u).includes(k);
 // Frequência (RH) de cada conjunto: o RH lê os dois; os Indicadores, os do escopo.
 const freqDe = (u, k) => temFreq(u) || conjsInd(u).includes(k);

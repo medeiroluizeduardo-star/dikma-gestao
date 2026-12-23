@@ -1,7 +1,7 @@
 // Modo demonstração (abra com ?demo): mesma interface do data.js, sem Firebase.
 // Os dados ficam só neste navegador. Os apontamentos antes de hoje são exemplos.
 import { SETS, SET_KEYS, setDaArea, MOTIVOS, ATIVOS, add, today, weekOf, monthOfWeek, addMonth, weeksOfMonth, novaSemana, seedParaBanco, aplicarAreasExtras } from '../contas/cal.js';
-import { legadoDoAcesso, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, conjsInd, eqInd } from '../contas/acessos.js';
+import { legadoDoAcesso, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, conjsInd, eqInd, temMedU } from '../contas/acessos.js';
 import { prepararImportacao, juntarFolha } from '../contas/planilhas-adm.js';
 import { codLider, matsPorNome, matDaPessoa, pontoParaMedicao } from '../contas/ponto.js';
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
@@ -25,7 +25,8 @@ export const dados = k => S[k];
 export const cache = { log: [], usuarios: [], g: { loaded: false, config: null, colabs: [], ocorr: [] }, gAssin: {}, gVersao: 0, e: { loaded: false, config: null, cad: { operadores: [], frota: [] }, lanc: [], par: [], insp: [], aval: {}, meses: new Set() }, eVersao: 0 };
 for (const k of Object.keys(novoSet())) Object.defineProperty(cache, k, { get: () => S[cur][k], set: v => { S[cur][k] = v; }, enumerable: true });
 export const temSet = (u, k) => marcasDe(u).includes(SETS[k].mod) || conjsInd(u).includes(k);
-export const temEquip = u => marcasDe(u).includes('equipamentos') || eqInd(u);
+// A Medição também lê os equipamentos (faturamento e glosa), mesmo sem o escopo Equipamentos.
+export const temEquip = u => marcasDe(u).includes('equipamentos') || eqInd(u) || temMedU(u);
 export const temGestao = u => marcasDe(u).includes('gestao');
 const LS = 'coqueria-demo-v2';
 // Demonstração: dados de exemplo com nomes e matrículas fictícios (pasta demo/). Os dados reais não ficam no site.

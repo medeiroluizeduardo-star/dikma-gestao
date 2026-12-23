@@ -262,6 +262,15 @@ test('cada módulo só é lido por quem tem o módulo', async () => {
   await assertFails(setDoc(doc(db('freqLeitor'), 'eqlanc', 'l2'), { mes: '2026-10' }), 'a Frequência só lê');
   await assertSucceeds(getDoc(doc(db('sup'), 'b_semanas', SEM_B1)));
 });
+test('a Medição lê os equipamentos (faturamento e glosa) sem o escopo Equipamentos, só leitura', async () => {
+  for (const quem of ['medConf', 'medLeitor', 'medGestor']) {
+    await assertSucceeds(getDoc(doc(db(quem), 'eqlanc', 'l1')), `${quem} lê os lançamentos`);
+    await assertSucceeds(getDocs(query(collection(db(quem), 'eqpar'), where('mes', '==', '2026-10'))), `${quem} lê as paradas`);
+    await assertSucceeds(getDoc(doc(db(quem), 'eq', 'cadastro')), `${quem} lê a frota`);
+  }
+  await assertFails(setDoc(doc(db('medConf'), 'eqlanc', 'l2'), { mes: '2026-10', eq: 'X' }), 'a Medição não lança equipamento');
+  await assertFails(getDoc(doc(db('liderRec'), 'eqlanc', 'l1')), 'sem Medição e sem Equipamentos continua sem ler');
+});
 
 // ---------------- Efetivo: ocorrências e assinaturas ----------------
 test('Efetivo: líder registra ocorrência em nome próprio e só muda a situação da assinatura', async () => {
