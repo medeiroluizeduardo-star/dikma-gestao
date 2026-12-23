@@ -128,3 +128,35 @@ export function situacaoCartoes(colabs, crachas, pub) {
     return { c, cod, st: !cod ? 'sem' : !p || p.a === false ? 'liberar' : 'ativo', senha: !!(p && p.s) };
   });
 }
+
+// ---------- Meu painel pelo cartão (entrega 2) ----------
+// O painel de cada cartão (cartaopainel/{código}) guarda só o resultado da conferência, em itens curtos, e é lido sem
+// login com a senha certa (segabre, 15 minutos). Quem confere grava o item no painel do dono (e do colega, no "Eu vi você").
+export const PAINEL_MAX = 50; // itens guardados por cartão (os mais novos)
+export const PAINEL_MIN = 15; // minutos que a senha deixa o painel aberto
+// Item do painel: { i: id do rascunho, t: tipo, r: 'fez'|'deu'|'recebeu', d: data, a: área, st: 'ok'|'recusado', m: motivo,
+// c: categoria do "Eu vi você", de: primeiro nome do colega (quem viu ou quem foi visto) }.
+export function itemPainel(r, papel = 'fez', colega = '') {
+  const x = { i: String(r.id || ''), t: r.tipo, r: papel, d: String(r.data || ''), st: r.st === 'recusado' ? 'recusado' : 'ok' };
+  if (r.area && papel === 'fez') x.a = String(r.area).slice(0, LIM.area);
+  if (r.st === 'recusado' && r.mot) x.m = String(r.mot).slice(0, 300);
+  if (r.tipo === 'evv') { if (r.cat) x.c = String(r.cat).slice(0, LIM.cat); if (colega) x.de = primeiroNome(colega); }
+  return x;
+}
+// Junta o item novo (mesmo rascunho e papel substitui), mais novo primeiro, no máximo PAINEL_MAX.
+export function juntarPainel(lista, item) {
+  const out = (lista || []).filter(x => x && !(x.i === item.i && x.r === item.r));
+  out.push(item);
+  return out.sort((a, b) => String(b.d).localeCompare(String(a.d))).slice(0, PAINEL_MAX);
+}
+// Resumo do mês (AAAA-MM) para o painel: registros confirmados, recusados, "Eu vi você" recebidos e dados, e os pontos
+// que o cartão rendeu (mesmas regras do Reconhecimento; a conta oficial é a da folha no Reconhecimento).
+export function resumoPainel(lista, mes) {
+  const doMes = (lista || []).filter(x => x && String(x.d).slice(0, 7) === mes);
+  const reg = doMes.filter(x => x.t !== 'evv' && x.r === 'fez' && x.st === 'ok').length;
+  const rec = doMes.filter(x => x.t === 'evv' && x.r === 'recebeu' && x.st === 'ok').length;
+  const deu = doMes.filter(x => x.t === 'evv' && (x.r === 'deu' || x.r === 'fez') && x.st === 'ok').length;
+  const recus = doMes.filter(x => x.st === 'recusado').length;
+  const p = pontosEvv(Array(rec).fill(0), Array(deu).fill(0));
+  return { reg, rec, deu, recus, pontos: reg * 5 + p.recebe + p.deu };
+}

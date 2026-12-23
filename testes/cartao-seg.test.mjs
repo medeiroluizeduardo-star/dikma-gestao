@@ -88,3 +88,18 @@ test('cartões: sem cartão, só no Pré-uso (liberar) e ativo com ou sem senha'
   assert.deepEqual(l.map(x => [x.c.id, x.cod, x.st, x.senha]), [['1', '', 'sem', false], ['2', COD, 'liberar', false], ['3', COL, 'ativo', true]]);
   assert.deepEqual(CS.publicoDe({ nome: 'Ana Lima Souza', conj: 'patio' }), { n: 'Ana', conj: 'patio', s: false, a: true });
 });
+
+test('painel do cartão: item curto, junta sem repetir, mais novo primeiro, e resumo do mês', () => {
+  const r = { id: 'r1', tipo: 'anom', data: '2026-12-10', area: 'PÁTIO', st: 'recusado', mot: 'repetido', desc: 'não vai' };
+  const x = CS.itemPainel(r);
+  assert.deepEqual(x, { i: 'r1', t: 'anom', r: 'fez', d: '2026-12-10', st: 'recusado', a: 'PÁTIO', m: 'repetido' });
+  const e = CS.itemPainel({ id: 'e1', tipo: 'evv', data: '2026-12-12', st: 'ok', cat: 'Usou o EPI certo', area: 'X' }, 'recebeu', 'CARLOS SILVA');
+  assert.deepEqual(e, { i: 'e1', t: 'evv', r: 'recebeu', d: '2026-12-12', st: 'ok', c: 'Usou o EPI certo', de: 'CARLOS' });
+  let l = CS.juntarPainel([], x); l = CS.juntarPainel(l, e); l = CS.juntarPainel(l, { ...x, st: 'ok' });
+  assert.equal(l.length, 2); assert.equal(l[0].i, 'e1'); assert.equal(l[1].st, 'ok');
+  const muitos = Array.from({ length: 60 }, (_, i) => ({ i: 'm' + i, t: 'inter', r: 'fez', d: '2026-11-' + String((i % 28) + 1).padStart(2, '0'), st: 'ok' }));
+  assert.equal(muitos.reduce(CS.juntarPainel, []).length, CS.PAINEL_MAX);
+  const lista = [{ t: 'inter', r: 'fez', d: '2026-12-01', st: 'ok' }, { t: 'anom', r: 'fez', d: '2026-12-02', st: 'recusado' }, { t: 'inter', r: 'fez', d: '2026-11-30', st: 'ok' },
+    ...Array(12).fill({ t: 'evv', r: 'recebeu', d: '2026-12-05', st: 'ok' }), { t: 'evv', r: 'deu', d: '2026-12-06', st: 'ok' }];
+  assert.deepEqual(CS.resumoPainel(lista, '2026-12'), { reg: 1, rec: 12, deu: 1, recus: 1, pontos: 5 + 50 + 2 });
+});

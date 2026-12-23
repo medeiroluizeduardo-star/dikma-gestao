@@ -86,6 +86,13 @@ function interacoes(f) {
   if (DB.segWatch && ms.some(m => !seg.meses.has(m))) DB.segWatch(ms);
   return seg.inter || [];
 }
+// Cartão de segurança com QR no período (o "Eu vi você" não tem área: entra mesmo com filtro de área).
+function cardCartao(f) {
+  const seg = DB.cache.seg; const l = ((seg && seg.cart) || []).filter(r => r && (!f.de || r.data >= f.de) && (!f.ate || r.data <= f.ate) && (!f.area || r.tipo === 'evv' || r.area === f.area));
+  const reg = l.filter(r => r.tipo !== 'evv' && r.por === ''), evv = l.filter(r => r.tipo === 'evv' && r.st === 'ok');
+  const num = (rot, val) => `<div class="ses-num"><b>${val}</b><span>${esc(rot)}</span></div>`;
+  return `<div class="card"><header><h2>Cartão de segurança</h2><p>O que chegou pelo cartão com QR no período</p></header><div class="body"><div class="ses-nums">${num('Registros pelo cartão', reg.length)}${num('Aguardando conferência', l.filter(r => r.st === 'pendente').length)}${num('Cartões Amarelos', reg.filter(r => r.tipo === 'cartao').length)}${num('"Eu vi você" confirmados', evv.length)}</div></div></div>`;
+}
 function vPainel() {
   const v = 'sespainel'; const f = filtroDe(v); const h = hoje();
   const P = S.painel(B().regs, B().acoes, f, h, interacoes(f));
@@ -111,6 +118,7 @@ function vPainel() {
     <div class="card"><header><h2>Caminhadas seguras</h2><p>No período</p></header><div class="body"><div class="ses-nums">${num('Caminhadas', P.cam.total)}${num('Desvios', P.cam.desvios)}${num('Boas práticas', P.cam.boas)}</div></div></div>
     <div class="card"><header><h2>Planos de segurança</h2><p>Situação hoje</p></header><div class="body"><div class="ses-nums">${num('Em andamento', P.planos.andamento)}${num('Concluídos', P.planos.concluidos)}${num('Vencidos', P.planos.vencidos)}</div></div></div>
     <div class="card"><header><h2>DCP</h2><p>Divulgações com participação no período</p></header><div class="body"><div class="ses-nums">${num('DCP', P.dcp.total)}${num('Participantes', P.dcp.participantes)}${num('Ações geradas', P.dcp.acoes)}</div></div></div>
+    ${cardCartao(f)}
     <div class="card"><header><h2>Troca de capacete</h2><p>Colaboradores novos nas áreas</p></header><div class="body"><div class="ses-nums">${num('Aguardando troca', P.cap.aguardando, P.cap.diasAguardando == null ? '' : `média de ${P.cap.diasAguardando} dias na área`)}${num('Trocados no período', P.cap.trocados, P.cap.diasAteTroca == null ? '' : `média de ${P.cap.diasAteTroca} dias até a troca`)}</div></div></div>
   </div>`;
   if (P.porLider.length) x += `<div class="card"><header><h2>Interações e DCP por supervisor e líder</h2><p>Interações registradas na Segurança e DCP divulgados no período</p></header><div class="body">${tabela([{ t: 'Supervisor / líder' }, { t: 'Interações', n: 1 }, { t: 'DCP', n: 1 }, { t: 'Total', n: 1 }, { t: 'Último registro' }], P.porLider.slice(0, 40).map(l => [esc(l.nome), l.inter, l.dcp, l.inter + l.dcp, br(l.ult)]), { rotulo: 'Interações e DCP por líder' })}</div></div>`;

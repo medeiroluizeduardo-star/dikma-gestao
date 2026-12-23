@@ -3089,3 +3089,18 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .cs-ad .qrsvg{width:25mm;flex:none}.cs-ad-t{display:flex;flex-direction:column;gap:1mm;min-width:0}.cs-ad-t b{font-size:8.5pt;color:#1C1B4A}.cs-ad-t span{font-size:9pt;font-weight:600}.cs-ad-t small{font-size:6pt}
 @media print{.cs-imps{grid-template-columns:repeat(2,85.6mm);gap:4mm}.cs-ads{grid-template-columns:repeat(3,60mm);gap:3mm}}
 @media (max-width:420px){.cs-menu{grid-template-columns:1fr}}
+/* Cartão de segurança, entrega 2: painel pelo cartão e mural do mês */
+.cs-painel{border-color:var(--line)}
+.cs-pns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cs-pn{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:2px}.cs-pn b{font-size:1.5rem;line-height:1.1}.cs-pn span{font-size:.8rem;color:var(--ink-3)}
+.cs-pl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cs-pl li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:start;border-bottom:1px solid var(--line);padding:6px 0}
+.cs-st{font-size:.75rem;font-weight:600;padding:2px 6px;border-radius:6px;white-space:nowrap}.cs-st.ok{background:#e3f2e8;color:#1b5e20}.cs-st.rec{background:#eee;color:#555}
+.cs-mural{background:#fff;color:#1a1a1a;border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:14px;max-width:900px}
+.cs-mural header{display:flex;gap:16px;align-items:center;border-bottom:3px solid #e8541c;padding-bottom:10px;margin-bottom:12px}.cs-mural h2{color:#e8541c}
+.cs-mural-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.cs-mural-d{border:1px solid #ddd;border-radius:10px;padding:10px;text-align:center;display:flex;flex-direction:column;gap:2px}.cs-mural-d span{font-size:1.8rem}.cs-mural-d b{font-size:1.05rem}
+.cs-mural-l{columns:2;column-gap:20px;margin:0;padding-left:1.1em}.cs-mural-l li{break-inside:avoid;margin:0 0 8px}.cs-mural-l span{font-style:italic}.cs-mural-l small{display:block;color:#666}
+.cs-mural footer{margin-top:12px;border-top:1px solid #ddd;padding-top:8px;font-size:.85rem;color:#555}
+@media (max-width:600px){.cs-mural-l{columns:1}.cs-mural-top{grid-template-columns:1fr}}
+@media print{.cs-mural{border:0;max-width:none;padding:0}}
