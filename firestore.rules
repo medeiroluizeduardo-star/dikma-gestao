@@ -1446,6 +1446,30 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if cartaoGere();
     }
+    // Abrir o painel pelo cartão: quem acerta a senha (ph = SHA-256 de "código:senha") grava a hora do banco; o painel
+    // daquele código fica legível por 15 minutos. Ninguém lê; zera junto com a senha.
+    match /segabre/{cod} {
+      allow read: if false;
+      allow create, update: if request.resource.data.keys().hasOnly(['ph', 'em']) && request.resource.data.em == request.time
+        && existsAfter(/databases/$(database)/documents/segpin/$(cod))
+        && request.resource.data.ph == getAfter(/databases/$(database)/documents/segpin/$(cod)).data.h;
+      allow delete: if cartaoGere();
+    }
+    // Painel do cartão (entrega 2): só o resultado da conferência, em itens curtos. Grava quem confere (quem trata a
+    // Segurança, quem gere os cartões ou o supervisor do conjunto do cartão); lê o dono com a senha (segabre).
+    function painelGere(cod) { return segTrata() || cartaoGere() || (exists(/databases/$(database)/documents/cartaopub/$(cod)) && supSeg(cPub(cod).get('conj', ''))); }
+    function painelAberto(cod) {
+      return exists(/databases/$(database)/documents/segabre/$(cod)) && exists(/databases/$(database)/documents/segpin/$(cod))
+        && get(/databases/$(database)/documents/segabre/$(cod)).data.em + duration.value(15, 'm') > request.time
+        && get(/databases/$(database)/documents/segabre/$(cod)).data.ph == get(/databases/$(database)/documents/segpin/$(cod)).data.h;
+    }
+    match /cartaopainel/{cod} {
+      allow get: if painelAberto(cod) || (ativo() && painelGere(cod));
+      allow list: if false;
+      allow create, update: if ativo() && painelGere(cod) && cod.matches('[a-z2-9]{12}') && request.resource.data.keys().hasOnly(['it', 'em'])
+        && request.resource.data.it is list && request.resource.data.it.size() <= 50 && request.resource.data.em == request.time;
+      allow delete: if admin();
+    }
     // Rascunhos que chegam pelo cartão (caixa de entrada da Segurança). Sem login: o cartão ativo e a senha certa (ph);
     // com login: só o "Eu vi você", de quem registra na Segurança ou do supervisor da área. Lê como os outros registros
     // da Segurança; confere (ok/recusado) quem trata e o supervisor da área, uma vez, tirando o ph.

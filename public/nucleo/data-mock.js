@@ -1109,6 +1109,16 @@ export async function cartaoCriarSenha(cod, h) {
   if (!p || p.a === false || x.pin[cod]) throw Object.assign(new Error('negado'), { code: 'permission-denied' });
   x.pin[cod] = h; p.s = true; cartaoGuardar(x);
 }
+export async function cartaoAbrir(cod, h) { const x = cartaoDemo(); if (!x.pin[cod] || x.pin[cod] !== h) throw Object.assign(new Error('negado'), { code: 'permission-denied' }); }
+export async function cartaoPainel(cod) { const x = cartaoDemo(); return (x.painel || {})[cod] || painelExemplo(cod); }
+export async function cartaoPainelAdd(cod, item, juntar) { if (!cod) return; const x = cartaoDemo(); x.painel ||= {}; x.painel[cod] = juntar(x.painel[cod] || painelExemplo(cod), item); cartaoGuardar(x); }
+// Painel de exemplo do Carlos (modo demonstração).
+function painelExemplo(cod) {
+  if (cod !== 'demoabcdefg2') return [];
+  const h = new Date().toISOString().slice(0, 10), m = h.slice(0, 8);
+  return [{ i: 'ex1', t: 'inter', r: 'fez', d: m + '02', a: 'PÁTIO DE CARVÃO', st: 'ok' }, { i: 'ex2', t: 'evv', r: 'recebeu', d: m + '03', st: 'ok', c: 'Usou o EPI certo', de: 'Rafael' },
+    { i: 'ex3', t: 'anom', r: 'fez', d: m + '04', a: 'PREPARAÇÃO', st: 'recusado', m: 'Registro repetido (já estava na anomalia de ontem)' }, { i: 'ex4', t: 'evv', r: 'deu', d: m + '05', st: 'ok', c: 'Organização e 5S', de: 'Marcos' }];
+}
 // As mesmas conferências das regras do banco: cartão ativo, senha certa e o cartão do colega ativo.
 export async function cartaoEnviar(item, foto) {
   const x = cartaoDemo(); const p = x.pub[item.cod];

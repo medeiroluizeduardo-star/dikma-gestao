@@ -44,16 +44,18 @@ export function cartaoPublico(aoCarregar) {
       ${erro}<button type="button" class="btn pri big" data-act="csCriar" ${P.busy ? 'disabled' : ''}>${P.busy ? 'Salvando…' : 'Criar senha'}</button></form>`);
   if (P.tela === 'senha') return caixa(`${ola}<form class="stackform" id="fCsSenha" novalidate>
       <label class="sel"><span>Sua senha do cartão (4 números)</span><input class="in cs-pin" id="csPin" inputmode="numeric" maxlength="4" autocomplete="current-password" pattern="[0-9]*"></label>
-      ${erro}<button type="button" class="btn pri big" data-act="csEntrar">Continuar</button>
+      ${erro}<button type="button" class="btn pri big" data-act="csEntrar" ${P.busy ? 'disabled' : ''}>${P.busy ? 'Conferindo…' : 'Continuar'}</button>
       <p class="muted small m0">Esqueceu a senha ou perdeu o cartão? O técnico de segurança zera a senha ou faz um cartão novo.</p>
       <button type="button" class="btn ghost sm" data-act="csSair">Sair do cartão</button></form>`);
   if (P.tela === 'fim') return caixa(`<div class="cs-fim" role="status"><b>Enviado. Obrigado!</b><span>${P.tipo === 'evv' ? `O reconhecimento para ${esc(P.an || 'o colega')} vai para a conferência.` : 'O técnico de segurança ou o supervisor da área vai conferir.'}</span>
       ${P.tipo === 'cartao' ? '<span><b>Avise o seu líder agora</b>, se ainda não avisou.</span>' : ''}</div>
     <div class="row-gap"><button type="button" class="btn pri" data-act="csMenu">Registrar outro</button><button type="button" class="btn" data-act="csSair">Sair do cartão</button></div>`);
   if (P.tela === 'form') return caixa(form());
+  if (P.tela === 'painel') return caixa(painel());
   // menu
   return caixa(`${ola}<p class="muted small m0">O que você quer registrar?</p>
     <div class="cs-menu">${Object.entries(CS.TIPOS).map(([k, t]) => `<button type="button" class="cs-bt cs-${k}" data-act="csTipo" data-tipo="${k}"><b>${esc(t)}</b><small>${esc(DICA[k])}</small></button>`).join('')}</div>
+    <button type="button" class="cs-bt cs-painel" data-act="csPainel"><b>Meu painel</b><small>Meus registros, reconhecimentos e pontos</small></button>
     ${P.aviso ? `<p class="small m0" role="status">${esc(P.aviso)}</p>` : ''}
     <button type="button" class="btn ghost sm" data-act="csSair">Sair do cartão</button>`);
 }
@@ -88,14 +90,47 @@ acoes.csCriar = async () => {
   if (!P || P.busy) return; const a = val('csPin'), b = val('csPin2');
   const e = CS.conferirSenha(a, b); if (e) return ir('criar', { msg: e });
   P.busy = true; RENDER();
-  try { const h = await CS.hashSenha(P.cod, a); await DB.cartaoCriarSenha(P.cod, h); P.h = h; P.busy = false; ir('menu', { aviso: 'Senha criada. Guarde: ela vale para os próximos registros.' }); }
+  try { const h = await CS.hashSenha(P.cod, a); await DB.cartaoCriarSenha(P.cod, h); P.h = h; P.aberto = Date.now(); P.busy = false; ir('menu', { aviso: 'Senha criada. Guarde: ela vale para os próximos registros.' }); }
   catch (err) { P.busy = false; ir(err && err.code === 'permission-denied' ? 'senha' : 'criar', { msg: err && err.code === 'permission-denied' ? 'Este cartão já tem senha. Se não foi você que criou, fale com o técnico de segurança para zerar.' : 'Não foi possível salvar agora. Confira o sinal e tente de novo.' }); }
 };
 acoes.csEntrar = async () => {
-  if (!P) return; const a = val('csPin'); if (!/^\d{4}$/.test(a.trim())) return ir('senha', { msg: 'A senha tem 4 números.' });
-  P.h = await CS.hashSenha(P.cod, a);
-  ir(P.tipo && P.voltar ? 'form' : 'menu', { voltar: false });
+  if (!P || P.busy) return; const a = val('csPin'); if (!/^\d{4}$/.test(a.trim())) return ir('senha', { msg: 'A senha tem 4 números.' });
+  P.busy = true; RENDER(); const h = await CS.hashSenha(P.cod, a.trim());
+  try { await DB.cartaoAbrir(P.cod, h); }
+  catch (err) { P.busy = false; return ir('senha', { msg: err && err.code === 'permission-denied' ? 'Senha errada. Confira e tente de novo.' : 'Não foi possível conferir agora. Confira o sinal e tente de novo.' }); }
+  P.busy = false; P.h = h; P.aberto = Date.now();
+  const depois = P.voltar; P.voltar = '';
+  if (depois === 'painel') return abrirPainel();
+  ir(depois && P.tipo ? 'form' : 'menu');
 };
+// Meu painel: o que já foi conferido do meu cartão (lido com a senha; vale PAINEL_MIN minutos).
+async function abrirPainel() {
+  if (!P.h || Date.now() - (P.aberto || 0) > (CS.PAINEL_MIN - 1) * 60e3) { P.h = ''; return ir('senha', { voltar: 'painel', msg: '' }); }
+  ir('painel', { painel: null, perr: '' });
+  try { P.painel = await DB.cartaoPainel(P.cod); } catch (err) { P.perr = err && err.code === 'permission-denied' ? 'A senha venceu. Digite de novo.' : 'Não foi possível abrir o painel agora. Confira o sinal.'; if (err && err.code === 'permission-denied') { P.h = ''; return ir('senha', { voltar: 'painel', msg: P.perr }); } }
+  RENDER();
+}
+acoes.csPainel = () => { if (P) abrirPainel(); };
+const MES_N = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const ddmm = d => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
+function painel() {
+  const vol = '<div class="row-gap"><button type="button" class="btn pri" data-act="csMenu">Voltar</button><button type="button" class="btn" data-act="csSair">Sair do cartão</button></div>';
+  if (P.perr) return `<p class="err m0" role="alert">${esc(P.perr)}</p>${vol}`;
+  if (!P.painel) return '<p class="muted m0" role="status">Abrindo o seu painel…</p>';
+  const mes = agora().data.slice(0, 7); const r = CS.resumoPainel(P.painel, mes);
+  const n = (v, t) => `<div class="cs-pn"><b>${v}</b><span>${esc(t)}</span></div>`;
+  const linha = x => {
+    const o = x.t === 'evv' ? (x.r === 'recebeu' ? `<b>${esc(x.de || 'Um colega')}</b> viu você fazendo certo` : `Você reconheceu <b>${esc(x.de || 'um colega')}</b>`) : `<b>${esc(CS.TIPOS[x.t] || x.t)}</b>${x.a ? ` · ${esc(x.a)}` : ''}`;
+    const st = x.st === 'ok' ? '<span class="cs-st ok">Confirmado</span>' : '<span class="cs-st rec">Recusado</span>';
+    return `<li><span class="muted small">${ddmm(x.d)}</span><div class="minw"><p class="m0">${o}</p>${x.c ? `<p class="small muted m0">${esc(x.c)}</p>` : ''}${x.m ? `<p class="small m0">Motivo: ${esc(x.m)}</p>` : ''}</div>${st}</li>`;
+  };
+  return `<div class="row-between"><h3 class="m0">Meu painel</h3><button type="button" class="btn ghost sm" data-act="csMenu">Voltar</button></div>
+    <p class="muted small m0">Em ${MES_N[+mes.slice(5) - 1]}</p>
+    <div class="cs-pns">${n(r.reg, 'registros confirmados')}${n(r.rec, '"Eu vi você" recebidos')}${n(r.deu, 'colegas que você reconheceu')}${n(r.pontos, 'pontos de segurança')}</div>
+    <p class="muted small m0">Os pontos são do que veio pelo cartão. A conta oficial é a do Reconhecimento, na folha do mês. Um registro aparece aqui depois que o técnico ou o supervisor confere.</p>
+    ${P.painel.length ? `<ul class="cs-pl">${P.painel.slice(0, 20).map(linha).join('')}</ul>` : '<p class="m0">Ainda não há registros conferidos neste cartão.</p>'}
+    ${vol}`;
+}
 acoes.csTipo = (t, d) => { if (!P) return; ir('form', { tipo: d.tipo, v: vazioV(), foto: null, ac: '', an: '' }); scrollTo(0, 0); };
 acoes.csMenu = () => { if (P) ir('menu', { tipo: '', aviso: '' }); };
 acoes.csSair = () => { P = null; UI.puLink = null; salvarUI(); RENDER(); };
@@ -112,14 +147,14 @@ acoes.csLerColega = () => lerQr(txt => usarColega(codigoDoQr(txt)));
 acoes.csCodColega = () => usarColega(val('csCodColega').trim().toLowerCase());
 acoes.csEnviar = async () => {
   if (!P || P.busy) return;
-  if (!P.h) return ir('senha', { voltar: true });
+  if (!P.h) return ir('senha', { voltar: 'form' });
   const v = P.v; const c = CS.conferirRascunho({ cod: P.cod, tipo: P.tipo, n: P.pub.n, area: P.tipo === 'evv' ? '' : (v.area || areasDo(P.pub.conj || '')[0].nome), local: v.local, desc: v.desc, extra: v.extra, desvio: v.desvio === 'Sim', cat: v.cat, ac: P.ac, an: P.an, mini: P.foto && P.foto.mini, nf: P.foto ? 1 : 0 }, agora());
   if (!c.ok) return ir('form', { msg: c.erro });
   P.busy = true; RENDER();
   try { await DB.cartaoEnviar({ ...c.item, ph: P.h, conj: P.pub.conj || '' }, P.foto ? P.foto.dados : ''); P.busy = false; ir('fim'); scrollTo(0, 0); }
   catch (err) {
     P.busy = false;
-    if (err && err.code === 'permission-denied') { P.h = ''; return ir('senha', { voltar: true, msg: 'Senha errada, ou o cartão foi trocado. Digite a senha de novo.' }); }
+    if (err && err.code === 'permission-denied') { P.h = ''; return ir('senha', { voltar: 'form', msg: 'Senha errada, ou o cartão foi trocado. Digite a senha de novo.' }); }
     ir('form', { msg: 'Não foi possível enviar agora. Confira o sinal e tente de novo (o que você escreveu continua aqui).' });
   }
 };

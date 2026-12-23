@@ -115,7 +115,19 @@ export function cartaoCriarSenha(cod, h) {
   const b = writeBatch(I.db);
   b.set(doc(I.db, 'segpin', cod), { h, em: serverTimestamp() });
   b.update(doc(I.db, 'cartaopub', cod), { s: true });
+  b.set(doc(I.db, 'segabre', cod), { ph: h, em: serverTimestamp() });
   return comPrazo(b.commit());
+}
+// Senha certa: abre o painel daquele cartão por 15 minutos (o banco confere a senha; errada = permission-denied).
+export const cartaoAbrir = (cod, h) => comPrazo(setDoc(doc(I.db, 'segabre', cod), { ph: h, em: serverTimestamp() }));
+export async function cartaoPainel(cod) { const s = await comPrazo(getDoc(doc(I.db, 'cartaopainel', cod))); return s.exists() ? (s.data().it || []) : []; }
+// Quem confere grava o resultado no painel do cartão (lê, junta e grava). Sem permissão (outro conjunto): segue sem.
+export async function cartaoPainelAdd(cod, item, juntar) {
+  if (!cod) return;
+  try {
+    const r = doc(I.db, 'cartaopainel', cod); const s = await getDoc(r);
+    await I.track(setDoc(r, { it: juntar(s.exists() ? (s.data().it || []) : [], item), em: serverTimestamp() }));
+  } catch (e) { console.warn('painel do cartão', e && e.code); }
 }
 // item = rascunho conferido (contas/cartao-seg.js › conferirRascunho) + ph e conj; foto = dados (JPEG) ou ''.
 export function cartaoEnviar(item, foto) {
@@ -170,6 +182,7 @@ export function cartaoLiberar(cod, dados, pub) {
 export function cartaoZerarSenha(cod) {
   const b = writeBatch(I.db);
   b.delete(doc(I.db, 'segpin', cod));
+  b.delete(doc(I.db, 'segabre', cod));
   b.set(doc(I.db, 'cartaopub', cod), { s: false }, { merge: true });
   if (I.cache.cartaopub && I.cache.cartaopub.d[cod]) { I.cache.cartaopub.d[cod].s = false; I.changed(); }
   return I.track(b.commit());
