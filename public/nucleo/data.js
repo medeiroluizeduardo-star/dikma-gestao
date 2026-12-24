@@ -1825,7 +1825,7 @@ export async function eImportar(seed) {
 }
 
 // Módulo Segurança: em data-seg.js (reexportado aqui).
-export { segEditar, segExcluir, segFoto, segInspSalvar, segNovo, segSalvarCfg, segTratar, segValidar, segWatch, cartaoPub, cartaoCriarSenha, cartaoAbrir, cartaoPainel, cartaoPainelAdd, cartaoEnviar, segCartNovo, segCartConferir, segCartFoto, cartaoPubWatch, cartaoGerar, cartaoLiberar, cartaoZerarSenha } from './data-seg.js';
+export { segEditar, segExcluir, segFoto, segInspSalvar, segNovo, segSalvarCfg, segTratar, segValidar, segWatch, cartaoPub, cartaoBusca, cartaoIndice, cartaoCriarSenha, cartaoAbrir, cartaoPainel, cartaoPainelAdd, cartaoEnviar, segCartNovo, segCartConferir, segCartFoto, cartaoPubWatch, cartaoGerar, cartaoLiberar, cartaoZerarSenha } from './data-seg.js';
 // SESMT e Segurança: em data-ses.js (reexportado aqui).
 export { sesSalvarReg, sesSalvarSerie, sesSalvarAcao, sesApagar, sesSalvarCfg } from './data-ses.js';
 

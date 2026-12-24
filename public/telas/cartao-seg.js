@@ -181,7 +181,7 @@ acoes.csEvvNovo = () => {
 // Pessoas de todos os conjuntos que esta pessoa lê (cadastro das Atividades), sem os desligados.
 function colabsTodos() {
   const m = new Map();
-  for (const k of SET_KEYS) { const d = DB.dados(k); for (const c of Object.values((d && d.colabs) || {}).flat()) if (c && c.id != null && c.nome && !desligadoDe(c) && !m.has(String(c.id))) m.set(String(c.id), { id: String(c.id), nome: c.nome, mat: String(c.matArc || c.mat || ''), area: c.area || '', conj: k }); }
+  for (const k of SET_KEYS) { const d = DB.dados(k); for (const c of Object.values((d && d.colabs) || {}).flat()) if (c && c.id != null && c.nome && !desligadoDe(c) && !m.has(String(c.id))) m.set(String(c.id), { id: String(c.id), nome: c.nome, mat: String(c.matArc || c.mat || ''), mats: [c.mat, c.matArc].filter(Boolean).map(String), area: c.area || '', conj: k }); }
   return [...m.values()].sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
 }
 function situacao() {
@@ -197,8 +197,11 @@ function vCartoes() {
   const vis = sit.filter(x => (!u.conj || x.c.conj === u.conj) && (!q || normNomeSeg(x.c.nome).includes(q)));
   const falta = sit.filter(x => x.st !== 'ativo'); const ativos = sit.filter(x => x.st === 'ativo');
   let h = indicadores([{ rotulo: 'Com cartão', valor: ativos.length, situacao: 'ok' }, { rotulo: 'Sem cartão', valor: falta.length, situacao: falta.length ? 'atencao' : 'ok' }, { rotulo: 'Já criaram a senha', valor: ativos.filter(x => x.senha).length }]);
+  h += `<div class="card cs-unico noprint"><div class="body stackcol"><h3 class="m0">Cartão único (um QR para todos)</h3>
+    <p class="muted small m0">O colaborador lê o QR, digita a matrícula ou o nome completo e usa a senha dele. Ninguém vê a lista de nomes. Depois de gerar cartões novos, a busca é atualizada sozinha.</p>
+    <div class="row-gap"><button type="button" class="btn pri" data-act="csImp" data-fmt="unico">Imprimir o cartão único</button><button type="button" class="btn" data-act="csBusca">Atualizar a busca por matrícula e nome</button></div></div></div>`;
   h += `<div class="row-gap noprint">${falta.length ? botaoAcao(`Gerar os ${falta.length} cartões que faltam`, 'data-act="csGerarTodos"') : ''}${ativos.length ? `<button type="button" class="btn" data-act="csImp" data-fmt="cartao">Imprimir cartões (papel plastificado)</button><button type="button" class="btn" data-act="csImp" data-fmt="adesivo">Imprimir adesivos (verso do crachá)</button>` : ''}</div>
-    <p class="muted small">O mesmo cartão vale para o Pré-uso dos equipamentos. A impressão usa os filtros abaixo. Perdeu o cartão? "Novo cartão" desliga o antigo na hora. Esqueceu a senha? "Zerar senha" e a pessoa cria outra no próximo uso.</p>
+    <p class="muted small">Cada pessoa precisa ter o cartão gerado aqui (mesmo usando o cartão único): é ele que guarda a senha e o painel. O cartão pessoal impresso é opcional e também vale para o Pré-uso dos equipamentos. A impressão usa os filtros abaixo. Perdeu o cartão? "Novo cartão" desliga o antigo na hora. Esqueceu a senha? "Zerar senha" e a pessoa cria outra no próximo uso.</p>
     <div class="row-gap noprint"><label class="sel"><span>Conjunto</span><select class="in" id="csConj"><option value="">Todos</option>${SET_KEYS.map(k => `<option value="${k}" ${u.conj === k ? 'selected' : ''}>${esc(SETS[k].curto)}</option>`).join('')}</select></label>
     <label class="sel"><span>Buscar</span><input class="in" id="csQ" value="${esc(u.q)}" placeholder="Nome"></label></div>`;
   h += tabela([{ t: 'Colaborador' }, { t: 'Área' }, { t: 'Cartão' }, { t: 'Senha' }, { t: '' }], vis.map(x => [esc(title(x.c.nome)), esc(title(x.c.area || '')),
@@ -213,14 +216,23 @@ function gerarPara(x) {
   const antigos = x.cod ? [x.cod] : [];
   return DB.cartaoGerar(novoCodigo(), dados, CS.publicoDe(c), antigos);
 }
-acoes.csGerarTodos = () => {
+acoes.csGerarTodos = async () => {
   const sit = situacao() || []; const falta = sit.filter(x => x.st !== 'ativo');
-  falta.forEach(x => gerarPara(x).catch(() => toast('Não foi possível gerar alguns cartões')));
   toast(`${falta.length} cartão(ões) gerado(s)`);
+  await Promise.all(falta.map(x => gerarPara(x).catch(() => toast('Não foi possível gerar alguns cartões'))));
+  atualizarBusca();
 };
+// Busca do cartão único (matrícula e nome → código). so = só os itens deste código (cartão novo de uma pessoa).
+async function atualizarBusca(so = '') {
+  const sit = situacao(); if (!sit) return 0;
+  const ents = CS.entradasBusca(sit).filter(e => !so || e.c === so);
+  const lista = await Promise.all(ents.map(async e => ({ id: await CS.idBusca(e.chave), c: e.c })));
+  await DB.cartaoIndice(lista); return lista.length;
+}
+acoes.csBusca = () => { atualizarBusca().then(n => toast(`Busca atualizada (${n} matrículas e nomes)`), () => toast('Não foi possível atualizar a busca')); };
 acoes.csNovo = (t, d) => {
   const x = (situacao() || []).find(y => y.c.id === d.cid); if (!x) return;
-  const ir = () => gerarPara(x).then(() => toast(x.st === 'ativo' ? 'Cartão novo gerado; o antigo não vale mais' : 'Cartão pronto'), () => toast('Não foi possível gerar o cartão'));
+  const ir = () => gerarPara(x).then(() => { const y = (situacao() || []).find(z => z.c.id === d.cid); if (y && y.cod) atualizarBusca(y.cod).catch(() => {}); }).then(() => toast(x.st === 'ativo' ? 'Cartão novo gerado; o antigo não vale mais' : 'Cartão pronto'), () => toast('Não foi possível gerar o cartão'));
   if (x.st !== 'ativo') { ir(); return; }
   formSheet('Cartão novo', `${esc(title(x.c.nome))}: o cartão antigo deixa de valer na hora (o QR dele não abre mais nada).`, '', 'Gerar cartão novo', async () => { ir(); });
 };
@@ -235,6 +247,12 @@ function vImprimir() {
   if (!QR) { import('../vendor/qrcode.js').then(m => { QR = m.default || m.qrcode; render(); }).catch(() => toast('Não foi possível carregar o gerador de QR Code')); return carregando(); }
   const q = normNomeSeg(u.q); const base = location.origin + location.pathname;
   const lista = sit.filter(x => x.st === 'ativo' && (!u.conj || x.c.conj === u.conj) && (!q || normNomeSeg(x.c.nome).includes(q)));
+  if (u.imp === 'unico') {
+    const um = `<div class="cs-imp"><div class="cs-imp-t"><img src="img/dikma-logo.png" alt="Dikma" width="70" height="23"><b>CARTÃO DE SEGURANÇA</b><span class="cs-imp-n">Leia o QR com a câmera</span>
+      <small class="cs-imp-i">Digite a sua matrícula ou o nome completo e a sua senha. Registre interação, anomalia, Cartão Amarelo e "Eu vi você fazendo certo", e veja o seu painel.</small></div><div class="cs-imp-q"><div class="qrsvg">${svg(CS.linkUnico(base))}</div></div></div>`;
+    return `<div class="row-between noprint"><button class="btn" data-act="csImpVoltar">← Voltar</button><span class="muted small">Cartão único: 8 por folha</span><button class="btn pri" data-act="print">Imprimir</button></div>
+      <div class="cs-imps">${Array(8).fill(um).join('')}</div>`;
+  }
   const ad = u.imp === 'adesivo';
   const um = x => ad
     ? `<div class="cs-ad"><div class="qrsvg">${svg(linkCracha(base, x.cod))}</div><div class="cs-ad-t"><b>Cartão de Segurança</b><span>${esc(title(CS.primeiroNome(x.c.nome)))}</span><small class="mono">${esc(x.cod)}</small></div></div>`

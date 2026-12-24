@@ -1446,6 +1446,15 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if cartaoGere();
     }
+    // Cartão único (24/12/2026): a busca pela matrícula ou pelo nome completo. O id é o SHA-256 da chave; ninguém lista,
+    // só lê quem digita a chave exata. c = código do cartão ('' = nome repetido, use a matrícula). Grava quem gere os cartões.
+    match /cartaoidx/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if cartaoGere() && id.matches('[0-9a-f]{64}') && request.resource.data.keys().hasOnly(['c'])
+        && request.resource.data.c is string && (request.resource.data.c == '' || request.resource.data.c.matches('[a-z2-9]{12}'));
+      allow delete: if cartaoGere();
+    }
     // Abrir o painel pelo cartão: quem acerta a senha (ph = SHA-256 de "código:senha") grava a hora do banco; o painel
     // daquele código fica legível por 15 minutos. Ninguém lê; zera junto com a senha.
     match /segabre/{cod} {

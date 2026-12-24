@@ -6,6 +6,7 @@ import { prepararImportacao, juntarFolha } from '../contas/planilhas-adm.js';
 import { codLider, matsPorNome, matDaPessoa, pontoParaMedicao } from '../contas/ponto.js';
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
 import { veRegSeg, fotosDoReg } from '../contas/segcalc.js';
+import { idBusca as idBuscaCS, chaveBusca as chaveBuscaCS } from '../contas/cartao-seg.js';
 import { TIPOS_INSP, notaInsp } from '../contas/inspecoes.js';
 import { veU as veSesU, CHECK_PADRAO, conformidade, origemDe, novaAcao, listaItens, PERGUNTAS_DCP } from '../contas/sesmt.js';
 import { aplicarCampos } from '../contas/limpeza.js';
@@ -1103,6 +1104,14 @@ function cartaoDemo() {
 }
 const cartaoGuardar = x => { try { localStorage.setItem(LSC, JSON.stringify(x)); } catch (e) { /* sem espaço */ } };
 const segcartFotos = new Map();
+// Busca do cartão único: no modo demonstração, matrículas 1001 a 1003 e os nomes completos abaixo.
+const BUSCA_DEMO = { demoabcdefg2: ['1001', 'CARLOS LIMA BATISTA'], demoabcdefg3: ['1002', 'RAFAEL NUNES ANDRADE'], demoabcdefg4: ['1003', 'MARCOS ALVES DUARTE'] };
+export async function cartaoBusca(id) {
+  const x = cartaoDemo(); if (x.idx && id in x.idx) return x.idx[id];
+  for (const [cod, ks] of Object.entries(BUSCA_DEMO)) for (const k of ks) if (await idBuscaCS(chaveBuscaCS(k)) === id) return cod;
+  return undefined;
+}
+export async function cartaoIndice(lista) { const x = cartaoDemo(); x.idx ||= {}; for (const e of lista) x.idx[e.id] = e.c; cartaoGuardar(x); }
 export async function cartaoPub(cod) { return cartaoDemo().pub[cod] || null; }
 export async function cartaoCriarSenha(cod, h) {
   const x = cartaoDemo(); const p = x.pub[cod];

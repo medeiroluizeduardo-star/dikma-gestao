@@ -13,8 +13,9 @@ let C = null; // { id, carregando, r, erro }
 let F = null; // checklist de quem é de fora: { id, aberto, busy, erro, feito }
 let RENDER = () => {};
 
+// Pelo cartão único (busca pelo nome) não mostra o pré-uso: só quem tem o crachá pessoal vê o último checklist.
 function alvo() {
-  const l = UI.puLink; if (!l || !(l.c || l.e) || Date.now() - (l.t || 0) > VALE_MIN * 60e3) return null;
+  const l = UI.puLink; if (!l || l.geral || !(l.c || l.e) || Date.now() - (l.t || 0) > VALE_MIN * 60e3) return null;
   if (l.c) return PU.codigoOk(l.c) ? { id: PU.idPublico('c', l.c), c: true } : null;
   return { id: PU.idPublico('e', l.e), c: false, eq: l.e };
 }
