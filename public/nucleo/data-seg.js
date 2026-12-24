@@ -129,6 +129,15 @@ export async function cartaoPainelAdd(cod, item, juntar) {
     await I.track(setDoc(r, { it: juntar(s.exists() ? (s.data().it || []) : [], item), em: serverTimestamp() }));
   } catch (e) { console.warn('painel do cartão', e && e.code); }
 }
+// Cartão único: busca pela matrícula ou nome (id = SHA-256 da chave). undefined = não achou; '' = nome repetido.
+export async function cartaoBusca(id) { const s = await comPrazo(getDoc(doc(I.db, 'cartaoidx', id))); return s.exists() ? String(s.data().c || '') : undefined; }
+// Grava a busca dos cartões ativos: lista = [{ id, c }], em lotes de 450.
+export async function cartaoIndice(lista) {
+  for (let i = 0; i < lista.length; i += 450) {
+    const b = writeBatch(I.db); for (const x of lista.slice(i, i + 450)) b.set(doc(I.db, 'cartaoidx', x.id), { c: x.c });
+    await I.track(b.commit());
+  }
+}
 // item = rascunho conferido (contas/cartao-seg.js › conferirRascunho) + ph e conj; foto = dados (JPEG) ou ''.
 export function cartaoEnviar(item, foto) {
   const r = doc(collection(I.db, 'segcart')); const b = writeBatch(I.db);

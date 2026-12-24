@@ -24,8 +24,11 @@ const areasDo = conj => SEG_PADRAO.areas.filter(a => !conj || a.conj === conj).c
 function agora() { const d = new Date(); const z = n => String(n).padStart(2, '0'); return { data: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, hora: `${z(d.getHours())}:${z(d.getMinutes())}` }; }
 
 // Bloco para a tela de entrada ('' quando não veio do QR de um crachá).
+const geralAberto = () => UI.csGeral && Date.now() - UI.csGeral < VALE_MIN * 60e3;
+let G = null; // cartão único: { busy, msg, txt }
 export function cartaoPublico(aoCarregar) {
-  const cod = codigo(); if (!cod) { P = null; return ''; } RENDER = aoCarregar;
+  const cod = codigo(); RENDER = aoCarregar;
+  if (!cod) { P = null; return geralAberto() ? telaGeral() : ''; }
   if (!P || P.cod !== cod) {
     P = { cod, carregando: true, pub: null, erro: '', h: '', tela: '', tipo: '', v: vazioV(), foto: null, ac: '', an: '', busy: false, msg: '', aviso: '' };
     Promise.resolve().then(() => DB.cartaoPub(cod)).then(r => { P.pub = r; P.tela = r && r.s ? 'senha' : 'criar'; }, () => { P.erro = 'Não foi possível abrir o cartão agora. Confira o sinal e leia o QR de novo.'; })
@@ -59,6 +62,30 @@ export function cartaoPublico(aoCarregar) {
     ${P.aviso ? `<p class="small m0" role="status">${esc(P.aviso)}</p>` : ''}
     <button type="button" class="btn ghost sm" data-act="csSair">Sair do cartão</button>`);
 }
+// Cartão único (QR geral): a pessoa digita a matrícula ou o nome completo; o banco devolve o código do cartão dela.
+function telaGeral() {
+  G ||= { busy: false, msg: '', txt: '' };
+  return `<section class="cs-pub" aria-label="Cartão de segurança"><p class="cs-pub-tit"><span aria-hidden="true">🦺</span> Cartão de segurança</p>
+    <form class="stackform" id="fCsGeral" novalidate><label class="sel"><span>Sua matrícula ou seu nome completo</span><input class="in" id="csQuem" maxlength="120" autocomplete="off" autocapitalize="characters" value="${esc(G.txt)}" placeholder="Ex.: 12345 ou MARIA DA SILVA SOUZA"></label>
+    ${G.msg ? `<p class="err m0" role="alert">${esc(G.msg)}</p>` : ''}<button type="button" class="btn pri big" data-act="csAchar" ${G.busy ? 'disabled' : ''}>${G.busy ? 'Procurando…' : 'Continuar'}</button>
+    <p class="muted small m0">Escreva o nome como está no cadastro da Dikma. Se não achar, use a matrícula ou fale com o técnico de segurança.</p>
+    <button type="button" class="btn ghost sm" data-act="csFecharGeral">Fechar</button></form></section>`;
+}
+// Código do cartão pela matrícula ou nome: { cod } ou { erro }.
+async function acharCartao(txt) {
+  const k = CS.chaveBusca(txt); if (!k) return { erro: 'Digite a matrícula ou o nome completo (nome e sobrenome).' };
+  let c; try { c = await DB.cartaoBusca(await CS.idBusca(k)); } catch (e) { return { erro: 'Não foi possível procurar agora. Confira o sinal e tente de novo.' }; }
+  if (c === undefined) return { erro: k.startsWith('m:') ? 'Não achei esta matrícula. Confira ou fale com o técnico de segurança.' : 'Não achei este nome. Confira como está no cadastro ou use a matrícula.' };
+  if (!c) return { erro: 'Há mais de uma pessoa com este nome. Use a matrícula.' };
+  return { cod: c };
+}
+acoes.csAchar = async () => {
+  if (!G || G.busy) return; G.txt = val('csQuem'); G.busy = true; G.msg = ''; RENDER();
+  const r = await acharCartao(G.txt); G.busy = false;
+  if (r.erro) { G.msg = r.erro; RENDER(); return; }
+  G = null; UI.puLink = { c: r.cod, e: '', t: Date.now(), geral: true }; salvarUI(); RENDER();
+};
+acoes.csFecharGeral = () => { G = null; UI.csGeral = null; salvarUI(); RENDER(); };
 const DICA = { inter: 'Conversei com alguém sobre um risco', anom: 'Vi algo errado ou perigoso', cartao: 'Parei uma atividade insegura', evv: 'Vi um colega trabalhando com segurança' };
 
 function form() {
@@ -75,8 +102,8 @@ function form() {
     + areaSel + local + txt('csDesc', 'Por que você parou a atividade?', CS.LIM.desc) + txt('csExtra', 'Como poderia ser feita com segurança?', CS.LIM.extra, '', false) + foto;
   if (t === 'evv') {
     const colega = P.ac ? `<div class="pu-escolhido"><b>${esc(P.an || 'Colega')}</b><button type="button" class="btn ghost sm" data-act="csTrocarColega">Trocar</button></div>`
-      : `<p class="m0">Leia o QR do cartão do colega que você viu fazendo certo.</p><div class="row-gap">${temCamera() ? '<button type="button" class="btn pri" data-act="csLerColega">Ler o cartão do colega</button>' : ''}</div>
-        <label class="sel"><span>Ou digite o código que fica embaixo do QR</span><input class="in mono" id="csCodColega" maxlength="12" autocapitalize="none" spellcheck="false"></label><button type="button" class="btn sm" data-act="csCodColega">Usar este código</button>`;
+      : `<label class="sel"><span>Matrícula ou nome completo do colega que você viu fazendo certo</span><input class="in" id="csCodColega" maxlength="120" autocomplete="off" spellcheck="false"></label>
+        <div class="row-gap"><button type="button" class="btn pri sm" data-act="csCodColega">Procurar</button>${temCamera() ? '<button type="button" class="btn sm" data-act="csLerColega">Ler o QR do cartão pessoal dele</button>' : ''}</div>`;
     corpo = colega + `<fieldset class="cs-cats"><legend>O que ele(a) fez certo?</legend>${CS.CAT_EVV.map(c => `<label><input type="radio" name="csCat" data-cp="cat" value="${esc(c)}" ${v.cat === c ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</fieldset>`
       + txt('csDesc', 'Conte em poucas palavras', CS.LIM.desc, 'Ex.: isolou a área antes de lavar o piso, sem ninguém pedir');
   }
@@ -133,7 +160,7 @@ function painel() {
 }
 acoes.csTipo = (t, d) => { if (!P) return; ir('form', { tipo: d.tipo, v: vazioV(), foto: null, ac: '', an: '' }); scrollTo(0, 0); };
 acoes.csMenu = () => { if (P) ir('menu', { tipo: '', aviso: '' }); };
-acoes.csSair = () => { P = null; UI.puLink = null; salvarUI(); RENDER(); };
+acoes.csSair = () => { const geral = UI.puLink && UI.puLink.geral; P = null; UI.puLink = null; if (geral) UI.csGeral = Date.now(); salvarUI(); RENDER(); };
 acoes.csTirarFoto = () => { if (P) { P.foto = null; RENDER(); } };
 acoes.csTrocarColega = () => { if (P) { P.ac = ''; P.an = ''; RENDER(); } };
 async function usarColega(cod) {
@@ -144,7 +171,10 @@ async function usarColega(cod) {
   ir('form', { ac: cod, an: pub.n || 'Colega' });
 }
 acoes.csLerColega = () => lerQr(txt => usarColega(codigoDoQr(txt)));
-acoes.csCodColega = () => usarColega(val('csCodColega').trim().toLowerCase());
+acoes.csCodColega = async () => {
+  const t = val('csCodColega').trim(); if (CS.codigoOk(t.toLowerCase())) return usarColega(t.toLowerCase());
+  const r = await acharCartao(t); if (r.erro) return ir('form', { msg: r.erro.replace('Sua', 'A') }); usarColega(r.cod);
+};
 acoes.csEnviar = async () => {
   if (!P || P.busy) return;
   if (!P.h) return ir('senha', { voltar: 'form' });

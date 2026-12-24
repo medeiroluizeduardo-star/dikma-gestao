@@ -103,3 +103,19 @@ test('painel do cartão: item curto, junta sem repetir, mais novo primeiro, e re
     ...Array(12).fill({ t: 'evv', r: 'recebeu', d: '2026-12-05', st: 'ok' }), { t: 'evv', r: 'deu', d: '2026-12-06', st: 'ok' }];
   assert.deepEqual(CS.resumoPainel(lista, '2026-12'), { reg: 1, rec: 12, deu: 1, recus: 1, pontos: 5 + 50 + 2 });
 });
+
+test('cartão único: chave da busca, id em hash e nome repetido pede a matrícula', async () => {
+  assert.equal(CS.chaveBusca(' 00123 '), 'm:123');
+  assert.equal(CS.chaveBusca('1'), '');
+  assert.equal(CS.chaveBusca('joão  da silva'), 'n:JOAO DA SILVA');
+  assert.equal(CS.chaveBusca('Maria'), '', 'só o primeiro nome não vale');
+  const id = await CS.idBusca('m:123'); assert.match(id, /^[0-9a-f]{64}$/); assert.equal(id, await CS.idBusca('m:123'));
+  const sit = [
+    { st: 'ativo', cod: 'aaaaaaaaaaa2', c: { nome: 'José Lima', mats: ['0101', '9001'] } },
+    { st: 'ativo', cod: 'bbbbbbbbbbb2', c: { nome: 'JOSE LIMA', mats: ['0202'] } },
+    { st: 'sem', cod: '', c: { nome: 'Ana Reis', mats: ['303'] } }
+  ];
+  const e = Object.fromEntries(CS.entradasBusca(sit).map(x => [x.chave, x.c]));
+  assert.deepEqual(e, { 'm:101': 'aaaaaaaaaaa2', 'm:9001': 'aaaaaaaaaaa2', 'n:JOSE LIMA': '', 'm:202': 'bbbbbbbbbbb2' });
+  assert.equal(CS.linkUnico('https://x/'), 'https://x/?cs=1');
+});

@@ -160,3 +160,33 @@ export function resumoPainel(lista, mes) {
   const p = pontosEvv(Array(rec).fill(0), Array(deu).fill(0));
   return { reg, rec, deu, recus, pontos: reg * 5 + p.recebe + p.deu };
 }
+
+// ---------- Cartão único (24/12/2026) ----------
+// Um QR só para todos (?cs=1). O colaborador digita a matrícula ou o nome completo e o banco devolve o código do cartão
+// dele (cartaoidx/{id}). O id é o SHA-256 da chave, e o banco não deixa listar: não existe lista de nomes aberta, só
+// responde quem digita a matrícula ou o nome exatos. Nome repetido no cadastro não vale (pede a matrícula).
+export const linkUnico = base => `${base}?cs=1`;
+const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// 'm:123' (matrícula, sem zeros à esquerda) ou 'n:NOME COMPLETO' (sem acento, maiúsculas, só letras); '' se não serve.
+export function chaveBusca(txt) {
+  const t = String(txt || '').trim();
+  if (/^[\d.\-\s]+$/.test(t)) { const m = t.replace(/\D/g, '').replace(/^0+/, ''); return m.length >= 2 ? 'm:' + m : ''; }
+  const n = semAcento(t).toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return n.split(' ').length >= 2 && n.length >= 5 ? 'n:' + n : '';
+}
+export async function idBusca(chave) {
+  const b = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode('dikma-cartao|' + chave));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+// Entradas da busca para os cartões ativos: sit = situacaoCartoes(...) com c.mats = [matrículas]. Nome repetido entre
+// pessoas diferentes vira c: '' (a tela pede a matrícula). Devolve [{ chave, c }].
+export function entradasBusca(sit) {
+  const m = new Map();
+  const por = (k, cod) => { if (!k) return; const v = m.get(k); m.set(k, v === undefined || v === cod ? cod : ''); };
+  for (const x of sit || []) {
+    if (!x || x.st !== 'ativo' || !x.cod) continue;
+    for (const mt of x.c.mats || [x.c.mat]) por(/\d/.test(String(mt || '')) ? chaveBusca(String(mt).replace(/\D/g, '')) : '', x.cod);
+    por(chaveBusca(x.c.nome), x.cod);
+  }
+  return [...m].map(([chave, c]) => ({ chave, c }));
+}

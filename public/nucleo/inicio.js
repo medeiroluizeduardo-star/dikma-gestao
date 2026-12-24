@@ -28,6 +28,8 @@ function abrirLink(busca) {
   const oms = p.get('omsem'); if (oms && /^\d{4}-\d{2}-\d{2}$/.test(oms)) { UI.omLink = oms; const c = p.get('conj'); if (SET_KEYS.includes(c)) UI.esSet = c; }
   const r = p.get('r'); if (r && r.includes('|')) { const [a, rota] = r.split('|'); const k = setDaArea(a); if (k) UI.esSet = k; UI.modulo = 'operacao'; if (!v) UI.view = 'apontar'; UI.apArea = a; UI.aRotaPor = { ...(UI.aRotaPor || {}), [a]: rota }; UI.aRota = rota; UI.dia = null; UI.ini = CUR_WEEK; UI.mes = CUR_MONTH; if (UI.area !== 'TODAS' && UI.area !== a) UI.area = 'TODAS'; }
   // QR do pré-uso: ?pu=CÓDIGO (crachá do operador) ou ?pe=TAG (equipamento): checklist no celular de campo ou consulta.
+  // Cartão de segurança único: ?cs=1 abre na tela de entrada a busca pela matrícula ou nome (ui/cartao-publico.js).
+  if (p.get('cs')) { UI.csGeral = Date.now(); UI.puLink = null; salvarUI(); return true; }
   const pu = p.get('pu'), pe = p.get('pe');
   if (pu || pe) { UI.modulo = 'operacao'; UI.view = 'epreuso'; UI.puLink = { c: pu || '', e: pe || '', t: Date.now() }; UI.confirm = null; salvarUI(); return true; }
   if (m || v) { UI.confirm = null; salvarUI(); }

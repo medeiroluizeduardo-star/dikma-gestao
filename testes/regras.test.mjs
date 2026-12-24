@@ -2663,3 +2663,16 @@ test('Painel do cartão (segabre, cartaopainel): só abre com a senha certa, por
   await assertFails(getDoc(doc(db(null), 'cartaopainel', A)), 'senha zerada fecha o painel');
   await assertSucceeds(getDoc(doc(db('segTrata'), 'cartaopainel', A)), 'quem trata a Segurança lê');
 });
+
+test('Cartão único (cartaoidx): lê pela chave exata, ninguém lista; grava quem gere os cartões', async () => {
+  const id = 'e'.repeat(64);
+  await assertFails(setDoc0(doc(db(null), 'cartaoidx', id), { c: 'abcdefghjk23' }), 'sem login não grava a busca');
+  await assertFails(setDoc0(doc(db('segReg'), 'cartaoidx', id), { c: 'abcdefghjk23' }), 'quem só registra não grava');
+  await assertSucceeds(setDoc0(doc(db('segTrata'), 'cartaoidx', id), { c: 'abcdefghjk23' }), 'quem trata a Segurança grava');
+  await assertSucceeds(setDoc0(doc(db('segTrata'), 'cartaoidx', 'f'.repeat(64)), { c: '' }), 'nome repetido fica vazio');
+  await assertFails(setDoc0(doc(db('segTrata'), 'cartaoidx', 'nome-aberto'), { c: 'abcdefghjk23' }), 'o id é sempre o hash (nada de nome aberto)');
+  await assertFails(setDoc0(doc(db('segTrata'), 'cartaoidx', 'a'.repeat(64)), { c: 'abcdefghjk23', nome: 'ANA' }), 'só o código, sem nome');
+  await assertSucceeds(getDoc(doc(db(null), 'cartaoidx', id)), 'sem login lê pela chave');
+  await assertFails(getDocs(collection(db(null), 'cartaoidx')), 'ninguém lista (sem login)');
+  await assertFails(getDocs(collection(db('admin'), 'cartaoidx')), 'nem o administrador');
+});
