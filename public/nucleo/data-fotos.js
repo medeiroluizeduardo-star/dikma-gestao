@@ -77,11 +77,13 @@ const dataDe = v => (v && v.toDate ? v.toDate() : v || null);
 const comoFoto = d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, at: x.at && x.at.toDate ? x.at.toDate() : new Date(), exportadoEm: dataDe(x.exportadoEm), lixeiraEm: dataDe(x.lixeiraEm), removidaEm: dataDe(x.removidaEm) }; };
 // Fotos (leves, com miniatura) de uma atividade num dia. Também as do código antigo (campo ref).
 // As da lixeira ficam de fora; as arquivadas fora do banco (removidaEm) vêm, para a tela mostrar a miniatura e o selo.
-export async function listarFotosCel(semana, pid, k, conj = setDaArea(semana.split('|')[0]) || I.cur) {
+// antigo = false pula a consulta do código antigo (campo ref) quando a semana não tem foto antiga (contador ev):
+// cada consulta custa ao menos 1 leitura, mesmo vazia.
+export async function listarFotosCel(semana, pid, k, conj = setDaArea(semana.split('|')[0]) || I.cur, antigo = true) {
   const col = collection(I.db, I.C('evidencias', conj));
   const [a, b] = await Promise.all([
     I.getDocs(query(col, where('refs', 'array-contains', `${semana}|${pid}|${k}`))),
-    I.getDocs(query(col, where('ref', '==', `${semana}#${pid}|${k}`))).catch(() => ({ docs: [] }))
+    antigo ? I.getDocs(query(col, where('ref', '==', `${semana}#${pid}|${k}`))).catch(() => ({ docs: [] })) : { docs: [] }
   ]);
   const vistos = new Set(); const out = [];
   for (const d of [...a.docs, ...b.docs]) if (!vistos.has(d.id)) { vistos.add(d.id); out.push(comoFoto(d)); }

@@ -123,7 +123,8 @@ function onSnapshot(ref, ...a) {
     let primeira = true;
     a[i] = s => {
       if (!doServidor) { doServidor = !(s && s.metadata && s.metadata.fromCache); marcarParte(nome, s && typeof s.size === 'number' ? s.size : 1, !doServidor); }
-      contarSnap(nome, s, primeira); primeira = false;
+      // "primeira" = 1ª resposta DO SERVIDOR (a do cache do aparelho, que vem antes, não conta).
+      if (contarSnap(nome, s, primeira)) primeira = false;
       return fn(s);
     };
   }
@@ -131,12 +132,17 @@ function onSnapshot(ref, ...a) {
 }
 // Medidor de leituras (nucleo/leituras.js): o que veio do servidor. A 1ª resposta do servidor traz a consulta inteira
 // (consulta vazia conta 1, como o Google cobra); depois, só os documentos que mudaram. O que veio do cache do aparelho não conta.
+// Correção de 28/12/2026: com a cópia do aparelho, a 1ª resposta do servidor só lista em docChanges o que mudou em
+// relação à cópia, mas o Google cobra a consulta inteira (passados 30 min da última escuta). Antes o medidor contava só
+// as mudanças e ficava muito abaixo do console (15 mil contra ~43 mil em 28/12). Agora a 1ª resposta conta s.size.
+// Devolve true quando a resposta veio do servidor.
 function contarSnap(nome, s, primeira) {
   try {
-    if (!s || !s.metadata || s.metadata.fromCache) return;
-    if (typeof s.size !== 'number') { contarLeitura(nome, 1); return; }
-    const n = s.docChanges().length; contarLeitura(nome, n || (primeira ? 1 : 0));
+    if (!s || !s.metadata || s.metadata.fromCache) return false;
+    if (typeof s.size !== 'number') { contarLeitura(nome, 1); return true; }
+    contarLeitura(nome, primeira ? (s.size || 1) : s.docChanges().length);
   } catch (e) { /* medir nunca atrapalha a tela */ }
+  return true;
 }
 function getDocs(q) { return getDocsFB(q).then(qs => { if (!qs.metadata.fromCache) contarLeitura(nomeParte(q), qs.size || 1); return qs; }); }
 function getDoc(r) { return getDocFB(r).then(s => { if (!s.metadata.fromCache) contarLeitura(nomeParte(r), 1); return s; }); }
