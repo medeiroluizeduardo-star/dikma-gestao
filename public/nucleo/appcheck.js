@@ -6,4 +6,5 @@
 //      em "Duração do token" escolher 1 dia (gasta menos da cota grátis de 10 mil verificações por mês).
 //   3) Colocar a chave abaixo e publicar. Acompanhar em App Check › APIs › Cloud Firestore se as
 //      solicitações aparecem como "verificadas". Só depois de alguns dias, apertar "Aplicar" (enforce).
-export const CHAVE_SITE = '';
+// Chave criada pelo Eduardo em 28/12/2026 (Google Cloud › reCAPTCHA, "Dikma site", Web).
+export const CHAVE_SITE = '6LdsAFMuAAAAAIDti6ivnH2hjRzI9koXHkjyKmVI';
