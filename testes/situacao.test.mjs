@@ -299,3 +299,14 @@ test('ASO vencido: não trabalha, pede substituto e conta como falta (Medição)
   assert.ok(FALTA_COD.ASO);
   assert.equal(grupoCod('ASO'), grupoCod('FT')); // ponto com falta e escala com ASO vencido batem
 });
+
+test('declaração lançada num dia de AT aparece como DC (as contas continuam AT)', async () => {
+  const { ehDeclaracao, siglaDe, nomeSitDe, CONTA_DECL } = await import('../public/contas/situacao.js');
+  assert.ok(ehDeclaracao({ cod: 'AT', mot: 'Declaração de comparecimento' }));
+  assert.ok(!ehDeclaracao({ cod: 'AT', mot: 'Atestado médico' }));
+  assert.ok(!ehDeclaracao({ cod: 'AT' }), 'AT de um toque, ainda sem documento, é atestado');
+  assert.ok(!ehDeclaracao({ cod: 'ATR', mot: 'Declaração de comparecimento' }), 'atraso com declaração continua atraso');
+  assert.equal(siglaDe({ v: 'AT', decl: true }), 'DC'); assert.equal(siglaDe({ v: 'AT' }), 'AT');
+  assert.equal(nomeSitDe({ v: 'AT', decl: true }), 'Declaração');
+  assert.equal(CONTA_DECL[CONTA_DECL.indexOf('AT') + 1], 'DC');
+});

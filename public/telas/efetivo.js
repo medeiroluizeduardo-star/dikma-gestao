@@ -6,7 +6,7 @@ import { JUS_CODS, textoJus, CODIGOS_LANC, MOTIVOS_JUS } from '../ui/presenca.js
 import { abrirSituacao } from '../ui/janela-situacao.js';
 import { gruposDoPerfil, lerPonto, resumoDias } from '../contas/janela-situacao.js';
 import { deLider } from '../contas/ponto.js';
-import { situacaoDoDia, PARCIAL, AUS_COBRIVEL } from '../contas/situacao.js';
+import { situacaoDoDia, PARCIAL, AUS_COBRIVEL, NOME_DECL } from '../contas/situacao.js';
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import * as M from '../ui/movimento.js';
 import { semAcento, casa, caixaBusca } from '../ui/busca.js';
@@ -141,7 +141,7 @@ export function lancarEfetivo(key) {
   if (cobre) extras.push({ t: `Deixar de cobrir ${nomeDe(cobre)}`, v: 'sairCob', ic: `<span class="opt-ic">${I.swap}</span>` });
   if (!sx.auto && (sx.v === 'ATR' || sx.v === 'SA') && info.jus && info.jus.cod === sx.v && info.jus.at) extras.unshift({ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` });
   // Atestado: o líder só marca AT; o documento (foto, dias) o RH lança em Atestados e declarações. Aqui só "Ver" quando já tem.
-  if (!sx.auto && sx.v === 'AT') { const j = info.jus && info.jus.cod === 'AT' ? info.jus : null; if (j && j.at) extras.unshift({ t: 'Ver o atestado', d: `${textoJus({ mot: j.mot })}${j.dias > 1 ? ` · ${j.dias} dias` : ''} · detalhes e foto só com o RH`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }); }
+  if (!sx.auto && sx.v === 'AT') { const j = info.jus && info.jus.cod === 'AT' ? info.jus : null; if (j && j.at) extras.unshift({ t: sx.decl ? 'Ver a declaração' : 'Ver o atestado', d: `${textoJus({ mot: j.mot })}${j.dias > 1 ? ` · ${j.dias} dias` : ''} · detalhes e foto só com o RH`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }); }
   const k = (pd(dt).getDay() + 6) % 7; const domingo = add(dt, 6 - k);
   const depois = []; for (let i = 1; i <= 30; i++) depois.push(add(dt, i));
   // dias seguidos com o mesmo lançamento à mão ("Voltar ao automático" desfaz todos de uma vez)
@@ -176,7 +176,7 @@ export function lancarEfetivo(key) {
   const ctx = contextoSit(c, dt, sx);
   abrirSituacao({
     nome: title(c.nome), dt, ok: I.ok, meta: `${esc(diaLongo(dt))} · ${esc(c.rota || AREA_S[c.area] || '')}<br>${linha}`,
-    atual: sx.ferias ? { v: 'FE', auto: true, motivo: 'férias' } : { v: sx.v, auto: !!sx.auto, motivo: sx.auto ? 'pela escala' : '' }, manual: !sx.auto && !!DB.sit(key),
+    atual: sx.ferias ? { v: 'FE', auto: true, motivo: 'férias' } : { v: sx.v, auto: !!sx.auto, motivo: sx.auto ? 'pela escala' : '', nome: sx.decl ? NOME_DECL : '' }, manual: !sx.auto && !!DB.sit(key),
     grupos: gruposDoPerfil({ lider: ehLiderSo(), atual: sx.auto ? '' : sx.v }), ...ctx,
     depois, fim: k < 6 ? { t: 'Até domingo', v: domingo } : null,
     jus: info.jus, he: { orig: info.he, hed: info.hed }, area: c.area, motivos: MOTIVOS_JUS, heOrig: HE_ORIG, motivosHE: MOTIVOS_HE,
@@ -517,8 +517,9 @@ export function vEsDia() {
     const inf = DB.sitInfo(c.id + '|' + dt); const cob = !x.auto && AUS_COBRIVEL.has(v) ? inf.cob : ''; const cobre = cobrindo(c.id, dt);
     const per = ['P', 'ATR', 'SA', 'HE'].includes(v) ? periodoDe(c, dt) : '';
     const jus = !x.auto && JUS_CODS.includes(v) ? inf.jus : null; const semJus = !x.auto && JUS_CODS.includes(v) && !(jus && jus.cod === v) && dt <= TODAY;
-    const tt = (x.auto ? `Folga pela escala (${x.motivo})` : SIT_NOME[v] || v) + (jus && jus.cod === v ? ` · ${textoJus(jus)}` : semJus ? ' · sem justificativa' : '') + (per ? ` · turno ${PERIODO[per].toLowerCase()}` : '') + (v === 'HE' && inf.he ? ` a pedido da ${HE_ORIG[inf.he]}` : '') + (v === 'HE' && inf.hed ? ' · ' + textoHE(inf.hed) : '') + (cob ? ` · coberto por ${nomeDe(cob)}` : (!x.auto && AUS_COBRIVEL.has(v) ? ' · sem substituto' : '')) + (cobre ? ` · cobrindo ${nomeDe(cobre)}` : '');
-    return `<td class="efsit"><button class="sit ${v}${x.auto ? ' auto' : ''}${dt > TODAY ? ' fut' : ''}${cob || cobre ? ' cobm' : ''}${semJus ? ' semjus' : ''}" ${ed ? `data-sit="${c.id}|${dt}"` : 'disabled'} aria-label="${esc(title(c.nome))}, ${DAYS[k]} ${ddmm(dt)}: ${esc(tt)}" title="${esc(tt)}">${v === 'P' ? I.ok : v}${v === 'HE' && inf.he ? `<sup>${HE_SIG[inf.he]}</sup>` : ''}${cob || cobre ? '<i class="cobi" aria-hidden="true">⇄</i>' : ''}${marcaPer(per)}</button><span class="efsitn${semJus ? ' bad' : ''}">${esc(x.auto ? 'Folga' : SIT_NOME[v] || v)}${semJus ? ' · sem justificativa' : cob ? ' · com substituto' : cobre ? ' · cobrindo' : ''}</span></td>`;
+    const sg = x.decl ? 'DC' : v; const nmS = x.decl ? NOME_DECL : SIT_NOME[v] || v;
+    const tt = (x.auto ? `Folga pela escala (${x.motivo})` : nmS) + (jus && jus.cod === v ? ` · ${textoJus(jus)}` : semJus ? ' · sem justificativa' : '') + (per ? ` · turno ${PERIODO[per].toLowerCase()}` : '') + (v === 'HE' && inf.he ? ` a pedido da ${HE_ORIG[inf.he]}` : '') + (v === 'HE' && inf.hed ? ' · ' + textoHE(inf.hed) : '') + (cob ? ` · coberto por ${nomeDe(cob)}` : (!x.auto && AUS_COBRIVEL.has(v) ? ' · sem substituto' : '')) + (cobre ? ` · cobrindo ${nomeDe(cobre)}` : '');
+    return `<td class="efsit"><button class="sit ${sg}${x.auto ? ' auto' : ''}${dt > TODAY ? ' fut' : ''}${cob || cobre ? ' cobm' : ''}${semJus ? ' semjus' : ''}" ${ed ? `data-sit="${c.id}|${dt}"` : 'disabled'} aria-label="${esc(title(c.nome))}, ${DAYS[k]} ${ddmm(dt)}: ${esc(tt)}" title="${esc(tt)}">${v === 'P' ? I.ok : sg}${v === 'HE' && inf.he ? `<sup>${HE_SIG[inf.he]}</sup>` : ''}${cob || cobre ? '<i class="cobi" aria-hidden="true">⇄</i>' : ''}${marcaPer(per)}</button><span class="efsitn${semJus ? ' bad' : ''}">${esc(x.auto ? 'Folga' : nmS)}${semJus ? ' · sem justificativa' : cob ? ' · com substituto' : cobre ? ' · cobrindo' : ''}</span></td>`;
   };
   // agrupa por rota quando mostra várias rotas; com muitas rotas, os grupos começam fechados (toque para abrir)
   let ant = '';

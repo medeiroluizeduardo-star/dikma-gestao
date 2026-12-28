@@ -22,7 +22,7 @@ import { UNIDADES, unidadeDe } from '../contas/colab-rh.js';
 import { passaFiltroFreq, filtrosFreqAtivos, rotasFreq, marcasFreq, passaCartao, CARTOES_FREQ } from '../contas/filtro-freq.js';
 import { gruposPelaFicha, folhaPelaFicha, SEM_FICHA } from '../contas/folha-ficha.js';
 import { repetidosNaFolha } from '../contas/duplicados.js';
-import { situacaoDoDia, contagemDia, CONTA, AUSENCIA, presente as presenteSit } from '../contas/situacao.js';
+import { situacaoDoDia, contagemDia, CONTA_DECL as CONTA, NOMES_COM_DECL, NOME_DECL, ehDeclaracao, AUSENCIA, presente as presenteSit } from '../contas/situacao.js';
 import { dBR as fmtD } from '../contas/formato.js';
 import { criarFolhaPonto } from './folha-ponto.js';
 
@@ -92,7 +92,7 @@ export function criarAdministrativo(X) {
       lancado: () => lancadoDe(conj, doc, p, dt, !!(pv && pv.ciclo)), turnoDesde: TODAY, desligadoEm, admitidoEm, ferias: (x, d) => ferIdx()({ mat: x.mat, nome: x.nome }, d),
       escala: E, regime: () => normRegime(rt.regime, E.regimes), turma: () => rt.turma, turmaFicha: X.turmaFicha, hoje: TODAY
     });
-    if (s.por === 'lancado') return ['P', 'HE', 'ATR', 'SA'].includes(s.v) ? { v: s.v, auto: false, per: s.periodo } : { v: s.v, auto: false };
+    if (s.por === 'lancado') return ['P', 'HE', 'ATR', 'SA'].includes(s.v) ? { v: s.v, auto: false, per: s.periodo } : s.v === 'AT' && ehDeclaracao(jusDe(conj, doc, p, dt)) ? { v: 'AT', auto: false, decl: true } : { v: s.v, auto: false };
     // nada lançado na folha, mas a Operação lançou hora extra para essa pessoa nesse dia
     if ((s.por === 'escala' || s.por === 'padrao') && dt <= TODAY) { const h = heOperacao(p.nome, dt); if (h) return { v: 'HE', auto: true, por: 'operacao', motivo: `lançada na Operação · ${h.eq}${h.he ? ' · ' + String(h.he).replace('.', ',') + ' h' : ''}` }; }
     if (s.por === 'escala') return { v: 'F', auto: true, por: 'escala', motivo: s.motivo };
@@ -101,7 +101,7 @@ export function criarAdministrativo(X) {
   }
   // Folga no fim de semana (pela escala ou gravada) aparece como S (sábado) ou D (domingo) em vez de F (a conta continua
   // sendo folga). O D de domingo é a letra da célula; o selo redondo D/N (turno dia/noite) só aparece em dia trabalhado.
-  const rotuloSit = (c, dt) => { if (c.v !== 'F') return c.v; const w = new Date(dt + 'T12:00:00').getDay(); return w === 6 ? 'S' : w === 0 ? 'D' : 'F'; };
+  const rotuloSit = (c, dt) => { if (c.decl) return 'DC'; if (c.v !== 'F') return c.v; const w = new Date(dt + 'T12:00:00').getDay(); return w === 6 ? 'S' : w === 0 ? 'D' : 'F'; };
   // Grupos do mesmo líder escritos de jeitos diferentes (TOBIAS, TOBIAS SOUZA, TOBIAS SUZA) viram um grupo só;
   // quem edita grava a folha já arrumada.
   const compDoc = (conj, comp) => {
@@ -185,7 +185,7 @@ export function criarAdministrativo(X) {
   /* ---------- Frequência ---------- */
   function totais(conj, comp, doc, g, p, datas, cmap) {
     const t = { FT: 0, ATR: 0, SA: 0, AT: 0, AB: 0, SP: 0, HE: 0, FE: 0 };
-    for (const dt of datas) { const c = codigo(conj, comp, doc, g, p, dt, cmap).v; if (c in t) t[c]++; }
+    t.DC = 0; for (const dt of datas) { const x = codigo(conj, comp, doc, g, p, dt, cmap); const c = x.decl ? 'DC' : x.v; if (c in t) t[c]++; }
     return t;
   }
   // Frequência com o mesmo visual e funcionamento do Efetivo diário: grupos que recolhem, busca, filtro de grupo,
@@ -262,11 +262,11 @@ export function criarAdministrativo(X) {
         if (!aberto && !isFer(i)) return;
         const t = tot[i];
         const linha = `<tr><td class="fnome"><button type="button" class="btn ghost link" data-a="pessoa" data-g="${gi}" data-p="${esc(p.k)}"><b>${esc(title(p.nome))}</b></button><div class="muted small">${REP.has(p.k) ? '<span class="tag warn" title="A mesma pessoa aparece em duas linhas: corrija a ficha em RH › Colaboradores">duplicado</span> ' : ''}${q || isFer(i) ? esc(g.nome) + ' · ' : ''}${(tu => (tu ? `<span class="tag">turma ${esc(tu)}</span> ` : ''))(regimeTurma(conj, g, p, cmap, diaRef).turma)}${p.virt ? 'na Presença, fora da folha' : p.ativ ? 'Escala do dia' : 'só na folha'}${p.semFicha ? ' · sem ficha' : ''}${p.desligado ? ' · desligado ' + ddmm(p.desligado) : ''}${mob && fRH.get(String(p.mat)) ? ' · ' + esc(title(fRH.get(String(p.mat)))) : ''}</div></td>${mob ? '' : `<td class="muted small">${esc(title(fRH.get(String(p.mat)) || ''))}</td>`}${vi.map(j => {
-          const c = cods[i][j]; const dt = datas[j]; const nm = c.por === 'admissao' ? 'antes da admissão' : NOMES_CODIGO[c.v] || 'sem lançamento';
+          const c = cods[i][j]; const dt = datas[j]; const nm = c.por === 'admissao' ? 'antes da admissão' : c.decl ? NOME_DECL : NOMES_CODIGO[c.v] || 'sem lançamento';
           const ju = !c.auto && JUS_CODS.includes(c.v) ? jusDe(conj, doc, p, dt) : null; const semJus = !c.auto && JUS_CODS.includes(c.v) && !(ju && ju.cod === c.v) && dt <= TODAY;
           const rs = c.por === 'admissao' ? '–' : rotuloSit(c, dt);
           const tt = `${dBR(dt)} · ${rs === 'S' ? 'Sábado, folga' : rs === 'D' ? 'Domingo, folga' : nm}${c.por === 'ferias' ? ' (férias)' : c.por === 'escala' ? ' (folga pela escala)' : c.por === 'operacao' ? ` (${c.motivo})` : ''}${c.per ? ` · turno ${c.per === 'N' ? 'noturno' : 'diurno'}` : ''}${ju && ju.cod === c.v ? ' · ' + textoJus(ju) : semJus ? ' · sem justificativa' : ''}`;
-          return `<td class="c${dt === TODAY ? ' today' : ''}"><button class="sit ${c.v}${c.auto && c.v !== 'P' ? ' auto' : ''}${dt > TODAY ? ' fut' : ''}${semJus ? ' semjus' : ''}" ${ed && c.por !== 'admissao' ? `data-a="cel" data-g="${gi}" data-p="${esc(p.k)}" data-dt="${dt}"` : 'disabled'} aria-label="${esc(title(p.nome))}, ${esc(tt)}" title="${esc(tt)}">${c.v === 'P' ? I.ok : rs}${c.per ? `<i class="peri ${c.per}" aria-hidden="true">${c.per}</i>` : ''}</button></td>`;
+          return `<td class="c${dt === TODAY ? ' today' : ''}"><button class="sit ${c.decl ? 'DC' : c.v}${c.auto && c.v !== 'P' ? ' auto' : ''}${dt > TODAY ? ' fut' : ''}${semJus ? ' semjus' : ''}" ${ed && c.por !== 'admissao' ? `data-a="cel" data-g="${gi}" data-p="${esc(p.k)}" data-dt="${dt}"` : 'disabled'} aria-label="${esc(title(p.nome))}, ${esc(tt)}" title="${esc(tt)}">${c.v === 'P' ? I.ok : rs}${c.per ? `<i class="peri ${c.per}" aria-hidden="true">${c.per}</i>` : ''}</button></td>`;
         }).join('')}${mob ? '' : CONTA.map(k => `<td class="c num tot${t[k] ? ' on' : ''}">${t[k] || ''}</td>`).join('')}</tr>`;
         if (isFer(i)) ferRows.push(linha); else corpo += linha;
       });
@@ -275,7 +275,7 @@ export function criarAdministrativo(X) {
       const abF = !recolhe || ab.has('fer');
       corpo += `<tr class="grp-row"><th colspan="${ncol}">${recolhe ? `<button type="button" class="efg${abF ? ' on' : ''}" data-a="grupo" data-v="fer" aria-expanded="${abF}"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><b>DE FÉRIAS</b></button>` : '<b>DE FÉRIAS</b>'}<span class="gcount">${ferRows.length} pessoa${ferRows.length === 1 ? '' : 's'} em ${ddmm(refFer)} · fora do efetivo do dia</span></th></tr>${abF ? ferRows.join('') : ''}`;
     }
-    const head = `<tr><th class="fnome">Colaborador</th>${mob ? '' : '<th>Função</th>'}${vi.map(j => datas[j]).map(dt => { const d = new Date(dt + 'T12:00:00'); return `<th class="c${dt === TODAY ? ' today' : ''}${[0, 6].includes(d.getDay()) ? ' fds' : ''}">${DIA_L[d.getDay()]}<br><span class="thd">${dt.slice(8)}</span></th>`; }).join('')}${mob ? '' : CONTA.map(k => `<th class="c" title="${NOMES_CODIGO[k]}">${k}</th>`).join('')}</tr>`;
+    const head = `<tr><th class="fnome">Colaborador</th>${mob ? '' : '<th>Função</th>'}${vi.map(j => datas[j]).map(dt => { const d = new Date(dt + 'T12:00:00'); return `<th class="c${dt === TODAY ? ' today' : ''}${[0, 6].includes(d.getDay()) ? ' fds' : ''}">${DIA_L[d.getDay()]}<br><span class="thd">${dt.slice(8)}</span></th>`; }).join('')}${mob ? '' : CONTA.map(k => `<th class="c" title="${NOMES_COM_DECL[k]}">${k}</th>`).join('')}</tr>`;
     const foot = vis.length ? `<tfoot><tr><th colspan="${mob ? 1 : 2}" class="fnome">Presentes</th>${vi.map(i => [datas[i], i]).map(([dt, i]) => `<td class="c num${dt === TODAY ? ' today' : ''}">${dt > TODAY ? '' : `<b class="${pres[i] < quadro[i] ? 'menos' : ''}">${pres[i]}</b><span class="muted">/${quadro[i]}</span>`}</td>`).join('')}${mob ? '' : CONTA.map(k => `<td class="c num tot">${resumo[k] || ''}</td>`).join('')}</tr></tfoot>` : '';
     const nPes = GR.reduce((n, g) => n + g.pessoas.length, 0); const nFora = GR.filter(g => g.virt).reduce((n, g) => n + g.pessoas.length, 0);
     const nRep = (() => { const ns = new Set(); for (const g of GR) for (const p of g.pessoas) if (REP.has(p.k)) ns.add(normNome(p.nome)); return ns.size; })();
@@ -290,7 +290,7 @@ export function criarAdministrativo(X) {
         <p class="m0">${ed ? 'Toque no dia para mudar a situação; para vários dias seguidos (ex.: atestado de 3 dias), escolha a situação e depois "até quando".' : 'Somente leitura.'} Toque no nome para ver o resumo do mês da pessoa.</p>
         ${pelaFicha ? `<p class="m0 muted">Os grupos vêm do líder imediato de cada ficha em RH › Colaboradores (supervisão = líder da ficha do líder). Para mudar líder, função ou área, edite a ficha.</p>` : ''}
         ${nFora ? `<p class="m0 muted">${nFora} pessoa${nFora === 1 ? '' : 's'} da Escala do dia ${nFora === 1 ? 'não está' : 'não estão'} na folha: ${nFora === 1 ? 'aparece' : 'aparecem'} no fim, em PRESENÇA · área, com a mesma presença.${ed ? ' Toque no nome para incluir num grupo da folha.' : ''}</p>` : ''}
-        <div class="legend sitleg"><span><span class="sit P">${I.ok}</span> Presente</span><span><span class="sit P">${I.ok}<i class="peri D">D</i></span> Turno diurno</span><span><span class="sit P">${I.ok}<i class="peri N">N</i></span> Turno noturno (conta no dia em que começa)</span><span><span class="sit F auto">F</span> Folga pela escala</span><span><span class="sit F auto">S</span><span class="sit F auto">D</span> Folga no sábado / domingo</span><span><span class="sit FE auto">FE</span> Férias (do cadastro de férias)</span>${CODS.filter(c => c !== 'P').map(c => `<span><span class="sit ${c}">${c}</span> ${NOMES_CODIGO[c]}</span>`).join('')}<span><span class="sit FT semjus">FT</span> Sem justificativa: toque para justificar</span><span class="muted">Quem está na Escala do dia tem a mesma presença aqui e lá.</span></div></div></details>`;
+        <div class="legend sitleg"><span><span class="sit P">${I.ok}</span> Presente</span><span><span class="sit P">${I.ok}<i class="peri D">D</i></span> Turno diurno</span><span><span class="sit P">${I.ok}<i class="peri N">N</i></span> Turno noturno (conta no dia em que começa)</span><span><span class="sit F auto">F</span> Folga pela escala</span><span><span class="sit F auto">S</span><span class="sit F auto">D</span> Folga no sábado / domingo</span><span><span class="sit FE auto">FE</span> Férias (do cadastro de férias)</span>${CODS.filter(c => c !== 'P').map(c => `<span><span class="sit ${c}">${c}</span> ${NOMES_CODIGO[c]}</span>`).join('')}<span><span class="sit DC">DC</span> ${NOME_DECL} (lançada em Atestados e declarações)</span><span><span class="sit FT semjus">FT</span> Sem justificativa: toque para justificar</span><span class="muted">Quem está na Escala do dia tem a mesma presença aqui e lá.</span></div></div></details>`;
     return `${quadroEfRH(conj, datas)}
       <div class="card"><header><h2>Frequência</h2><p>${SETS[conj].curto} · folha de ${dBR(datas[0])} a ${dBR(datas[datas.length - 1])}${ed ? '' : ' · somente leitura'}</p><span class="r">${!X.framed ? '<button class="btn sm" data-a="fechar">Conferir para fechar</button>' : ''}${ed && !pelaFicha ? `<button class="btn sm" data-a="novoGrupo">${I.plus} Grupo</button>` : ''}</span></header>
         <div class="body stackcol fq-topo">${modos}${cards}</div>
@@ -395,7 +395,7 @@ export function criarAdministrativo(X) {
     let validar = null;
     if (opt.validar && p.ativ) {
       const pc = pontoDe(p, dt); const r0 = DB.ptResposta ? DB.ptResposta(conj, chave) : null; const rh0 = validacaoDe(r0);
-      validar = { pontoCod: pc ? pc.cod : '', escalaCod: atual.v, escalaTxt: (NOMES_CODIGO[atual.v] || atual.v || '').toLowerCase(), resp: r0 && r0.ok ? r0 : (rh0 && rh0.lado === 'escala' ? rh0 : null), motivos: MOTIVOS_PONTO, feito: rh0 ? textoValidacao(rh0) : '',
+      validar = { pontoCod: pc ? pc.cod : '', escalaCod: atual.v, escalaTxt: (atual.decl ? NOME_DECL : NOMES_CODIGO[atual.v] || atual.v || '').toLowerCase(), resp: r0 && r0.ok ? r0 : (rh0 && rh0.lado === 'escala' ? rh0 : null), motivos: MOTIVOS_PONTO, feito: rh0 ? textoValidacao(rh0) : '',
         aoValidar: async (lado, d) => {
           const cod = lado === 'escala' ? atual.v : codigo(conj, comp, A().comps[conj + '|' + comp] || doc, g, p, dt, cmap).v;
           await DB.setSitExtra('pt', chave, novaValidacao(DB.ptResposta(conj, chave), { lado, cod, tipo: opt.validar.tipo, mot: d.mot, obs: d.obs, pc: validar.pontoCod }, quem()), conj);
@@ -410,13 +410,13 @@ export function criarAdministrativo(X) {
     abrirSituacao({
       nome: title(p.nome), dt, ok: I.ok,
       meta: `${esc(dBR(dt))} · ${esc(g.nome || '')}<br>${p.virt ? 'Na Escala do dia, fora da folha · mesma presença' : p.ativ ? 'Mesma presença da Escala do dia' : 'Só na folha (fora das Atividades)'}${jAt ? `<br>Justificativa: ${esc(textoJus(jAt))}` : ''}`,
-      atual: atual.auto ? { v: atual.v, auto: true, motivo: atual.por === 'ferias' ? 'férias' : atual.por === 'escala' ? 'pela escala' : '' } : { v: atual.v }, manual: !atual.auto && !!atual.v,
+      atual: atual.auto ? { v: atual.v, auto: true, motivo: atual.por === 'ferias' ? 'férias' : atual.por === 'escala' ? 'pela escala' : '' } : { v: atual.v, nome: atual.decl ? NOME_DECL : '' }, manual: !atual.auto && !!atual.v,
       grupos: gruposDoPerfil({ atual: atual.auto ? '' : atual.v }), ponto, pontoTxt: !pt && p.mat ? (DB.cache.ponto && DB.cache.ponto[dt] && !DB.cache.ponto[dt].parcial ? 'sem ponto deste dia' : 'o ponto deste dia ainda não foi enviado') : '',
       resumo: resumoDias(x => { const c = codigo(conj, comp, doc, g, p, x, cmap); return { v: c.v, auto: c.auto && c.v !== 'P' }; }, sete, mes),
       quem: chave && DB.admQuem ? DB.admQuem(conj, chave) : null,
       depois: datas.filter(x => x > dt), fim: { t: 'Até o fim da competência', v: datas[datas.length - 1] },
       jus: jAt0, he: heAt0, area: colabAt(conj, g, p).area, motivos: MOTIVOS_JUS, heOrig: HE_ORIG, motivosHE: MOTIVOS_HE, validar,
-      extras: !atual.auto && (atual.v === 'ATR' || atual.v === 'SA') && jAt && jAt.at ? [{ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` }] : !atual.auto && atual.v === 'AT' && jAt && jAt.at ? [{ t: 'Ver o atestado', d: `${textoJus({ mot: jAt.mot })}${jAt.dias > 1 ? ` · ${jAt.dias} dias` : ''}`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }] : [],
+      extras: !atual.auto && (atual.v === 'ATR' || atual.v === 'SA') && jAt && jAt.at ? [{ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` }] : !atual.auto && atual.v === 'AT' && jAt && jAt.at ? [{ t: atual.decl ? 'Ver a declaração' : 'Ver o atestado', d: `${textoJus({ mot: jAt.mot })}${jAt.dias > 1 ? ` · ${jAt.dias} dias` : ''}`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }] : [],
       aoExtra: v => { if (v === 'atest') verAtestadoFreq(conj, comp, doc, g, p, dt, jAt); if (v === 'decl') verDeclaracao(colabAt(conj, g, p), conj, jAt, true); },
       aoDeclaracao: (cod, jus) => abrirAtestado({ c: colabAt(conj, g, p), conj, dt, decl: true, rh: true, aoSalvar: x => { const j = jusDe(conj, A().comps[conj + '|' + comp] || doc, p, dt); const base = j && j.cod === cod ? j : { ...jus, por: quem().uid, nomePor: quem().nome, em: new Date().toISOString() }; DB.admSetJus(conj, comp, p, dt, { ...base, at: x.id }); render(); toast('Declaração anexada'); } }),
       // Atestado: um toque marca AT neste dia, sem pedir nada (como na Escala do dia). O documento (foto, dias) é
@@ -555,9 +555,9 @@ export function criarAdministrativo(X) {
     const t = totais(conj, comp, doc, g, p, datas, cmap);
     const ev = cods.filter(([, c]) => c.v && !presente(c.v) && !['F', 'FE'].includes(c.v) || c.v === 'HE');
     const num = (v, r, cor = '') => `<div><b class="num"${cor ? ` style="color:${cor}"` : ''}>${v}</b><span>${r}</span></div>`;
-    const html = `<div class="mini compacta">${num(pres, 'Presenças')}${num(t.FT, 'Faltas', 'var(--st-nreal)')}${num(t.AT, 'Atestados', 'var(--st-at)')}${num(t.HE, 'Horas extras', 'var(--st-extra)')}${num(t.ATR, 'Atrasos')}${num(fer, 'Férias')}</div>
+    const html = `<div class="mini compacta">${num(pres, 'Presenças')}${num(t.FT, 'Faltas', 'var(--st-nreal)')}${num(t.AT, 'Atestados', 'var(--st-at)')}${t.DC ? num(t.DC, 'Declarações', 'var(--st-dc)') : ''}${num(t.HE, 'Horas extras', 'var(--st-extra)')}${num(t.ATR, 'Atrasos')}${num(fer, 'Férias')}</div>
       <p class="muted small m0">${folga} folga${folga === 1 ? '' : 's'} até hoje${vazio ? ` · ${vazio} dia${vazio === 1 ? '' : 's'} passado${vazio === 1 ? '' : 's'} sem lançamento` : ''}${t.AB ? ` · ${t.AB} abono${t.AB === 1 ? '' : 's'}` : ''}${t.SP ? ` · ${t.SP} suspens${t.SP === 1 ? 'ão' : 'ões'}` : ''}.</p>
-      ${ev.length ? `<div class="tw"><table class="rnomes"><thead><tr><th>Dia</th><th>Situação</th><th>Justificativa</th></tr></thead><tbody>${ev.map(([dt, c]) => { const ju = jusDe(conj, doc, p, dt); const ok = ju && ju.cod === c.v; return `<tr><td>${DIA_L[new Date(dt + 'T12:00:00').getDay()]} ${ddmm(dt)}</td><td>${esc(NOMES_CODIGO[c.v] || c.v)}</td><td>${ok ? esc(textoJus(ju)) : JUS_CODS.includes(c.v) && !c.auto && dt <= TODAY ? '<span class="p-falta">sem justificativa</span>' : '—'}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="m0">Nenhuma falta, atestado, atraso ou hora extra nesta folha.</p>'}`;
+      ${ev.length ? `<div class="tw"><table class="rnomes"><thead><tr><th>Dia</th><th>Situação</th><th>Justificativa</th></tr></thead><tbody>${ev.map(([dt, c]) => { const ju = jusDe(conj, doc, p, dt); const ok = ju && ju.cod === c.v; return `<tr><td>${DIA_L[new Date(dt + 'T12:00:00').getDay()]} ${ddmm(dt)}</td><td>${esc(c.decl ? NOME_DECL : NOMES_CODIGO[c.v] || c.v)}</td><td>${ok ? esc(textoJus(ju)) : JUS_CODS.includes(c.v) && !c.auto && dt <= TODAY ? '<span class="p-falta">sem justificativa</span>' : '—'}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="m0">Nenhuma falta, atestado, atraso ou hora extra nesta folha.</p>'}`;
     formSheet(title(p.nome), `${p.mat ? 'Matrícula ' + esc(p.mat) + ' · ' : ''}folha de ${periodoComp(comp)}`, html, 'Fechar', async () => {});
   }
   // Conferir antes de fechar a folha: o que ainda falta (efetivo não validado, faltas sem justificativa, sem ficha,
@@ -652,11 +652,11 @@ export function criarAdministrativo(X) {
   function exportar() {
     const conj = U.conj, comp = U.comp, doc = A().comps[conj + '|' + comp]; if (!doc) return;
     const datas = diasDaCompetencia(comp); const cmap = colabPorId(conj);
-    const linhas = [['Grupo', 'Nome', 'Matrícula', ...datas.map(d => ddmm(d)), ...CONTA.map(k => NOMES_CODIGO[k])]];
+    const linhas = [['Grupo', 'Nome', 'Matrícula', ...datas.map(d => ddmm(d)), ...CONTA.map(k => NOMES_COM_DECL[k])]];
     const GR = gruposDe(conj, comp, doc);
     for (const g of GR) for (const p of g.pessoas) { if (!naUnidade(p, cmap)) continue; const t = totais(conj, comp, doc, g, p, datas, cmap); linhas.push([g.nome, p.nome, p.mat || '', ...datas.map(dt => rotuloSit(codigo(conj, comp, doc, g, p, dt, cmap), dt)), ...CONTA.map(k => t[k] || '')]); }
     const jl = [['Grupo', 'Nome', 'Matrícula', 'Data', 'Situação', 'Motivo', 'Chegada', 'Minutos de atraso', 'Observação', 'Registrado por']];
-    for (const g of GR) for (const p of g.pessoas) for (const dt of datas) { if (!naUnidade(p, cmap)) break; const c = codigo(conj, comp, doc, g, p, dt, cmap); if (c.auto || !JUS_CODS.includes(c.v)) continue; const j = jusDe(conj, doc, p, dt); const ok = j && j.cod === c.v; jl.push([g.nome, p.nome, p.mat || '', dataBR(dt), NOMES_CODIGO[c.v], ok ? j.mot : 'Sem justificativa', ok ? j.chegada || '' : '', ok ? j.min || '' : '', ok ? j.obs || '' : '', ok ? j.nomePor || '' : '']); }
+    for (const g of GR) for (const p of g.pessoas) for (const dt of datas) { if (!naUnidade(p, cmap)) break; const c = codigo(conj, comp, doc, g, p, dt, cmap); if (c.auto || !JUS_CODS.includes(c.v)) continue; const j = jusDe(conj, doc, p, dt); const ok = j && j.cod === c.v; jl.push([g.nome, p.nome, p.mat || '', dataBR(dt), c.decl ? NOME_DECL : NOMES_CODIGO[c.v], ok ? j.mot : 'Sem justificativa', ok ? j.chegada || '' : '', ok ? j.min || '' : '', ok ? j.obs || '' : '', ok ? j.nomePor || '' : '']); }
     baixarExcel(`frequencia-${conj}${U.fUn ? '-' + semAcentoArq(U.fUn) : ''}-${comp}`, [{ nome: `${comUn(SETS[conj].curto)} ${periodoComp(comp).replace(/\//g, "-")}`, linhas }, { nome: 'Justificativas', linhas: jl }]).catch(e => toast('Não foi possível exportar: ' + e.message));
   }
 
@@ -854,7 +854,7 @@ export function criarAdministrativo(X) {
     if (lev.carregando && !lev.pessoas.length) return null;
     const k = indicadores(lev, datas); const fe = feriasDoConj(A().ferias, lev);
     const DL7 = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-    const oc = lev.pessoas.map(x => ({ x, l: datas.filter(dt => dt <= TODAY && x.c[dt] && ['FT', 'ASO', 'ATR', 'SA', 'AT', 'AF', 'AB', 'SP', 'TR'].includes(x.c[dt].v)).map(dt => `${DL7[datas.indexOf(dt)]} ${NOMES_CODIGO[x.c[dt].v].toLowerCase()}`) })).filter(o => o.l.length).sort((a, b) => b.l.length - a.l.length);
+    const oc = lev.pessoas.map(x => ({ x, l: datas.filter(dt => dt <= TODAY && x.c[dt] && ['FT', 'ASO', 'ATR', 'SA', 'AT', 'AF', 'AB', 'SP', 'TR'].includes(x.c[dt].v)).map(dt => `${DL7[datas.indexOf(dt)]} ${(x.c[dt].decl ? NOME_DECL : NOMES_CODIGO[x.c[dt].v]).toLowerCase()}`) })).filter(o => o.l.length).sort((a, b) => b.l.length - a.l.length);
     const sai = fe.filter(f => f.inicio >= ini && f.inicio <= datas[6]), volta = fe.filter(f => f.retorno >= ini && f.retorno <= datas[6]);
     return {
       kpis: [[pc(k.pres), 'Presença na semana'], [lev.pessoas.length, 'Pessoas'], [k.t.FT, 'Faltas'], [k.t.ATR + k.t.SA, 'Atrasos e saídas'], [k.t.AT, 'Atestados'], [k.t.HE, 'Dias com hora extra']],
@@ -899,7 +899,7 @@ export function criarAdministrativo(X) {
     return {
       kpis: [[fut || !k.Q ? '—' : pc(k.pres), 'Escala do dia'], [fut ? '—' : `${k.P}/${k.Q}`, 'Presentes / escalados'], [k.t.FT, 'Faltas'], [k.t.ATR + k.t.SA, 'Atrasos e saídas'], [k.t.AT, 'Atestados'], [k.t.HE, 'Hora extra']],
       corpo: `${fut ? '<p class="muted">Dia ainda não chegou: aparecem só férias e lançamentos já feitos.</p>' : ''}<h4>Presença por grupo</h4><table><thead><tr><th>Grupo</th><th class="r">Pessoas</th><th class="r">Presentes / escalados</th><th class="r">Presença</th><th class="r">Faltas</th><th class="r">Atestados</th></tr></thead><tbody>${k.grupos.sort((a, b) => (a.q ? a.p / a.q : 1) - (b.q ? b.p / b.q : 1)).map(g => `<tr><td>${esc(title(g.nome))}</td><td class="r">${g.n}</td><td class="r">${g.q ? `${g.p}/${g.q}` : '—'}</td><td class="r"><b>${g.q ? pc(g.p / g.q) : '—'}</b></td><td class="r">${g.FT || ''}</td><td class="r">${g.AT || ''}</td></tr>`).join('')}</tbody></table>
-        ${umaArea ? nomesDoDia(lev, dt, ferTxt) : `<div class="rcols"><div><h4>Ocorrências do dia</h4>${oc.length ? `<table><tbody>${oc.map(x => `<tr><td>${esc(title(x.nome))}<div class="muted small">${esc(title(x.grupo || ''))}</div></td><td>${esc(NOMES_CODIGO[cod(x)] || cod(x))}${(x.j || {})[dt] && x.j[dt].cod === cod(x) ? `<div class="muted small">${esc(textoJus(x.j[dt]))}</div>` : JUS_CODS.includes(cod(x)) ? '<div class="muted small">sem justificativa</div>' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nenhuma falta, atraso, atestado ou afastamento.</p>'}</div>
+        ${umaArea ? nomesDoDia(lev, dt, ferTxt) : `<div class="rcols"><div><h4>Ocorrências do dia</h4>${oc.length ? `<table><tbody>${oc.map(x => `<tr><td>${esc(title(x.nome))}<div class="muted small">${esc(title(x.grupo || ''))}</div></td><td>${esc(x.c[dt] && x.c[dt].decl ? NOME_DECL : NOMES_CODIGO[cod(x)] || cod(x))}${(x.j || {})[dt] && x.j[dt].cod === cod(x) ? `<div class="muted small">${esc(textoJus(x.j[dt]))}</div>` : JUS_CODS.includes(cod(x)) ? '<div class="muted small">sem justificativa</div>' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nenhuma falta, atraso, atestado ou afastamento.</p>'}</div>
         <div><h4>Hora extra</h4>${he.length ? `<table><tbody>${he.map(x => `<tr><td>${esc(title(x.nome))}</td><td class="muted small">${esc(title(x.grupo || ''))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ninguém em hora extra.</p>'}
         ${ferTxt}</div></div>`}`
     };
@@ -916,7 +916,7 @@ export function criarAdministrativo(X) {
     const jus = x => (x.j || {})[dt] && x.j[dt].cod === cod(x) ? esc(textoJus(x.j[dt])) : JUS_CODS.includes(cod(x)) ? 'sem justificativa' : '';
     const tab = (cab, l) => `<table class="rnomes"><thead><tr><th class="r escn">Nº</th><th>Colaborador</th><th>${cab}</th></tr></thead><tbody>${l}</tbody></table>`;
     return `<h4>Presentes (${pres.length})</h4>${pres.length ? tab('Grupo', pres.map((x, i) => `<tr><td class="r">${i + 1}</td><td>${esc(title(x.nome))}${nota(x) ? ` <span class="muted small">· ${nota(x)}</span>` : ''}</td><td class="muted small">${esc(title(x.grupo || ''))}</td></tr>`).join('')) : '<p class="muted">Ninguém presente neste dia.</p>'}
-      <div class="rcols"><div><h4>Ausências (${aus.length})</h4>${aus.length ? tab('Motivo', aus.map((x, i) => `<tr><td class="r">${i + 1}</td><td>${esc(title(x.nome))}</td><td>${esc(NOMES_CODIGO[cod(x)] || cod(x))}${jus(x) ? `<div class="muted small">${jus(x)}</div>` : ''}</td></tr>`).join('')) : '<p class="muted">Nenhuma falta, atestado ou afastamento.</p>'}${fora ? `<p class="muted small">Fora da conta: ${fora} de folga ou férias.</p>` : ''}</div>
+      <div class="rcols"><div><h4>Ausências (${aus.length})</h4>${aus.length ? tab('Motivo', aus.map((x, i) => `<tr><td class="r">${i + 1}</td><td>${esc(title(x.nome))}</td><td>${esc(x.c[dt] && x.c[dt].decl ? NOME_DECL : NOMES_CODIGO[cod(x)] || cod(x))}${jus(x) ? `<div class="muted small">${jus(x)}</div>` : ''}</td></tr>`).join('')) : '<p class="muted">Nenhuma falta, atestado ou afastamento.</p>'}${fora ? `<p class="muted small">Fora da conta: ${fora} de folga ou férias.</p>` : ''}</div>
       <div><h4>Hora extra (${he.length})</h4>${he.length ? tab('Grupo', he.map((x, i) => `<tr><td class="r">${i + 1}</td><td>${esc(title(x.nome))}${x.c[dt].motivo ? `<div class="muted small">${esc(x.c[dt].motivo)}</div>` : ''}</td><td class="muted small">${esc(title(x.grupo || ''))}</td></tr>`).join('')) : '<p class="muted">Ninguém em hora extra.</p>'}${ferTxt}</div></div>`;
   }
 

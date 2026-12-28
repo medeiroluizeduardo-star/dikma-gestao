@@ -11,7 +11,7 @@ body{margin:0}
   --navy:#272662; --accent:#F05A26; --accent-btn:#C94418; --accent-ink:#FFFFFF; --focus:#3D3AB5;
   --st-prog:#5F6385; --st-real:#1E8A4C; --st-nreal:#D23B3B; --st-extra:#7A4FD6; --st-atr:#B98200;
   /* 16/12/2026: uma cor por ausência (vermelho só para falta; AT azul, AF marrom, AB verde-água, SP vinho, DS cinza) */
-  --st-at:#2563C9; --st-af:#8A5A2B; --st-ab:#0F8C8C; --st-sp:#9B2C55; --st-ds:#8A909C;
+  --st-at:#2563C9; --st-dc:#5B6BB5; --st-af:#8A5A2B; --st-ab:#0F8C8C; --st-sp:#9B2C55; --st-ds:#8A909C;
   --paper:#FFFFFF; --paper-ink:#111111; --paper-line:#9AA1AB;
   --shadow:0 1px 2px rgba(16,22,30,.06),0 4px 16px rgba(16,22,30,.06);
   --f-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
@@ -25,14 +25,14 @@ body{margin:0}
   --ink:#E8E8F2; --ink-2:#AAABC4; --ink-3:#7A7B97;
   --rail:#0B0B1C; --rail-2:#1A1A3A; --rail-ink:#CFCFE6; --rail-ink-2:#7E7FA6;
   --accent:#F26A3A; --accent-btn:#C94418; --focus:#8C8AF0;
-  --st-prog:#9093B2; --st-real:#3CB872; --st-nreal:#EE6262; --st-extra:#A486EE; --st-atr:#E3B23C; --st-at:#6AA0F5; --st-af:#C9976A; --st-ab:#3CC4C0; --st-sp:#E77AA3; --st-ds:#80869A;
+  --st-prog:#9093B2; --st-real:#3CB872; --st-nreal:#EE6262; --st-extra:#A486EE; --st-atr:#E3B23C; --st-at:#6AA0F5; --st-dc:#A3AEE8; --st-af:#C9976A; --st-ab:#3CC4C0; --st-sp:#E77AA3; --st-ds:#80869A;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0E0F1C; --surface:#171829; --surface-2:#1D1E33; --line:#2C2D47; --line-2:#24253B;
   --ink:#E8E8F2; --ink-2:#AAABC4; --ink-3:#7A7B97;
   --rail:#0B0B1C; --rail-2:#1A1A3A; --rail-ink:#CFCFE6; --rail-ink-2:#7E7FA6;
   --accent:#F26A3A; --accent-btn:#C94418; --focus:#8C8AF0;
-  --st-prog:#9093B2; --st-real:#3CB872; --st-nreal:#EE6262; --st-extra:#A486EE; --st-atr:#E3B23C; --st-at:#6AA0F5; --st-af:#C9976A; --st-ab:#3CC4C0; --st-sp:#E77AA3; --st-ds:#80869A;
+  --st-prog:#9093B2; --st-real:#3CB872; --st-nreal:#EE6262; --st-extra:#A486EE; --st-atr:#E3B23C; --st-at:#6AA0F5; --st-dc:#A3AEE8; --st-af:#C9976A; --st-ab:#3CC4C0; --st-sp:#E77AA3; --st-ds:#80869A;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25); color-scheme:dark}
 
 *{box-sizing:border-box}
@@ -464,6 +464,7 @@ table.perm tr.grp-row th{background:var(--surface-2);text-align:left;font-size:v
 .sit.FT{background:color-mix(in srgb,var(--st-nreal) 16%,transparent);color:var(--st-nreal);border-color:transparent}
 .sit.ASO{background:color-mix(in srgb,var(--st-nreal) 16%,transparent);color:var(--st-nreal);border-color:transparent;font-weight:700;font-size:.82em;letter-spacing:-.02em}
 .sit.AT{background:color-mix(in srgb,var(--st-at) 15%,transparent);color:var(--st-at);border-color:transparent}
+.sit.DC{background:color-mix(in srgb,var(--st-dc) 15%,transparent);color:var(--st-dc);border-color:transparent}
 .sit.AF{background:color-mix(in srgb,var(--st-af) 16%,transparent);color:var(--st-af);border-color:transparent}
 .sit.DS{background:color-mix(in srgb,var(--st-ds) 14%,transparent);color:var(--st-ds);border-color:transparent}
 .sit.TR,.sit.HE{background:color-mix(in srgb,var(--st-extra) 16%,transparent);color:var(--st-extra);border-color:transparent}
