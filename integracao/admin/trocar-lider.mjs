@@ -231,7 +231,7 @@ const feito = await db.runTransaction(async t => {
     const [col] = d.ref.path.split('/');
     if (col === 'gcolab') { const r = trocarNasFichas(d.get('itens') || [], casaDe, paraNome); if (r.mudou.length) { t.update(d.ref, { itens: r.itens }); n.fichas += r.mudou.length; } }
     else if (col === 'freqcomp') { const r = moverNaFolha(d.get('grupos') || [], casaDe, paraNome); if (r.mudou) { t.update(d.ref, { grupos: r.grupos, atualizadoEm: F.FieldValue.serverTimestamp(), atualizadoPor: 'rotina trocar-lider' }); n.grupos += r.acoes.length; } }
-    else if (col === 'gocorr') { const o = d.data(); if (!aberta(o)) continue; const p = {}; if (o.lider && casaDe(o.lider)) p.lider = paraNome; if (o.recolhe && casaDe(o.recolhe)) p.recolhe = paraNome; if (Object.keys(p).length) { t.update(d.ref, p); n.oc++; } }
+    else if (col === 'gocorr') { const o = d.data(); if (!aberta(o)) continue; const p = {}; if (o.lider && casaDe(o.lider)) p.lider = paraNome; if (o.recolhe && casaDe(o.recolhe)) p.recolhe = paraNome; if (Object.keys(p).length) { t.update(d.ref, { ...p, atualizadoEm: F.FieldValue.serverTimestamp(), atualizadoPor: 'rotina trocar-lider' }); n.oc++; } }
   }
   return n;
 });

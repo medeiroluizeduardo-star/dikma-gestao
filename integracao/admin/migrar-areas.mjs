@@ -23,7 +23,7 @@ fs.mkdirSync(lib, { recursive: true });
 const { SETS, SET_KEYS } = await import('./lib/cal.mjs');
 const { criarPessoas, chaveFicha, FICHA_GERAL } = await import('./lib/pessoas.mjs');
 
-const { db } = await conectar();
+const { db, F } = await conectar();
 
 // Nome em maiúsculas no cadastro de cada usuário (as regras usam para "ocorrências que eu vou recolher").
 let nomesAcertados = 0;
@@ -84,7 +84,8 @@ async function acertar(colecao, areaDe) {
   for (const d of qs.docs) {
     const a = areaDe(d.data());
     if (d.get('area') === a) continue;
-    b.update(d.ref, { area: a }); n++; lote++;
+    // atualizadoEm: o site lê as ocorrências só pelo que mudou (nucleo/incremental.js)
+    b.update(d.ref, colecao === 'gocorr' ? { area: a, atualizadoEm: F.FieldValue.serverTimestamp(), atualizadoPor: 'rotina migrar-areas' } : { area: a }); n++; lote++;
     if (lote === 400) { await b.commit(); b = db.batch(); lote = 0; }
   }
   if (lote) await b.commit();

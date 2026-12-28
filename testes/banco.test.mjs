@@ -186,6 +186,13 @@ test('Gestão: nova ocorrência vai para a área da ficha', async () => {
   assert.equal(o.area, 'RECEBIMENTO', 'a área não veio da ficha');
   const g = await ler('gocorr', o.id);
   assert.equal(g.area, 'RECEBIMENTO'); assert.equal(g.criadoPor, uid);
+  // leitura só do que mudou (nucleo/incremental.js): a ocorrência nova já sai com a marca de atualização
+  assert.ok(g.atualizadoEm, 'ocorrência nova sem atualizadoEm'); assert.equal(g.atualizadoPor, uid);
+  // excluir apaga de vez e anota o id para os outros aparelhos tirarem da cópia
+  await noSite((DB, id) => DB.gExcluirOcorrencia(id), o.id);
+  assert.equal(await ler('gocorr', o.id), null, 'a ocorrência não foi apagada');
+  const ap = await ler('gestao', 'ocorrApagadas');
+  assert.ok(ap && ap.ids && ap.ids[o.id], 'o id excluído não foi anotado em gestao/ocorrApagadas');
   assert.deepEqual(await errosDoSite(), []);
 });
 

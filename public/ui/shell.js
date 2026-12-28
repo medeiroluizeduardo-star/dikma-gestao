@@ -147,7 +147,7 @@ function renderTela() {
   aplicarSet(); rebuild();
   // Administração: férias completas e a folha da competência (Conferência) chegam ao abrir o módulo, sem recarregar.
   if (UI.modulo === 'administracao' && DB.iniciarAdministracao) DB.iniciarAdministracao();
-  if (DB.ligarModulo) DB.ligarModulo(UI.modulo); // dados dos outros módulos que ficaram para depois (data.js › PRIO)
+  if (DB.ligarModulo) DB.ligarModulo(UI.modulo); // dados que este módulo usa e ainda não foram ligados (data.js › PRECISA)
   const v = UI.view, arq = aba(v).tela; // arquivo que desenha a aba (campo tela em VIEWS, navegacao.js)
   const tela = html => { renderNav(); renderTop(); pintar('view', html); afterRender(); };
   if (v === 'avisos') return tela(AV.view());
