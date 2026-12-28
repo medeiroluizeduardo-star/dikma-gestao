@@ -111,15 +111,30 @@ export function pararSeg() {
 const ESPERA_MS = 20000; // sem resposta do banco em 20 s: avisa (sem sinal) em vez de ficar parado
 const comPrazo = p => Promise.race([p, new Promise((_, n) => setTimeout(() => n(Object.assign(new Error('sem sinal'), { code: 'unavailable' })), ESPERA_MS))]);
 export async function cartaoPub(cod) { const s = await getDoc(doc(I.db, 'cartaopub', cod)); return s.exists() ? s.data() : null; }
-export function cartaoCriarSenha(cod, h) {
+// Tentativa de senha (28/12/2026): lê a contagem do dia (segtent) e grava, num lote, a contagem + 1 e o resumo digitado
+// (segabre). O banco aceita a tentativa certa ou errada (até 20 por dia, uma a cada 10 s); se a senha é a certa, o
+// painel daquele cartão abre por 15 minutos. sh = resumo do segredo desta sessão (os rascunhos levam o segredo).
+async function tentativa(b, cod, h, sh) {
+  const t = await comPrazo(getDoc(doc(I.db, 'segtent', cod))); const tt = t.exists() ? t.data() : null;
+  const dia = Math.floor(Date.now() / 86400000); const n = tt && tt.dia === dia ? (tt.n || 0) + 1 : 1;
+  if (n > 20) throw Object.assign(new Error('limite'), { code: 'limite' });
+  b.set(doc(I.db, 'segtent', cod), { n, dia, em: serverTimestamp() });
+  b.set(doc(I.db, 'segabre', cod), { ph: h, sh, em: serverTimestamp() });
+}
+export async function cartaoCriarSenha(cod, h, sh) {
   const b = writeBatch(I.db);
   b.set(doc(I.db, 'segpin', cod), { h, em: serverTimestamp() });
   b.update(doc(I.db, 'cartaopub', cod), { s: true });
-  b.set(doc(I.db, 'segabre', cod), { ph: h, em: serverTimestamp() });
+  await tentativa(b, cod, h, sh);
   return comPrazo(b.commit());
 }
-// Senha certa: abre o painel daquele cartão por 15 minutos (o banco confere a senha; errada = permission-denied).
-export const cartaoAbrir = (cod, h) => comPrazo(setDoc(doc(I.db, 'segabre', cod), { ph: h, em: serverTimestamp() }));
+// Entrar com a senha: true = certa (o painel abre), false = errada. Erros: 'limite' (20 no dia) e os do banco.
+export async function cartaoEntrar(cod, h, sh) {
+  const b = writeBatch(I.db); await tentativa(b, cod, h, sh); await comPrazo(b.commit());
+  try { await comPrazo(getDoc(doc(I.db, 'cartaopainel', cod))); return true; } catch (e) { if (e && e.code === 'permission-denied') return false; throw e; }
+}
+// Troca da senha antiga (4 números) pela nova (6): com a sessão aberta e o segredo dela.
+export const cartaoTrocarSenha = (cod, h, tk) => comPrazo(updateDoc(doc(I.db, 'segpin', cod), { h, em: serverTimestamp(), tk }));
 export async function cartaoPainel(cod) { const s = await comPrazo(getDoc(doc(I.db, 'cartaopainel', cod))); return s.exists() ? (s.data().it || []) : []; }
 // Quem confere grava o resultado no painel do cartão (lê, junta e grava). Sem permissão (outro conjunto): segue sem.
 export async function cartaoPainelAdd(cod, item, juntar) {
@@ -192,6 +207,7 @@ export function cartaoZerarSenha(cod) {
   const b = writeBatch(I.db);
   b.delete(doc(I.db, 'segpin', cod));
   b.delete(doc(I.db, 'segabre', cod));
+  b.delete(doc(I.db, 'segtent', cod));
   b.set(doc(I.db, 'cartaopub', cod), { s: false }, { merge: true });
   if (I.cache.cartaopub && I.cache.cartaopub.d[cod]) { I.cache.cartaopub.d[cod].s = false; I.changed(); }
   return I.track(b.commit());
