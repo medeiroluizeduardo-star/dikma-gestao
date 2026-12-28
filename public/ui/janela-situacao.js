@@ -33,7 +33,7 @@ const COM_MOTIVO = ['FT', 'ATR', 'SA', 'AF', 'AB', 'SP', 'TR'];
  */
 export function abrirSituacao(o) {
   const L = $('layer'); const at = o.atual || {}; let sel = '';
-  const agoraTxt = at.v ? `${NOMES_CODIGO[at.v] || at.v}${at.auto ? (at.motivo ? ` (${at.motivo})` : ' (automático)') : ''}` : 'sem lançamento';
+  const agoraTxt = at.v ? `${at.nome || NOMES_CODIGO[at.v] || at.v}${at.auto ? (at.motivo ? ` (${at.motivo})` : ' (automático)') : ''}` : 'sem lançamento';
   const ehAtual = c => at.v === c;
   const tagAtual = c => (ehAtual(c) ? `<span class="sj-tag">✓ atual${at.auto ? ' · escala' : ''}</span>` : '');
   const btn = c => `<button type="button" class="sj-b${ehAtual(c) ? ' cur' : ''}" data-sj="${c}" ${ehAtual(c) ? 'aria-current="true"' : ''} title="${esc(DICA[c] || '')}">${chip(c, o.ok)}<span>${esc(NOMES_CODIGO[c] || c)}</span>${tagAtual(c)}<small class="sj-dica" hidden>${esc(DICA[c] || '')}</small></button>`;

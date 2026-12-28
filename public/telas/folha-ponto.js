@@ -17,6 +17,8 @@ import { acoes } from '../nucleo/acoes.js';
 // Matrícula como texto, sem zeros à esquerda (a ficha e o Senior escrevem de jeitos diferentes).
 export const normMat = m => { const s = String(m == null ? '' : m).trim(); return /^\d+$/.test(s) ? String(+s) : s; };
 
+// Escala do dia de uma pessoa: declaração (AT com documento de declaração) aparece como declaração
+const nomeSis = sis => (sis && sis.decl ? 'declaração' : nomeCod(sis && sis.v));
 export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, lancarPessoa, validarDireto, pontoDaPessoa, estadoFolha = () => 'ok', abrirFolha = async () => false }) {
   const { DB, esc, title, I, toast, render, UI } = X;
   const U = () => (UI.pt ||= { dia: add(TODAY, -1), conj: '', imp: null, q: '', tipo: '', pend: false, pessoa: null, pcomp: '' });
@@ -246,7 +248,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     const linha = x => {
       const v = valDe(x, dt); const est = v || x.resolvida ? 'val' : 'dif'; const r = resp(x, dt);
       const sis = x.sis || {}; const lid = !x.ativ || x.dif.nivel !== 'alta' || x.dif.tipo === 'semEntrada' ? '' : liderOk(r) ? `Líder: a escala está certa · ${r.mot || ''}` : r && r.rh ? '' : 'Aguardando o líder';
-      const subE = [conjN(x.conj), areaN(x), nomeCod(sis.v) + (sis.auto ? ' (automático)' : '')].filter(Boolean).join(' · ');
+      const subE = [conjN(x.conj), areaN(x), nomeSis(sis) + (sis.auto ? ' (automático)' : '')].filter(Boolean).join(' · ');
       const d = dadosX(x);
       let meio;
       if (v) meio = `${etiqueta('✓ ' + (v.lado === 'ponto' ? 'Vale o ponto' : v.lado === 'escala' ? 'Vale a escala' : 'Validado pelo RH'), 'ok')}<small class="muted">${esc(textoValidacao(v).split(' · ').slice(1).join(' · '))}</small><button type="button" class="btn ghost link small" data-act="ptDesval" data-conj="${esc(x.conj)}" data-ativ="${esc(x.ativ)}" data-nome="${esc(x.nome)}">Desfazer</button>`;
@@ -271,7 +273,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   function tabExtrato(l) {
     const sit = z => z.ex.l.map(y => `${esc(y.nome)}${y.min ? ` <span class="muted">${horasTexto(y.min)}</span>` : ''}`).join('<br>') || '<span class="muted">sem situação</span>';
     return tabela([{ t: 'Pessoa' }, { t: 'Situações do ponto' }, { t: 'Batidas' }, { t: 'Escala do dia' }],
-      l.map(z => [nomeBt(z), sit(z), `<span class="mono small">${esc(z.pd.b || '—')}</span>`, esc(nomeCod(z.sis && z.sis.v)) + (z.dif ? '<br>' + etiqueta(TIPOS_DIF[z.dif.tipo] || z.dif.tipo, tom(z.dif.tipo)) : '')]), { rotulo: 'Extrato do ponto do dia' });
+      l.map(z => [nomeBt(z), sit(z), `<span class="mono small">${esc(z.pd.b || '—')}</span>`, esc(nomeSis(z.sis)) + (z.dif ? '<br>' + etiqueta(TIPOS_DIF[z.dif.tipo] || z.dif.tipo, tom(z.dif.tipo)) : '')]), { rotulo: 'Extrato do ponto do dia' });
   }
   // 2. quadro por área: diferenças, respostas do líder e o Efetivo do dia, com Validar
   function areasDoDia(dt, ps, altas) {
@@ -317,7 +319,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     l.sort((a, b) => (+a.bate - +b.bate) || String(a.x.nome).localeCompare(String(b.x.nome)));
     const nb = l.filter(z => z.bate).length;
     return `<div class="card"><header><h2>Faltas do dia · ${l.length}</h2><p>${nb} bate${nb === 1 ? '' : 'm'} com a Escala do dia${l.length - nb ? `, ${l.length - nb} diferente${l.length - nb === 1 ? '' : 's'}` : ''}. Elas também vão para a Gestão › Medição.</p></header><div class="body">
-      ${tabela([{ t: 'Pessoa' }, { t: 'Ponto' }, { t: 'Escala do dia' }, { t: '' }], l.map(z => [nomeBt(z.x), z.r ? esc(z.r.sits.join(', ') || nomeCod(z.r.cod)) : '<span class="muted">sem registro</span>', esc(nomeCod(z.sis && z.sis.v)), z.bate ? etiqueta('bate', 'ok') : etiqueta('diferente', 'atencao')]), { rotulo: 'Faltas do dia' })}</div></div>`;
+      ${tabela([{ t: 'Pessoa' }, { t: 'Ponto' }, { t: 'Escala do dia' }, { t: '' }], l.map(z => [nomeBt(z.x), z.r ? esc(z.r.sits.join(', ') || nomeCod(z.r.cod)) : '<span class="muted">sem registro</span>', esc(nomeSis(z.sis)), z.bate ? etiqueta('bate', 'ok') : etiqueta('diferente', 'atencao')]), { rotulo: 'Faltas do dia' })}</div></div>`;
   }
   // 8. horas extras do dia: ponto × escala
   const heSis = sis => !!sis && (sis.v === 'HE' || sis.por === 'operacao');
@@ -334,7 +336,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     const nd = l.filter(z => z.dif).length;
     return recolhido(`Horas extras do dia: ponto × escala (${l.length} pessoa${l.length === 1 ? '' : 's'}${nd ? `, ${nd} diferente${nd === 1 ? '' : 's'}` : ''})`,
       tabela([{ t: 'Pessoa' }, { t: 'Ponto', n: true }, { t: 'Escala' }, { t: '' }], l.map(z => [nomeBt(z.x), z.min ? horasTexto(z.min) : '—',
-        heSis(z.sis) ? (z.sis.por === 'operacao' ? 'hora extra (Operação)' : 'hora extra') : esc(nomeCod(z.sis && z.sis.v)), z.dif ? etiqueta(z.dif, 'atencao') : etiqueta('bate', 'ok')]), { rotulo: 'Horas extras do dia' }));
+        heSis(z.sis) ? (z.sis.por === 'operacao' ? 'hora extra (Operação)' : 'hora extra') : esc(nomeSis(z.sis)), z.dif ? etiqueta(z.dif, 'atencao') : etiqueta('bate', 'ok')]), { rotulo: 'Horas extras do dia' }));
   }
 
   function vDia() {
@@ -465,7 +467,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       return [`<b>${ddmm(d)}</b> <span class="muted small">${DIA_C[new Date(d + 'T12:00:00').getDay()]}</span>`,
         !doc ? '<span class="muted">não importado</span>' : r ? (sitHoras(pd) || esc(r.sits.join(', ') || nomeCod(r.cod))) : '<span class="muted">sem registro</span>',
         pd && pd.b ? `<span class="mono small">${esc(pd.b)}</span>` : '<span class="muted">—</span>',
-        esc(nomeCod(sis && sis.v)),
+        esc(nomeSis(sis)),
         df ? etiqueta(TIPOS_DIF[df.tipo] || df.tipo, tom(df.tipo)) + (rl ? `<br><span class="small">Líder: escala certa · ${esc(rl.mot || '')}</span>` : '') + (vd ? `<br>${etiqueta(LADO_VAL[vd.lado], 'ok')}` : df && df.nivel === 'alta' && x.ativ ? `<br>${etiqueta('A validar', 'atencao')}` : '') : vd ? etiqueta(LADO_VAL[vd.lado], 'ok') : doc ? etiqueta('bate', 'ok') : ''];
     });
     return `${volta}<div class="card"><header><h2>${esc(title(x.nome))}</h2><p>${esc(x.mat)} · ${esc(conjN(x.conj))} · ${esc(areaN(x))} · competência de ${ddmm(ds[0])} a ${ddmm(ds[ds.length - 1])}${ds.length < diasDaCompetencia(comp).length ? ' (até ontem)' : ''}</p></header><div class="body stackcol">
@@ -493,7 +495,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
         const r0 = resp(x, d); const vd = validacaoDe(r0);
         if ((df && df.nivel === 'alta') || vd) {
           nd++; const rl = liderOk(r0) ? r0 : null;
-          dif.push([dataBR(d), x.mat, title(x.nome), conjN(x.conj), title(x.grupo || ''), r ? (r.sits.join(', ') || nomeCod(r.cod)) : 'sem registro', pd ? pd.b : '', nomeCod(sis && sis.v), df ? TIPOS_DIF[df.tipo] || df.tipo : (TIPOS_DIF[vd.tipo] || 'diferença') + ' (escala ajustada)', rl ? `Escala certa: ${rl.mot}${rl.obs ? ' · ' + rl.obs : ''}` : '', vd ? textoValidacao(vd) : x.ativ ? 'A validar' : '']);
+          dif.push([dataBR(d), x.mat, title(x.nome), conjN(x.conj), title(x.grupo || ''), r ? (r.sits.join(', ') || nomeCod(r.cod)) : 'sem registro', pd ? pd.b : '', nomeSis(sis), df ? TIPOS_DIF[df.tipo] || df.tipo : (TIPOS_DIF[vd.tipo] || 'diferença') + ' (escala ajustada)', rl ? `Escala certa: ${rl.mot}${rl.obs ? ' · ' + rl.obs : ''}` : '', vd ? textoValidacao(vd) : x.ativ ? 'A validar' : '']);
         }
       }
       const t = resumoPessoaPonto(docs, x.mat);
@@ -521,7 +523,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       const doc = docs[d]; const pd = doc && doc.p ? doc.p[mat] : null; const r = pd ? resumoDia(pd) : null; const sis = x.c[d];
       const df = doc && !doc.parcial ? compararDia(r, sis) : null; const vd = validacaoDe(resp(x, d));
       l.push([dataBR(d), DIA_C[new Date(d + 'T12:00:00').getDay()], pd ? pd.b || '' : '', !doc ? 'não importado' : pd ? extratoDia(pd).l.map(y => y.nome + (y.min ? ' ' + horasTexto(y.min) : '')).join('; ') || 'sem situação' : 'sem registro',
-        r && r.he ? Math.round(r.he / 6) / 10 : '', nomeCod(sis && sis.v), df ? TIPOS_DIF[df.tipo] || df.tipo : doc ? 'bate' : '', vd ? textoValidacao(vd) : '']);
+        r && r.he ? Math.round(r.he / 6) / 10 : '', nomeSis(sis), df ? TIPOS_DIF[df.tipo] || df.tipo : doc ? 'bate' : '', vd ? textoValidacao(vd) : '']);
     }
     await baixarExcel(`ponto-${mat}-${comp}`, [{ nome: 'Ponto do colaborador', linhas: [[`${title(x.nome)} · matrícula ${mat} · ${conjN(x.conj)} · competência ${compTexto(comp)}`], [], ...l] }]);
   }

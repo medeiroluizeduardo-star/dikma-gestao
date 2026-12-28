@@ -6,7 +6,7 @@
 // Contas: contas/chamada.js. Gravação: as mesmas da Escala do dia (situação, justificativa, cobertura, hora extra).
 import { AREA_S, AUSENCIA } from '../contas/cal.js';
 import { estadoChamada, resumoChamada, podeEnviarChamada, marcaVeio } from '../contas/chamada.js';
-import { AUS_COBRIVEL } from '../contas/situacao.js';
+import { AUS_COBRIVEL, ehDeclaracao } from '../contas/situacao.js';
 import { MOTIVOS_JUS, pedirJus, chipsMotivo, DICA_DETALHE } from '../ui/presenca.js';
 import { campoBusca } from '../ui/busca.js';
 import { etiqueta } from '../ui/padrao.js';
@@ -50,7 +50,7 @@ function rotuloMarcado(c, e) {
   if (e.tipo === 'veio') return ['Veio', 'ok'];
   if (e.tipo === 'atrasou') return [`Atrasou${j && j.chegada ? ' · ' + j.chegada : ''}${j ? '' : ' · falta o motivo'}`, 'atencao'];
   if (e.tipo === 'faltou') return [`Faltou${j ? ' · ' + j.mot : ' · falta o motivo'}${cob ? ' · coberto por ' + curto(nomeDe(cob)) : ''}`, 'critico'];
-  if (e.tipo === 'atestado') return [`Atestado${cob ? ' · coberto por ' + curto(nomeDe(cob)) : ''}`, 'critico'];
+  if (e.tipo === 'atestado') return [`${ehDeclaracao(j) ? 'Declaração' : 'Atestado'}${cob ? ' · coberto por ' + curto(nomeDe(cob)) : ''}`, 'critico'];
   if (e.tipo === 'he') return [`Hora extra${inf.he ? ' · ' + HE_ORIG[inf.he] : ''}${inf.hed ? ' · ' + textoHE(inf.hed) : ''}`, 'info'];
   return [SIT_NOME[e.cod] || e.cod, 'neutro'];
 }

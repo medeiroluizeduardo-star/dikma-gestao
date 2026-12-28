@@ -7,9 +7,10 @@
 //   man = registros digitados (falta, hora extra ou hora perdida fora do sistema, e as correções de ICCC/ICCP).
 // Os ids dos registros automáticos são os mesmos do Meu painel (dk_patio_..., dk_bateria_..., dk_par_...), para a
 // migração do painel trazer o que já estava marcado.
+import { ehDeclaracao } from './situacao.js';
 
 export const TIPOS = {
-  falta: { l: 'Faltas', one: 'falta', who: 'Colaborador', cat: 'Tipo', cats: ['Sem justificativa', 'Atestado médico', 'Justificada', 'Folga compensada', 'Afastamento'], desc: 'Justificativa', horas: false },
+  falta: { l: 'Faltas', one: 'falta', who: 'Colaborador', cat: 'Tipo', cats: ['Sem justificativa', 'Atestado médico', 'Declaração', 'Justificada', 'Folga compensada', 'Afastamento'], desc: 'Justificativa', horas: false },
   he: { l: 'Horas extras', one: 'hora extra', who: 'Colaborador', cat: null, desc: 'Motivo', horas: true },
   hp: { l: 'Horas perdidas', one: 'hora perdida', who: 'Equipamento', cat: 'Motivo', cats: ['Manutenção corretiva', 'Manutenção preventiva', 'Falta de operador', 'Aguardando liberação', 'Condição climática', 'Outro'], desc: 'Observação', horas: true },
   ind: { l: 'ICCC / ICCP', one: 'correção', who: null, cat: 'Indicador', cats: ['ICCC', 'ICCP'], desc: 'Divergência encontrada', horas: false }
@@ -40,7 +41,7 @@ export function registrosPresenca({ k, colabs, sit, info, ym, hoje, estimativa }
     const x = info(key) || {};
     if (FALTA_COD[cod]) {
       const j = x.jus && (!x.jus.cod || x.jus.cod === cod) ? x.jus : null;
-      const cat = cod === 'ASO' ? 'ASO vencido' : cod === 'AT' ? 'Atestado médico' : cod === 'AF' ? 'Afastamento' : cod === 'AB' ? 'Justificada' : cod === 'FT' && j && j.mot && j.mot !== 'Sem justificativa' ? 'Justificada' : 'Sem justificativa';
+      const cat = cod === 'ASO' ? 'ASO vencido' : cod === 'AT' && ehDeclaracao(j) ? 'Declaração' : cod === 'AT' ? 'Atestado médico' : cod === 'AF' ? 'Afastamento' : cod === 'AB' ? 'Justificada' : cod === 'FT' && j && j.mot && j.mot !== 'Sem justificativa' ? 'Justificada' : 'Sem justificativa';
       out.push({ ...base, tipo: 'falta', cod, cat, horas: 0, desc: [cod === 'SP' ? 'Suspensão' : cod === 'AB' ? 'Abono' : cod === 'ASO' ? 'ASO vencido' : '', mot(j)].filter(Boolean).join(' · ') });
     } else if (cod === 'HE') {
       const d = x.hed; const h = horasDe(d);

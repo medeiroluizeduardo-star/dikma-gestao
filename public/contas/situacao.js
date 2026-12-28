@@ -51,6 +51,15 @@ export const CONTA = naOrdem('FT ASO ATR SA AT AB SP HE', com('conta'));
 // Situação na Operação (Equipe e frota): null = trabalhando
 export const SIT_OPERACAO = Object.fromEntries(TODOS.filter(c => CODIGOS[c].operacao).map(c => [c, CODIGOS[c].operacao]));
 export const textoOperacao = c => (!c ? undefined : CODIGOS[c] ? CODIGOS[c].operacao : 'OUTRO');
+// Declaração (23/12 › 28/12): no banco o dia continua AT (conta como hoje: ausência justificada, mesmas horas e glosa),
+// mas quando o documento lançado é uma declaração (jus.mot "Declaração de ...") as telas mostram DC · Declaração.
+export const ehDeclaracao = j => !!j && j.cod === 'AT' && /^declara/i.test(String(j.mot || ''));
+export const NOME_DECL = 'Declaração';
+export const siglaDe = x => (x && x.decl ? 'DC' : (x && x.v) || '');
+export const nomeSitDe = x => (x && x.decl ? NOME_DECL : NOMES_CODIGO[x && x.v] || (x && x.v) || '');
+// Colunas de total da Frequência com a declaração separada do atestado
+export const CONTA_DECL = CONTA.flatMap(c => (c === 'AT' ? ['AT', 'DC'] : [c]));
+export const NOMES_COM_DECL = { ...NOMES_CODIGO, DC: NOME_DECL };
 // Está trabalhando no dia (P, hora extra, atraso, saída antecipada; código desconhecido também conta)
 export const presente = v => !!v && !AUSENTE.has(v);
 

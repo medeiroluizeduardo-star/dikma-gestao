@@ -1,7 +1,7 @@
 // Contas da presença (sem tela): escala, situação de cada pessoa no dia, coberturas (substitutos) e hora extra.
 // A regra do dia fica em situacao.js (a mesma de todos os módulos); aqui ficam as ligações com os dados e a memória.
 import { SETS, SITS, AUSENTE, add, today } from '../contas/cal.js';
-import { situacaoDoDia, contagemDia, criarTurmaFicha, feriadosOperacao, AUS_COBRIVEL } from '../contas/situacao.js';
+import { situacaoDoDia, contagemDia, criarTurmaFicha, feriadosOperacao, AUS_COBRIVEL, ehDeclaracao } from '../contas/situacao.js';
 import { efetivoRota, coberturasDoDia, subDeOutroConjunto } from '../contas/hoje.js';
 import { indiceFerias, indiceDesligados, areasDoCadastro } from '../contas/acessos.js';
 import { criarEscala, normRegime, letra, fatorRota, comoEra, escalaDaFicha } from '../contas/escala.js';
@@ -90,7 +90,7 @@ export function sitDiaK(k, c, dt) {
   if (SKv !== DATAV) { SKM = new Map(); SKv = DATAV; }
   const ch = k + '|' + chaveSD(c, dt);
   let r = SKM.get(ch); if (r) return r;
-  r = Object.freeze(sitTela(situacaoDoDia(c, dt, fontesSit(key => sitDoSet(k, key))))); SKM.set(ch, r); return r;
+  r = Object.freeze(comDecl(sitTela(situacaoDoDia(c, dt, fontesSit(key => sitDoSet(k, key)))), c, dt, k)); SKM.set(ch, r); return r;
 }
 // Data de admissão da ficha: antes dela a pessoa não tem escala nem ponto (fica fora do quadro).
 export const admitidoDe = c => { const f = fichaDe(c); const a = f && f.adm ? String(f.adm) : ''; return /^\d{4}-\d{2}-\d{2}$/.test(a) ? a : ''; };
@@ -105,7 +105,9 @@ export const sitTela = s => (s.por === 'escala' ? { v: 'F', auto: true, motivo: 
       : s.por === 'admissao' ? { v: 'DS', auto: false, naoAdmitido: true, por: s.por, periodo: '' }
       : s.por === 'padrao' ? { v: 'P', auto: false, semTurma: s.semTurma, por: s.por, periodo: s.periodo }
         : { v: s.v, auto: false, por: s.por, periodo: s.periodo });
-function sitDiaCalc(c, dt) { return sitTela(situacaoDoDia(c, dt, fontesSit(DB.sit))); }
+function sitDiaCalc(c, dt) { return comDecl(sitTela(situacaoDoDia(c, dt, fontesSit(DB.sit))), c, dt); }
+// AT lançado com documento de declaração: decl = true (as telas mostram DC · Declaração; as contas seguem como AT)
+function comDecl(r, c, dt, k) { if (r.v !== 'AT' || r.auto || !DB.sitInfo) return r; const j = k && k !== SK ? DB.sitInfo(c.id + '|' + dt, k).jus : DB.sitInfo(c.id + '|' + dt).jus; return ehDeclaracao(j) ? { ...r, decl: true } : r; }
 export const desligadoNoDia = (c, dt) => sitDia(c, dt).v === 'DS';
 // Contagem do dia (quadro, folga, férias, escalados, ausentes, presentes): a mesma no topo, no rodapé e nos grupos.
 export const contarDia = (cs, dt) => contagemDia(cs, dt, { sitDe: sitDia });
