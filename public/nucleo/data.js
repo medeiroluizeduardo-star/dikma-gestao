@@ -424,25 +424,33 @@ const ouvirLancMes = (m, fn, onErr) => ouvirIncremental({ col: 'eqlanc', filtro:
 // Marca como apagado (os outros aparelhos ficam sabendo pelo atualizadoEm).
 const marcaApagado = () => ({ apagado: true, atualizadoEm: serverTimestamp(), atualizadoPor: me.uid });
 
-// Prioridade ao abrir (velocidade no celular): liga primeiro os dados do módulo aberto. Os outros grupos entram
-// 8 s depois ou assim que a pessoa troca de módulo (ligarModulo). Tudo continua chegando; só muda a ordem, para a
-// tela aberta não disputar a rede fraca com dados que ela não usa. Módulo fora da lista (Indicadores, Administração): tudo junto.
-const PRIO = {
+// Só o módulo aberto (economia de leituras, 28/12/2026): ao abrir, liga só os dados que o módulo aberto usa. Os grupos
+// dos outros módulos da pessoa ficam guardados e entram quando ela abre um módulo que precisa deles (ligarModulo).
+// Antes entravam todos 8 s depois, mesmo para quem nunca saía da Operação; e cada abertura do app depois de 30 min
+// parado o banco cobra de novo tudo o que está ligado. Módulo fora da lista (Indicadores, Medição, Administração): tudo.
+// O que cada módulo usa (conferido nas telas): Gestão › Reconhecimento lê a Segurança; RH › Horas e Folha de ponto, a
+// presença (set); Segurança › Pré-uso, os Equipamentos.
+const PRECISA = {
   operacao: ['set', 'log', 'gestao', 'equip', 'adm'],
-  gestao: ['set', 'log', 'gestao', 'equip', 'adm'],
-  rh: ['adm', 'gestao', 'equip', 'treinos'],
-  seguranca: ['seg', 'ses', 'treinos', 'gestao', 'adm']
+  gestao: ['set', 'log', 'gestao', 'equip', 'adm', 'seg'],
+  rh: ['set', 'adm', 'gestao', 'equip'],
+  seguranca: ['set', 'seg', 'ses', 'gestao', 'adm', 'equip']
 };
-let adiados = [], adiarT = 0, modInicial = '';
-function grupo(nome, fn) { const p = PRIO[modInicial]; if (!p || p.includes(nome)) fn(); else adiados.push(fn); }
-function soltarAdiados() { clearTimeout(adiarT); adiarT = 0; const l = adiados; adiados = []; l.forEach(f => f()); }
+let adiados = [], modInicial = '';
+function grupo(nome, fn) { const p = PRECISA[modInicial]; if (!p || p.includes(nome)) fn(); else adiados.push({ nome, fn }); }
+function soltar(mod) {
+  const p = PRECISA[mod];
+  const ja = adiados.filter(x => !p || p.includes(x.nome));
+  if (!ja.length) return;
+  adiados = adiados.filter(x => !ja.includes(x)); ja.forEach(x => x.fn());
+}
 let treinosOn = false;
 export function treinosWatch() {
   if (treinosOn || !me || !(veTreinos(me) || temIndU(me))) return;
   treinosOn = true;
   dataSubs.push(ouvirIncremental('treinos', (l, ok) => { cache.treinos = l; cache.tLoaded = ok; changed(); }, e => cb.onError && cb.onError(e)));
 }
-export function ligarModulo(mod) { if (adiados.length && mod !== modInicial) soltarAdiados(); }
+export function ligarModulo(mod) { if (adiados.length) soltar(mod); }
 
 function startData() {
   const on = (q, fn) => dataSubs.push(onSnapshot(q, fn, e => cb.onError && cb.onError(e)));
@@ -514,7 +522,6 @@ function startData() {
   const keep = [...monthSubs.keys()]; monthSubs.clear();
   // já liga os meses de todos os conjuntos da pessoa: trocar de módulo ou abrir o Meu dia não espera o servidor
   for (const k of SET_KEYS) grupo('set', () => watchSet(k, keep.filter(x => x.startsWith(k + '|')).map(x => x.slice(k.length + 1))));
-  if (adiados.length) adiarT = setTimeout(soltarAdiados, 8000);
 }
 // Módulo Administração (só o administrador): a Conferência do cadastro olha também as férias completas e a folha da
 // competência atual. Liga ao abrir o módulo, sem recarregar a página; quem tem o RH já tem as férias.
@@ -544,7 +551,7 @@ export async function apagarErros(ids) {
 // Alguma coisa para abrir: perfil em algum módulo.
 const temAlgumModulo = u => ehAdminU(u) || marcasDe(u).length > 0 || temSeg(u) || (temIndU(u) && (conjsInd(u).length > 0 || eqInd(u))) || !!(u.acesso && (u.acesso.seguranca || u.acesso.administracao));
 function stopData() {
-  clearTimeout(adiarT); adiarT = 0; adiados = [];
+  adiados = [];
   dataSubs.forEach(f => f()); dataSubs = []; treinosOn = false; gestaoOn = false; eqOn = false; admSisOn = false;
   for (const fs of eMonthSubs.values()) fs.forEach(f => f()); eMonthSubs.clear();
   for (const fs of monthSubs.values()) fs.forEach(f => f());
@@ -1619,7 +1626,13 @@ function startGestao() {
     on(collection(db, 'gcolab'), qs => { fichasPorArea = Object.fromEntries(qs.docs.map(d => [d.id, d.data().itens || []])); usarAntigaSeVazio(); montarFichas(); pronto('l'); g(); conferirAreas(); }, 'l');
     // Antes da divisão por área a lista ficava num documento só. Enquanto gcolab estiver vazio, usa o antigo.
     on(doc(db, 'gestao', 'colaboradores'), s => { antigaFichas = s.exists() ? (s.data().itens || []) : null; usarAntigaSeVazio(); montarFichas(); g(); conferirAreas(); });
-    on(collection(db, 'gocorr'), qs => { ocorrFontes = { todas: Object.fromEntries(qs.docs.map(d => [d.id, { id: d.id, ...d.data() }])) }; montarOcorr(); pronto('o'); g(); }, 'o');
+    // Ocorrências (economia de leituras, 28/12/2026): cópia do aparelho + só o que mudou (nucleo/incremental.js), em vez
+    // da coleção inteira a cada abertura. Excluir continua apagando de vez (a rotina dos Avisos e as outras leem a
+    // coleção como sempre): os ids excluídos ficam também em gestao/ocorrApagadas, para os outros aparelhos tirarem da cópia.
+    let ocLista = [], ocOk = false;
+    const ocMontar = () => { const fora = ocorrApagadas; ocorrFontes = { todas: Object.fromEntries(ocLista.filter(o => !fora[o.id]).map(o => [o.id, o])) }; montarOcorr(); if (ocOk) pronto('o'); g(); };
+    dataSubs.push(ouvirIncremental('gocorr', (l, ok) => { ocLista = l; ocOk = ok; ocMontar(); }, e => { pronto('o'); g(); cb.onError && cb.onError(e); }));
+    on(doc(db, 'gestao', 'ocorrApagadas'), s => { ocorrApagadas = (s.exists() && s.data().ids) || {}; ocMontar(); });
   } else {
     for (const a of areas) on(doc(db, 'gcolab', a), s => { fichasPorArea[a] = s.exists() ? (s.data().itens || []) : []; montarFichas(); pronto('l:' + a); g(); }, 'l:' + a);
     const fonte = (k, q) => on(q, qs => { ocorrFontes[k] = Object.fromEntries(qs.docs.map(d => [d.id, { id: d.id, ...d.data() }])); montarOcorr(); pronto(k); g(); }, k);
@@ -1631,6 +1644,8 @@ function startGestao() {
   // Ponte com o Senior: o que a rotina do GitHub trouxe (só o administrador vê).
   if (ehAdminU(me)) on(doc(db, 'integracao', 'senior'), s => { const x = s.exists() ? s.data({ serverTimestamps: 'estimate' }) : null; cache.g.senior = x ? { ...x, recebidoEm: x.recebidoEm && x.recebidoEm.toDate ? x.recebidoEm.toDate() : null, tentativaEm: x.tentativaEm && x.tentativaEm.toDate ? x.tentativaEm.toDate() : null, aplicadoEm: x.aplicadoEm && x.aplicadoEm.toDate ? x.aplicadoEm.toDate() : null } : null; changed(); });
 }
+// gestao/ocorrApagadas: { ids: { id: 'AAAA-MM-DD' } } das ocorrências excluídas (para a cópia do aparelho; nucleo/incremental.js).
+let ocorrApagadas = {};
 let antigaFichas = null;
 function usarAntigaSeVazio() {
   if (antigaFichas && antigaFichas.length && !Object.keys(fichasPorArea).some(a => !a.startsWith('_'))) fichasPorArea = { _antiga: antigaFichas };
@@ -1665,7 +1680,7 @@ export async function gImportar(seed) {
 export async function gImportarOcorrencias(lista) {
   for (let i = 0; i < lista.length; i += 400) {
     const b = writeBatch(db);
-    for (const o of lista.slice(i, i + 400)) b.set(doc(collection(db, 'gocorr')), { assinadoEm: null, testemunha: '', ...o, area: areaDaFicha(o.mat), metodo: o.status === 'pendente' ? null : 'importado', assinaturaId: null, criadoPor: me.uid, criadoEm: serverTimestamp() });
+    for (const o of lista.slice(i, i + 400)) b.set(doc(collection(db, 'gocorr')), { assinadoEm: null, testemunha: '', ...o, area: areaDaFicha(o.mat), metodo: o.status === 'pendente' ? null : 'importado', assinaturaId: null, criadoPor: me.uid, criadoEm: serverTimestamp(), ...marca() });
     await track(b.commit());
   }
 }
@@ -1706,14 +1721,27 @@ export const gSalvarConfig = patch => track(setDoc(doc(db, 'gestao', 'config'), 
 export function gNovaOcorrencia(o) {
   const r = doc(collection(db, 'gocorr'));
   const x = { ...o, area: areaDaFicha(o.mat) };
-  track(setDoc(r, { ...x, assinadoEm: null, assinaturaId: null, metodo: null, testemunha: '', criadoPor: me.uid, criadoEm: serverTimestamp() }));
+  track(setDoc(r, { ...x, assinadoEm: null, assinaturaId: null, metodo: null, testemunha: '', criadoPor: me.uid, criadoEm: serverTimestamp(), ...marca() }));
   return { id: r.id, ...x };
 }
 export const gAtualizarOcorrencia = (id, patch) => track(updateDoc(doc(db, 'gocorr', id), { ...patch, ...marca() }));
+// Excluir: apaga de vez e anota o id em gestao/ocorrApagadas (os outros aparelhos tiram da cópia; nucleo/incremental.js).
+// Anotações com mais de 45 dias saem (a cópia do aparelho é relida inteira a cada INC_DIAS = 20 dias).
+const apagadasCom = ids => {
+  const lim = add(today(), -45), hoje = today(), d = {};
+  for (const [id, dt] of Object.entries(ocorrApagadas)) if (dt >= lim) d[id] = dt;
+  for (const id of ids) d[id] = hoje;
+  ocorrApagadas = d; return { ids: d, ...marca() };
+};
 export async function gExcluirOcorrencias(ids) {
-  for (let i = 0; i < ids.length; i += 400) { const b = writeBatch(db); ids.slice(i, i + 400).forEach(id => b.delete(doc(db, 'gocorr', id))); await track(b.commit()); }
+  for (let i = 0; i < ids.length; i += 400) {
+    const parte = ids.slice(i, i + 400), b = writeBatch(db);
+    parte.forEach(id => b.delete(doc(db, 'gocorr', id)));
+    b.set(doc(db, 'gestao', 'ocorrApagadas'), apagadasCom(parte));
+    await track(b.commit());
+  }
 }
-export function gExcluirOcorrencia(id) { const b = writeBatch(db); b.delete(doc(db, 'gocorr', id)); return track(b.commit()); }
+export function gExcluirOcorrencia(id) { const b = writeBatch(db); b.delete(doc(db, 'gocorr', id)); b.set(doc(db, 'gestao', 'ocorrApagadas'), apagadasCom([id])); return track(b.commit()); }
 export function gAssinar(a) {
   const r = doc(collection(db, 'gassin'));
   const b = writeBatch(db);
