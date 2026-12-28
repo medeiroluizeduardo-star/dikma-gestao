@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
@@ -2552,6 +2553,14 @@ test('SESMT: DCP com participantes e a ação da providência no mesmo lote; tro
   await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'C2'), sesReg('segReg', { tipo: 'cap', colab: '', troca: '' })), 'sem colaborador');
   await assertFails(setDoc(doc(db('segReg'), 'sesreg', 'C3'), sesReg('segReg', { tipo: 'cap', colab: 'A', nota: 'dez' })), 'nota é número');
 });
+// Cartão de segurança: tentativa de senha (segabre) com o resumo do segredo da sessão (sh = SHA-256 de tk).
+const shaHex = t => crypto.createHash('sha256').update(t).digest('hex');
+const DIA = () => Math.floor(Date.now() / 86400000);
+const TK = 'k'.repeat(40), TK2 = 'z'.repeat(40);
+// Tentativa = lote com a contagem (segtent) e o resumo digitado (segabre).
+const tentar = (cod, ph, { tk = TK, n = 1, dia = DIA() } = {}) => { const f = db(null); const b = writeBatch0(f); b.set(doc(f, 'segtent', cod), { n, dia, em: serverTimestamp() }); b.set(doc(f, 'segabre', cod), { ph, sh: shaHex(tk), em: serverTimestamp() }); return b.commit(); };
+const abrirJa = (cod, ph, { tk = TK, n = 1, dia = DIA(), em = new Date() } = {}) => env.withSecurityRulesDisabled(async ctx => { const d = ctx.firestore(); await setDoc0(doc(d, 'segtent', cod), { n, dia, em }); await setDoc0(doc(d, 'segabre', cod), { ph, sh: shaHex(tk), em }); });
+
 test('Cartão de Segurança (cartaopub, segpin, segcart, segcartfoto): senha sem login, rascunho só com a senha certa, conferência da Segurança', async () => {
   const A = 'abcdefghjk23', B = 'mnpqrstuvw45', X = 'zzzzzzzzzz22';
   const H = 'a'.repeat(64), H2 = 'b'.repeat(64);
@@ -2581,10 +2590,14 @@ test('Cartão de Segurança (cartaopub, segpin, segcart, segcartfoto): senha sem
   await assertFails(criar(A, H2), 'ninguém cria outra senha por cima');
   await assertFails(getDoc(doc(db(null), 'segpin', A)), 'ninguém lê a senha (sem login)');
   await assertFails(getDoc(doc(db('admin'), 'segpin', A)), 'nem o administrador');
-  // rascunho sem login
-  const rasc = (x = {}) => ({ cod: A, ph: H, n: 'Ana', tipo: 'anom', conj: 'patio', data: '2026-12-23', mes: '2026-12', hora: '09:00', area: 'PÁTIO DE CARVÃO', local: 'CORREIA', desc: 'guarda-corpo solto', extra: '', st: 'pendente', nf: 0, por: '', em: serverTimestamp(), ...x });
+  // rascunho sem login: só com o cartão aberto pela senha certa e o segredo da sessão
+  await assertSucceeds(tentar(A, H), 'a tentativa com a senha certa abre o cartão');
+  const rasc = (x = {}) => ({ cod: A, tk: TK, n: 'Ana', tipo: 'anom', conj: 'patio', data: '2026-12-23', mes: '2026-12', hora: '09:00', area: 'PÁTIO DE CARVÃO', local: 'CORREIA', desc: 'guarda-corpo solto', extra: '', st: 'pendente', nf: 0, por: '', em: serverTimestamp(), ...x });
   await assertSucceeds(setDoc0(doc(db(null), 'segcart', 'r1'), rasc()), 'com a senha certa cria o rascunho');
-  await assertFails(setDoc0(doc(db(null), 'segcart', 'r2'), rasc({ ph: H2 })), 'senha errada não grava');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r2'), rasc({ tk: TK2 })), 'sem o segredo da sessão não grava');
+  await assertFails(setDoc0(doc(db(null), 'segcart', 'r2b'), rasc({ ph: H })), 'o rascunho não leva o resumo da senha');
+  await abrirJa(A, H2); await assertFails(setDoc0(doc(db(null), 'segcart', 'r2c'), rasc()), 'tentativa com a senha errada não abre');
+  await abrirJa(A, H);
   await assertFails(setDoc0(doc(db(null), 'segcart', 'r3'), rasc({ conj: 'bateria' })), 'o conjunto é o do cartão');
   await assertFails(setDoc0(doc(db(null), 'segcart', 'r4'), rasc({ st: 'ok' })), 'entra sempre esperando conferência');
   await assertFails(setDoc0(doc(db(null), 'segcart', 'r5'), rasc({ cod: X })), 'cartão desligado não grava');
@@ -2606,7 +2619,6 @@ test('Cartão de Segurança (cartaopub, segpin, segcart, segcartfoto): senha sem
   await assertFails(getDocs(query(collection(db('segReg'), 'segcart'), where('st', '==', 'pendente'))), 'quem só registra não lê a caixa de entrada inteira');
   const conf = uid => ({ uid, nome: 'X', em: '2026-12-23T10:00:00.000Z' });
   await assertFails(updateDoc0(doc(db('segReg'), 'segcart', 'r1'), { st: 'ok', ph: deleteField(), conf: conf('segReg') }), 'quem só registra não confere');
-  await assertFails(updateDoc0(doc(db('segTrata'), 'segcart', 'r1'), { st: 'ok', conf: conf('segTrata') }), 'ao conferir, a senha (ph) sai do documento');
   await assertSucceeds(updateDoc0(doc(db('supPatio'), 'segcart', 'r1'), { st: 'ok', ph: deleteField(), ref: { col: 'seganom', id: 'x' }, dono: { nome: 'ANA LIMA', mat: '10' }, conf: conf('supPatio') }), 'o supervisor da área confere');
   await assertFails(updateDoc0(doc(db('segTrata'), 'segcart', 'r1'), { st: 'recusado', mot: 'x', conf: conf('segTrata') }), 'conferido não muda mais');
   await assertSucceeds(updateDoc0(doc(db('segTrata'), 'segcart', 'r7'), { st: 'recusado', mot: 'repetido', ph: deleteField(), conf: conf('segTrata') }), 'quem trata recusa com o motivo');
@@ -2628,8 +2640,8 @@ test('Cartão de Segurança (cartaopub, segpin, segcart, segcartfoto): senha sem
   await assertSucceeds(criar(A, H2), 'e a pessoa cria outra');
 });
 
-test('Painel do cartão (segabre, cartaopainel): só abre com a senha certa, por 15 minutos; grava quem confere', async () => {
-  const A = 'pqrstuvwxy23', B = 'pqrstuvwxy45', H = 'c'.repeat(64);
+test('Painel do cartão (segabre, cartaopainel): tentativas contadas, abre com a senha certa por 15 minutos; grava quem confere; troca para 6 números', async () => {
+  const A = 'pqrstuvwxy23', B = 'pqrstuvwxy45', H = 'c'.repeat(64), H6 = '6'.repeat(64);
   await env.withSecurityRulesDisabled(async ctx => {
     const d = ctx.firestore();
     await setDoc0(doc(d, 'cartaopub', A), { n: 'Ana', conj: 'patio', s: true, a: true });
@@ -2645,21 +2657,38 @@ test('Painel do cartão (segabre, cartaopainel): só abre com a senha certa, por
   await assertSucceeds(setDoc0(doc(db('segTrata'), 'cartaopainel', B), { it, em: serverTimestamp() }), 'quem trata a Segurança grava qualquer um');
   await assertFails(setDoc0(doc(db('segTrata'), 'cartaopainel', A), { it: Array(51).fill(it[0]), em: serverTimestamp() }), 'no máximo 50 itens');
   await assertFails(getDoc(doc(db(null), 'cartaopainel', A)), 'sem a senha, ninguém de fora lê o painel');
-  await assertFails(setDoc0(doc(db(null), 'segabre', A), { ph: 'd'.repeat(64), em: serverTimestamp() }), 'senha errada não abre');
-  await assertFails(setDoc0(doc(db(null), 'segabre', B), { ph: H, em: serverTimestamp() }), 'cartão sem senha não abre');
-  await assertSucceeds(setDoc0(doc(db(null), 'segabre', A), { ph: H, em: serverTimestamp() }), 'senha certa abre');
+  // tentativas: a errada também conta
+  await assertFails(tentar(A, H, { n: 2 }), 'a primeira tentativa é a número 1');
+  await assertFails(setDoc0(doc(db(null), 'segabre', A), { ph: H, sh: shaHex(TK), em: serverTimestamp() }), 'sem contar a tentativa não vale');
+  await assertSucceeds(tentar(A, 'd'.repeat(64)), 'a tentativa errada grava (e conta)');
+  await assertFails(getDoc(doc(db(null), 'cartaopainel', A)), 'mas não abre o painel');
+  await assertSucceeds(getDoc(doc(db(null), 'segtent', A)), 'a contagem é lida por todos');
+  await assertFails(tentar(A, H, { n: 2 }), 'outra tentativa antes de 10 segundos não vale');
+  await abrirJa(A, 'd'.repeat(64), { em: new Date(Date.now() - 11e3) });
+  await assertFails(tentar(A, H, { n: 1 }), 'no mesmo dia a contagem sobe');
+  await assertSucceeds(tentar(A, H, { n: 2 }), 'senha certa, 10 s depois, abre');
   await assertSucceeds(getDoc(doc(db(null), 'cartaopainel', A)), 'e aí lê o painel daquele cartão');
   await assertFails(getDoc(doc(db(null), 'cartaopainel', B)), 'só o daquele cartão');
-  await assertFails(getDoc(doc(db(null), 'segabre', A)), 'ninguém lê a abertura');
-  await assertFails(setDoc0(doc(db(null), 'segabre', A), { ph: H, em: new Date(Date.now() + 3600e3) }), 'a hora é a do banco');
-  { const f = db(null); const b = writeBatch0(f); b.set(doc(f, 'segpin', B), { h: H, em: serverTimestamp() }); b.update(doc(f, 'cartaopub', B), { s: true }); b.set(doc(f, 'segabre', B), { ph: H, em: serverTimestamp() });
+  await assertFails(getDoc(doc(db(null), 'segabre', A)), 'ninguém lê a tentativa');
+  await abrirJa(A, 'd'.repeat(64), { em: new Date(Date.now() - 11e3), n: 20 });
+  await assertFails(tentar(A, H, { n: 21 }), 'no máximo 20 tentativas por dia');
+  await abrirJa(A, 'd'.repeat(64), { em: new Date(Date.now() - 11e3), n: 20, dia: DIA() - 1 });
+  await assertSucceeds(tentar(A, H, { n: 1 }), 'no dia seguinte a contagem recomeça');
+  // troca da senha (4 → 6 números): só com o cartão aberto e o segredo da sessão
+  await assertFails(updateDoc0(doc(db(null), 'segpin', A), { h: H6, em: serverTimestamp(), tk: TK2 }), 'sem o segredo da sessão não troca');
+  await assertSucceeds(updateDoc0(doc(db(null), 'segpin', A), { h: H6, em: serverTimestamp(), tk: TK }), 'com a sessão aberta troca a senha');
+  await assertFails(getDoc(doc(db(null), 'cartaopainel', A)), 'depois da troca, a sessão antiga fecha');
+  await abrirJa(A, H);
+  await assertFails(updateDoc0(doc(db(null), 'segpin', A), { h: H, em: serverTimestamp(), tk: TK }), 'com a senha antiga não troca de novo');
+  // criar a senha: no mesmo lote, a primeira tentativa
+  { const f = db(null); const b = writeBatch0(f); b.set(doc(f, 'segpin', B), { h: H, em: serverTimestamp() }); b.update(doc(f, 'cartaopub', B), { s: true }); b.set(doc(f, 'segtent', B), { n: 1, dia: DIA(), em: serverTimestamp() }); b.set(doc(f, 'segabre', B), { ph: H, sh: shaHex(TK), em: serverTimestamp() });
     await assertSucceeds(b.commit(), 'ao criar a senha, o painel já abre no mesmo lote'); }
   await assertSucceeds(getDoc(doc(db(null), 'cartaopainel', B)), 'e lê o painel');
-  // abertura antiga (mais de 15 minutos) não vale
-  await env.withSecurityRulesDisabled(async ctx => { await setDoc0(doc(ctx.firestore(), 'segabre', A), { ph: H, em: new Date(Date.now() - 16 * 60e3) }); });
+  // sessão antiga (mais de 15 minutos) não vale
+  await abrirJa(A, H6, { em: new Date(Date.now() - 16 * 60e3) });
   await assertFails(getDoc(doc(db(null), 'cartaopainel', A)), 'depois de 15 minutos fecha');
-  // senha zerada: a abertura cai junto
-  await env.withSecurityRulesDisabled(async ctx => { await setDoc0(doc(ctx.firestore(), 'segabre', A), { ph: H, em: new Date() }); await deleteDoc(doc(ctx.firestore(), 'segpin', A)); });
+  // senha zerada: a sessão cai junto
+  await env.withSecurityRulesDisabled(async ctx => { await setDoc0(doc(ctx.firestore(), 'segabre', A), { ph: H6, sh: shaHex(TK), em: new Date() }); await deleteDoc(doc(ctx.firestore(), 'segpin', A)); });
   await assertFails(getDoc(doc(db(null), 'cartaopainel', A)), 'senha zerada fecha o painel');
   await assertSucceeds(getDoc(doc(db('segTrata'), 'cartaopainel', A)), 'quem trata a Segurança lê');
 });

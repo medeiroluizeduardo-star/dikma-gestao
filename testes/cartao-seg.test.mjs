@@ -7,13 +7,22 @@ import { pontosPessoa, donosSeg } from '../public/contas/reconhecimento.js';
 const AG = { data: '2026-12-23', hora: '09:15' };
 const COD = 'abcdefghjk23', COL = 'mnpqrstuvw45';
 
-test('senha: 4 números, sem as fáceis, as duas iguais', () => {
-  assert.equal(CS.conferirSenha('1234'), 'Essa senha é fácil de adivinhar. Escolha outra.');
-  assert.equal(CS.conferirSenha('7777'), 'Essa senha é fácil de adivinhar. Escolha outra.');
-  assert.equal(CS.conferirSenha('12a4'), 'A senha tem 4 números.');
-  assert.equal(CS.conferirSenha('12345'), 'A senha tem 4 números.');
-  assert.equal(CS.conferirSenha('3851', '3852'), 'As duas senhas não são iguais.');
-  assert.equal(CS.conferirSenha('3851', '3851'), '');
+test('senha: 6 números, sem as fáceis, as duas iguais', () => {
+  const facil = 'Essa senha é fácil de adivinhar. Escolha outra.';
+  for (const x of ['123456', '777777', '121212', '123123', '654321']) assert.equal(CS.conferirSenha(x), facil, x);
+  assert.equal(CS.conferirSenha('3851'), 'A senha tem 6 números.');
+  assert.equal(CS.conferirSenha('12a456'), 'A senha tem 6 números.');
+  assert.equal(CS.conferirSenha('385192', '385193'), 'As duas senhas não são iguais.');
+  assert.equal(CS.conferirSenha('385192', '385192'), '');
+});
+
+test('tentativas: contagem do dia, segredo da sessão e o resumo', async () => {
+  assert.equal(CS.proxTent(null, 100), 1);
+  assert.equal(CS.proxTent({ n: 3, dia: 100 }, 100), 4);
+  assert.equal(CS.proxTent({ n: 20, dia: 99 }, 100), 1);
+  const a = CS.novoSegredo(), b = CS.novoSegredo();
+  assert.match(a, /^[0-9a-f]{40}$/); assert.notEqual(a, b);
+  assert.equal(await CS.sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 });
 
 test('hash da senha: SHA-256 de "código:senha", 64 letras, muda com o código e com a senha', async () => {

@@ -11,7 +11,7 @@ import { carregarImg, jpeg } from './fotos.js';
 import { lerQr, temCamera, codigoDoQr } from './ler-qr.js';
 
 const VALE_MIN = 60; // o link lido vale por 1 hora nesta tela (depois, leia o QR de novo)
-let P = null; // { cod, carregando, pub, erro, h, tela, tipo, v, foto, ac, an, busy, msg, aviso }
+let P = null; // { cod, carregando, pub, erro, tk, aberto, tela, tipo, v, foto, ac, an, busy, msg, aviso }
 let RENDER = () => {};
 const vazioV = () => ({ local: '', desc: '', extra: '', desvio: '', cat: '', area: '' });
 const val = id => { const e = /** @type {HTMLInputElement|null} */ (document.getElementById(id)); return e ? e.value : ''; };
@@ -30,7 +30,7 @@ export function cartaoPublico(aoCarregar) {
   const cod = codigo(); RENDER = aoCarregar;
   if (!cod) { P = null; return geralAberto() ? telaGeral() : ''; }
   if (!P || P.cod !== cod) {
-    P = { cod, carregando: true, pub: null, erro: '', h: '', tela: '', tipo: '', v: vazioV(), foto: null, ac: '', an: '', busy: false, msg: '', aviso: '' };
+    P = { cod, carregando: true, pub: null, erro: '', tk: '', tela: '', tipo: '', v: vazioV(), foto: null, ac: '', an: '', busy: false, msg: '', aviso: '' };
     Promise.resolve().then(() => DB.cartaoPub(cod)).then(r => { P.pub = r; P.tela = r && r.s ? 'senha' : 'criar'; }, () => { P.erro = 'Não foi possível abrir o cartão agora. Confira o sinal e leia o QR de novo.'; })
       .finally(() => { P.carregando = false; aoCarregar(); });
   }
@@ -40,16 +40,17 @@ export function cartaoPublico(aoCarregar) {
   if (!P.pub || P.pub.a === false) return caixa('<p class="m0" role="status">Este cartão ainda não foi liberado para a segurança, ou foi trocado por um novo. Fale com o técnico de segurança.</p>');
   const ola = `<p class="m0">Olá, <b>${esc(P.pub.n || 'colaborador')}</b>!</p>`;
   const erro = P.msg ? `<p class="err m0" role="alert">${esc(P.msg)}</p>` : '';
-  if (P.tela === 'criar') return caixa(`${ola}<p class="muted small m0">Primeira vez com este cartão: crie uma senha de 4 números. Ela protege o seu cartão se alguém fotografar o QR. Não conte para ninguém.</p>
+  if (P.tela === 'criar') return caixa(`${ola}<p class="muted small m0">Primeira vez com este cartão: crie uma senha de 6 números. Ela protege o seu cartão se alguém fotografar o QR. Não conte para ninguém.</p>
     <form class="stackform" id="fCsCriar" novalidate>
-      <label class="sel"><span>Senha (4 números)</span><input class="in cs-pin" id="csPin" inputmode="numeric" maxlength="4" autocomplete="new-password" pattern="[0-9]*"></label>
-      <label class="sel"><span>Repita a senha</span><input class="in cs-pin" id="csPin2" inputmode="numeric" maxlength="4" autocomplete="new-password" pattern="[0-9]*"></label>
+      ${camposNova()}
       ${erro}<button type="button" class="btn pri big" data-act="csCriar" ${P.busy ? 'disabled' : ''}>${P.busy ? 'Salvando…' : 'Criar senha'}</button></form>`);
   if (P.tela === 'senha') return caixa(`${ola}<form class="stackform" id="fCsSenha" novalidate>
-      <label class="sel"><span>Sua senha do cartão (4 números)</span><input class="in cs-pin" id="csPin" inputmode="numeric" maxlength="4" autocomplete="current-password" pattern="[0-9]*"></label>
+      <label class="sel"><span>Sua senha do cartão</span><input class="in cs-pin" id="csPin" inputmode="numeric" maxlength="6" autocomplete="current-password" pattern="[0-9]*"></label>
       ${erro}<button type="button" class="btn pri big" data-act="csEntrar" ${P.busy ? 'disabled' : ''}>${P.busy ? 'Conferindo…' : 'Continuar'}</button>
       <p class="muted small m0">Esqueceu a senha ou perdeu o cartão? O técnico de segurança zera a senha ou faz um cartão novo.</p>
       <button type="button" class="btn ghost sm" data-act="csSair">Sair do cartão</button></form>`);
+  if (P.tela === 'trocar') return caixa(`${ola}<p class="m0"><b>A senha do cartão agora tem 6 números.</b> Crie a sua senha nova (a de 4 números deixa de valer).</p>
+    <form class="stackform" id="fCsTrocar" novalidate>${camposNova()}${erro}<button type="button" class="btn pri big" data-act="csTrocar" ${P.busy ? 'disabled' : ''}>${P.busy ? 'Salvando…' : 'Salvar a senha nova'}</button></form>`);
   if (P.tela === 'fim') return caixa(`<div class="cs-fim" role="status"><b>Enviado. Obrigado!</b><span>${P.tipo === 'evv' ? `O reconhecimento para ${esc(P.an || 'o colega')} vai para a conferência.` : 'O técnico de segurança ou o supervisor da área vai conferir.'}</span>
       ${P.tipo === 'cartao' ? '<span><b>Avise o seu líder agora</b>, se ainda não avisou.</span>' : ''}</div>
     <div class="row-gap"><button type="button" class="btn pri" data-act="csMenu">Registrar outro</button><button type="button" class="btn" data-act="csSair">Sair do cartão</button></div>`);
@@ -86,6 +87,8 @@ acoes.csAchar = async () => {
   G = null; UI.puLink = { c: r.cod, e: '', t: Date.now(), geral: true }; salvarUI(); RENDER();
 };
 acoes.csFecharGeral = () => { G = null; UI.csGeral = null; salvarUI(); RENDER(); };
+const camposNova = () => `<label class="sel"><span>Senha nova (6 números)</span><input class="in cs-pin" id="csPin" inputmode="numeric" maxlength="6" autocomplete="new-password" pattern="[0-9]*"></label>
+      <label class="sel"><span>Repita a senha</span><input class="in cs-pin" id="csPin2" inputmode="numeric" maxlength="6" autocomplete="new-password" pattern="[0-9]*"></label>`;
 const DICA = { inter: 'Conversei com alguém sobre um risco', anom: 'Vi algo errado ou perigoso', cartao: 'Parei uma atividade insegura', evv: 'Vi um colega trabalhando com segurança' };
 
 function form() {
@@ -113,28 +116,58 @@ function form() {
 }
 
 const ir = (tela, extra = {}) => { Object.assign(P, { tela, msg: '' }, extra); RENDER(); };
+// Cada tentativa de senha conta no banco (até 20 por dia, uma a cada 10 s). Aqui a tela espera os 10 s sozinha.
+const ULT = new Map(); // última tentativa por cartão (vale também depois de sair e entrar de novo)
+const espera = () => new Promise(r => setTimeout(r, Math.max(0, (ULT.get(P.cod) || 0) + (CS.ESPERA_TENT + 0.5) * 1e3 - Date.now())));
+const MSG_LIMITE = `Você chegou ao limite de ${CS.LIM_TENT} tentativas de hoje. Tente amanhã ou peça ao técnico de segurança para zerar a senha.`;
+const msgErro = err => (err && err.code === 'limite' ? MSG_LIMITE : err && err.code === 'permission-denied' ? 'Espere alguns segundos e tente de novo.' : 'Não foi possível conferir agora. Confira o sinal e tente de novo.');
+// Entra com o resumo h: novo segredo da sessão (tk) e a tentativa. true = senha certa.
+async function entrar(h) {
+  await espera(); const tk = CS.novoSegredo();
+  try { return (await DB.cartaoEntrar(P.cod, h, await CS.sha256Hex(tk))) ? (P.tk = tk, P.aberto = Date.now(), true) : false; }
+  finally { ULT.set(P.cod, Date.now()); }
+}
 acoes.csCriar = async () => {
   if (!P || P.busy) return; const a = val('csPin'), b = val('csPin2');
   const e = CS.conferirSenha(a, b); if (e) return ir('criar', { msg: e });
   P.busy = true; RENDER();
-  try { const h = await CS.hashSenha(P.cod, a); await DB.cartaoCriarSenha(P.cod, h); P.h = h; P.aberto = Date.now(); P.busy = false; ir('menu', { aviso: 'Senha criada. Guarde: ela vale para os próximos registros.' }); }
-  catch (err) { P.busy = false; ir(err && err.code === 'permission-denied' ? 'senha' : 'criar', { msg: err && err.code === 'permission-denied' ? 'Este cartão já tem senha. Se não foi você que criou, fale com o técnico de segurança para zerar.' : 'Não foi possível salvar agora. Confira o sinal e tente de novo.' }); }
+  try {
+    const h = await CS.hashSenha(P.cod, a); const tk = CS.novoSegredo();
+    await DB.cartaoCriarSenha(P.cod, h, await CS.sha256Hex(tk)); P.tk = tk; P.aberto = Date.now(); ULT.set(P.cod, P.aberto); P.busy = false;
+    ir('menu', { aviso: 'Senha criada. Guarde: ela vale para os próximos registros.' });
+  } catch (err) { P.busy = false; ir(err && err.code === 'permission-denied' ? 'senha' : 'criar', { msg: err && err.code === 'permission-denied' ? 'Este cartão já tem senha. Se não foi você que criou, fale com o técnico de segurança para zerar.' : msgErro(err) }); }
 };
 acoes.csEntrar = async () => {
-  if (!P || P.busy) return; const a = val('csPin'); if (!/^\d{4}$/.test(a.trim())) return ir('senha', { msg: 'A senha tem 4 números.' });
-  P.busy = true; RENDER(); const h = await CS.hashSenha(P.cod, a.trim());
-  try { await DB.cartaoAbrir(P.cod, h); }
-  catch (err) { P.busy = false; return ir('senha', { msg: err && err.code === 'permission-denied' ? 'Senha errada. Confira e tente de novo.' : 'Não foi possível conferir agora. Confira o sinal e tente de novo.' }); }
-  P.busy = false; P.h = h; P.aberto = Date.now();
+  if (!P || P.busy) return; const a = val('csPin').trim(); if (!/^(\d{4}|\d{6})$/.test(a)) return ir('senha', { msg: 'A senha tem 6 números.' });
+  P.busy = true; RENDER(); let ok = false;
+  try { ok = await entrar(await CS.hashSenha(P.cod, a)); }
+  catch (err) { P.busy = false; return ir('senha', { msg: msgErro(err) }); }
+  P.busy = false;
+  if (!ok) return ir('senha', { msg: `Senha errada. Confira e tente de novo (até ${CS.LIM_TENT} tentativas por dia).` });
+  if (a.length === 4) return ir('trocar'); // senha antiga: troca agora para 6 números
   const depois = P.voltar; P.voltar = '';
   if (depois === 'painel') return abrirPainel();
   ir(depois && P.tipo ? 'form' : 'menu');
 };
+// Troca obrigatória da senha antiga (4 números) por uma de 6.
+acoes.csTrocar = async () => {
+  if (!P || P.busy) return; const a = val('csPin'), b = val('csPin2');
+  const e = CS.conferirSenha(a, b); if (e) return ir('trocar', { msg: e });
+  P.busy = true; RENDER();
+  try {
+    const h = await CS.hashSenha(P.cod, a); await DB.cartaoTrocarSenha(P.cod, h, P.tk);
+    const ok = await entrar(h); P.busy = false;
+    if (!ok) return ir('senha', { msg: 'Senha trocada. Digite a nova senha para continuar.' });
+    const depois = P.voltar; P.voltar = '';
+    if (depois === 'painel') return abrirPainel();
+    ir(depois && P.tipo ? 'form' : 'menu', { aviso: 'Senha nova salva. A partir de agora use os 6 números.' });
+  } catch (err) { P.busy = false; P.tk = ''; ir('senha', { msg: err && err.code === 'permission-denied' ? 'A sessão venceu. Digite a senha antiga de novo.' : msgErro(err) }); }
+};
 // Meu painel: o que já foi conferido do meu cartão (lido com a senha; vale PAINEL_MIN minutos).
 async function abrirPainel() {
-  if (!P.h || Date.now() - (P.aberto || 0) > (CS.PAINEL_MIN - 1) * 60e3) { P.h = ''; return ir('senha', { voltar: 'painel', msg: '' }); }
+  if (!P.tk || Date.now() - (P.aberto || 0) > (CS.PAINEL_MIN - 1) * 60e3) { P.tk = ''; return ir('senha', { voltar: 'painel', msg: '' }); }
   ir('painel', { painel: null, perr: '' });
-  try { P.painel = await DB.cartaoPainel(P.cod); } catch (err) { P.perr = err && err.code === 'permission-denied' ? 'A senha venceu. Digite de novo.' : 'Não foi possível abrir o painel agora. Confira o sinal.'; if (err && err.code === 'permission-denied') { P.h = ''; return ir('senha', { voltar: 'painel', msg: P.perr }); } }
+  try { P.painel = await DB.cartaoPainel(P.cod); } catch (err) { P.perr = err && err.code === 'permission-denied' ? 'A senha venceu. Digite de novo.' : 'Não foi possível abrir o painel agora. Confira o sinal.'; if (err && err.code === 'permission-denied') { P.tk = ''; return ir('senha', { voltar: 'painel', msg: P.perr }); } }
   RENDER();
 }
 acoes.csPainel = () => { if (P) abrirPainel(); };
@@ -177,14 +210,14 @@ acoes.csCodColega = async () => {
 };
 acoes.csEnviar = async () => {
   if (!P || P.busy) return;
-  if (!P.h) return ir('senha', { voltar: 'form' });
+  if (!P.tk || Date.now() - (P.aberto || 0) > (CS.PAINEL_MIN - 1) * 60e3) { P.tk = ''; return ir('senha', { voltar: 'form' }); }
   const v = P.v; const c = CS.conferirRascunho({ cod: P.cod, tipo: P.tipo, n: P.pub.n, area: P.tipo === 'evv' ? '' : (v.area || areasDo(P.pub.conj || '')[0].nome), local: v.local, desc: v.desc, extra: v.extra, desvio: v.desvio === 'Sim', cat: v.cat, ac: P.ac, an: P.an, mini: P.foto && P.foto.mini, nf: P.foto ? 1 : 0 }, agora());
   if (!c.ok) return ir('form', { msg: c.erro });
   P.busy = true; RENDER();
-  try { await DB.cartaoEnviar({ ...c.item, ph: P.h, conj: P.pub.conj || '' }, P.foto ? P.foto.dados : ''); P.busy = false; ir('fim'); scrollTo(0, 0); }
+  try { await DB.cartaoEnviar({ ...c.item, tk: P.tk, conj: P.pub.conj || '' }, P.foto ? P.foto.dados : ''); P.busy = false; ir('fim'); scrollTo(0, 0); }
   catch (err) {
     P.busy = false;
-    if (err && err.code === 'permission-denied') { P.h = ''; return ir('senha', { voltar: 'form', msg: 'Senha errada, ou o cartão foi trocado. Digite a senha de novo.' }); }
+    if (err && err.code === 'permission-denied') { P.tk = ''; return ir('senha', { voltar: 'form', msg: 'A sessão do cartão venceu (15 minutos) ou o cartão foi trocado. Digite a senha de novo (o que você escreveu continua aqui).' }); }
     ir('form', { msg: 'Não foi possível enviar agora. Confira o sinal e tente de novo (o que você escreveu continua aqui).' });
   }
 };
