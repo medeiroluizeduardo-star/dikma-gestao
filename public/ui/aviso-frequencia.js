@@ -1,7 +1,7 @@
 // Alerta "Apuração de frequência" no topo de qualquer tela (18/12/2026, pedido do Eduardo), como o alerta das OMs: quando
 // o RH importa a folha de ponto e ela mostra faltas da equipe que a Escala do dia ainda não explicou, o líder vê a data,
 // a folha, as áreas, quantas faltas, quem são e o botão ABRIR ESCALA. Contas em contas/ponto-alerta.js.
-// Quem vê: o líder e o supervisor (as áreas deles), gestor e coordenador da Operação (todas) e o administrativo do RH e o
+// Quem vê (desde 28/12/2026): só o administrador. Antes: o líder e o supervisor (as áreas deles), gestor e coordenador da Operação (todas) e o administrativo do RH e o
 // administrador (acompanhamento geral), sempre no conjunto aberto. Só as diferenças que a pessoa pode tratar (dias ainda
 // não validados pelo RH). Fica no topo até as faltas serem tratadas; não marca falta nem desconta nada.
 // "Visualizada" fica guardada neste aparelho (abrir o alerta, tocar em Ciente ou abrir a Escala do dia).
@@ -10,7 +10,7 @@ import { alertaFaltas, ST_ALERTA, idFolha } from '../contas/ponto-alerta.js';
 import { AREA_S, SETS, ddmm } from '../contas/cal.js';
 import { travadoEf } from '../contas/efetivo-dia.js';
 import { DB, TODAY, esc, title } from '../nucleo/base.js';
-import { AUTH, ME, COLABS, SK, UI, isAdmin, perfil, myAreas, todasAreas } from '../nucleo/estado.js';
+import { AUTH, ME, COLABS, SK, UI, isAdmin } from '../nucleo/estado.js';
 import { acoes } from '../nucleo/acoes.js';
 import { irPara, veAba } from '../nucleo/navegacao.js';
 import { sitDia, fichaDe } from '../calc/presenca.js';
@@ -24,11 +24,8 @@ const VER_TELAS = ['esdia']; // na própria Escala do dia o quadro "O ponto diz 
 // Áreas em que a pessoa trata as faltas: null = todas; [] = nenhuma.
 function escopo() {
   if (!ME) return [];
-  if (isAdmin() || perfil('rh') === 'administrativo') return null;
-  const p = perfil('operacao');
-  if (['gestor', 'coordenador'].includes(p)) return todasAreas('operacao') ? null : myAreas('operacao');
-  if (['supervisor', 'lider'].includes(p)) return myAreas('operacao');
-  return [];
+  // 28/12/2026 (pedido do Eduardo): o alerta aparece só para o administrador.
+  return isAdmin() ? null : [];
 }
 const dispMs = doc => { const t = doc && doc.em; if (t && typeof t.toMillis === 'function') return t.toMillis(); if (doc && doc.gerado) return Date.parse(`${doc.gerado}T${doc.hora || '00:00'}:00`); return 0; };
 
