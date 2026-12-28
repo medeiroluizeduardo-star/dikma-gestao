@@ -1453,7 +1453,9 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['h', 'em']) && request.resource.data.h is string && request.resource.data.h.matches('[0-9a-f]{64}')
         && request.resource.data.em == request.time && exists(/databases/$(database)/documents/cartaopub/$(cod)) && cPub(cod).get('a', false) == true
         && getAfter(/databases/$(database)/documents/cartaopub/$(cod)).data.get('s', false) == true;
-      allow update: if false;
+      // Troca da senha (4 números → 6, 28/12/2026): só com a sessão aberta pela senha atual (segabre) e o segredo dela (tk).
+      allow update: if request.resource.data.keys().hasOnly(['h', 'em', 'tk']) && request.resource.data.h is string && request.resource.data.h.matches('[0-9a-f]{64}')
+        && request.resource.data.em == request.time && request.resource.data.h != resource.data.h && cartaoAberto(cod) && tkOk(cod, request.resource.data.tk);
       allow delete: if cartaoGere();
     }
     // Cartão único (24/12/2026): a busca pela matrícula ou pelo nome completo. O id é o SHA-256 da chave; ninguém lista,
@@ -1465,39 +1467,58 @@ service cloud.firestore {
         && request.resource.data.c is string && (request.resource.data.c == '' || request.resource.data.c.matches('[a-z2-9]{12}'));
       allow delete: if cartaoGere();
     }
-    // Abrir o painel pelo cartão: quem acerta a senha (ph = SHA-256 de "código:senha") grava a hora do banco; o painel
-    // daquele código fica legível por 15 minutos. Ninguém lê; zera junto com a senha.
-    match /segabre/{cod} {
-      allow read: if false;
-      allow create, update: if request.resource.data.keys().hasOnly(['ph', 'em']) && request.resource.data.em == request.time
-        && existsAfter(/databases/$(database)/documents/segpin/$(cod))
-        && request.resource.data.ph == getAfter(/databases/$(database)/documents/segpin/$(cod)).data.h;
+    // Tentativa de senha do cartão (28/12/2026): cada tentativa grava o resumo digitado (segabre.ph, ninguém lê) e, no
+    // mesmo lote, sobe a contagem do dia (segtent, que todos leem: só número e hora). Vale com a senha certa ou errada,
+    // por isso o limite funciona: no máximo 20 tentativas por dia e uma a cada 10 segundos. O cartão fica "aberto" por
+    // 15 minutos quando o ph da última tentativa é o da senha. Zera junto com a senha.
+    function abreJunto(cod) { return existsAfter(/databases/$(database)/documents/segabre/$(cod)) && getAfter(/databases/$(database)/documents/segabre/$(cod)).data.em == request.time; }
+    function diaDe(t) { return int(t.toMillis() / 86400000); }
+    match /segtent/{cod} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['n', 'dia', 'em']) && request.resource.data.em == request.time && request.resource.data.dia == diaDe(request.time)
+        && request.resource.data.n == 1 && exists(/databases/$(database)/documents/cartaopub/$(cod)) && cPub(cod).get('a', false) == true && abreJunto(cod);
+      allow update: if request.resource.data.keys().hasOnly(['n', 'dia', 'em']) && request.resource.data.em == request.time && request.resource.data.dia == diaDe(request.time)
+        && request.time > resource.data.em + duration.value(10, 's') && request.resource.data.n is int && request.resource.data.n <= 20
+        && ((resource.data.dia == request.resource.data.dia && request.resource.data.n == resource.data.n + 1)
+          || (resource.data.dia != request.resource.data.dia && request.resource.data.n == 1))
+        && abreJunto(cod);
       allow delete: if cartaoGere();
     }
-    // Painel do cartão (entrega 2): só o resultado da conferência, em itens curtos. Grava quem confere (quem trata a
-    // Segurança, quem gere os cartões ou o supervisor do conjunto do cartão); lê o dono com a senha (segabre).
-    function painelGere(cod) { return segTrata() || cartaoGere() || (exists(/databases/$(database)/documents/cartaopub/$(cod)) && supSeg(cPub(cod).get('conj', ''))); }
-    function painelAberto(cod) {
+    match /segabre/{cod} {
+      allow read: if false;
+      allow create, update: if request.resource.data.keys().hasOnly(['ph', 'sh', 'em']) && request.resource.data.ph is string && request.resource.data.ph.matches('[0-9a-f]{64}')
+        && request.resource.data.sh is string && request.resource.data.sh.matches('[0-9a-f]{64}') && request.resource.data.em == request.time
+        && existsAfter(/databases/$(database)/documents/segtent/$(cod)) && getAfter(/databases/$(database)/documents/segtent/$(cod)).data.em == request.time;
+      allow delete: if cartaoGere();
+    }
+    function cartaoAberto(cod) {
       return exists(/databases/$(database)/documents/segabre/$(cod)) && exists(/databases/$(database)/documents/segpin/$(cod))
         && get(/databases/$(database)/documents/segabre/$(cod)).data.em + duration.value(15, 'm') > request.time
         && get(/databases/$(database)/documents/segabre/$(cod)).data.ph == get(/databases/$(database)/documents/segpin/$(cod)).data.h;
     }
+    // O segredo da sessão (tk) só existe no celular de quem acertou a senha; o banco guarda só o resumo (sh).
+    function tkOk(cod, tk) { return tk is string && tk.size() >= 32 && tk.size() <= 64 && hashing.sha256(tk).toHexString().lower() == get(/databases/$(database)/documents/segabre/$(cod)).data.sh; }
+    // Painel do cartão (entrega 2): só o resultado da conferência, em itens curtos. Grava quem confere (quem trata a
+    // Segurança, quem gere os cartões ou o supervisor do conjunto do cartão); lê o dono com a senha (segabre).
+    function painelGere(cod) { return segTrata() || cartaoGere() || (exists(/databases/$(database)/documents/cartaopub/$(cod)) && supSeg(cPub(cod).get('conj', ''))); }
     match /cartaopainel/{cod} {
-      allow get: if painelAberto(cod) || (ativo() && painelGere(cod));
+      allow get: if cartaoAberto(cod) || (ativo() && painelGere(cod));
       allow list: if false;
       allow create, update: if ativo() && painelGere(cod) && cod.matches('[a-z2-9]{12}') && request.resource.data.keys().hasOnly(['it', 'em'])
         && request.resource.data.it is list && request.resource.data.it.size() <= 50 && request.resource.data.em == request.time;
       allow delete: if admin();
     }
-    // Rascunhos que chegam pelo cartão (caixa de entrada da Segurança). Sem login: o cartão ativo e a senha certa (ph);
-    // com login: só o "Eu vi você", de quem registra na Segurança ou do supervisor da área. Lê como os outros registros
-    // da Segurança; confere (ok/recusado) quem trata e o supervisor da área, uma vez, tirando o ph.
+    // Rascunhos que chegam pelo cartão (caixa de entrada da Segurança). Sem login: o cartão ativo e aberto pela senha
+    // certa (segabre) e o segredo da sessão (tk; o rascunho não leva o resumo da senha desde 28/12/2026); com login: só o
+    // "Eu vi você", de quem registra na Segurança ou do supervisor da área. Lê como os outros registros da Segurança;
+    // confere (ok/recusado) quem trata e o supervisor da área, uma vez (rascunhos antigos: tirando o ph).
     function rascOk(d) {
       return d.tipo in ['inter', 'anom', 'cartao', 'evv'] && d.st == 'pendente' && d.em == request.time && d.por == ''
-        && d.keys().hasOnly(['cod', 'ph', 'n', 'tipo', 'conj', 'data', 'mes', 'hora', 'area', 'local', 'desc', 'extra', 'desvio', 'cat', 'ac', 'an', 'mini', 'nf', 'st', 'por', 'em'])
+        && d.keys().hasOnly(['cod', 'tk', 'n', 'tipo', 'conj', 'data', 'mes', 'hora', 'area', 'local', 'desc', 'extra', 'desvio', 'cat', 'ac', 'an', 'mini', 'nf', 'st', 'por', 'em'])
         && d.cod is string && d.cod.matches('[a-z2-9]{12}') && exists(/databases/$(database)/documents/cartaopub/$(d.cod))
         && cPub(d.cod).get('a', false) == true && d.conj == cPub(d.cod).get('conj', '')
-        && exists(/databases/$(database)/documents/segpin/$(d.cod)) && d.ph == get(/databases/$(database)/documents/segpin/$(d.cod)).data.h
+        && cartaoAberto(d.cod) && tkOk(d.cod, d.get('tk', ''))
         && dataOk(d) && d.hora is string && d.hora.matches('[0-9]{2}:[0-9]{2}') && txtOk(d, 'n', 0, 30) && txtOk(d, 'area', 0, 60) && txtOk(d, 'local', 0, 120)
         && txtOk(d, 'desc', 1, 1000) && txtOk(d, 'extra', 0, 1000) && txtOk(d, 'cat', 0, 60) && txtOk(d, 'an', 0, 30) && txtOk(d, 'mini', 0, 40000)
         && d.get('desvio', false) is bool && d.get('nf', 0) in [0, 1]
