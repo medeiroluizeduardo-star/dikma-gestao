@@ -53,3 +53,18 @@ test('unidade escolhida na ficha vale mais que a área e o setor', () => {
   assert.equal(unidadeDe({ un: 'Coqueria' }, 'SINTER'), 'Coqueria');
   assert.equal(unidadeDe({ un: 'qualquer' }, 'SINTER'), 'Sinter', 'valor desconhecido: volta para a automática');
 });
+
+test('vencimentosRH: experiência, férias (início, volta e data limite) nos próximos 30 dias, por data', async () => {
+  const { vencimentosRH } = await import('../public/contas/colab-rh.js');
+  const H = '2026-12-28';
+  const pessoas = [
+    { mat: '1', nome: 'ANA', adm: '2026-11-20' },            // 1º período vence 03/01, 2º em 17/02 (fora)
+    { mat: '2', nome: 'BETO', adm: '2020-01-01' },
+    { mat: '3', nome: 'CARLA', adm: '2020-01-01', dem: '2026-12-01' } // desligada: fora
+  ];
+  const fer = { 2: [{ inicio: '2027-01-05', termino: '2027-01-24', limite: '2027-06-30' }], 3: [{ inicio: '2027-01-02', termino: '2027-01-10' }] };
+  const r = vencimentosRH(pessoas, c => fer[c.mat] || [], H);
+  assert.deepEqual(r.map(x => [x.dt, x.tipo, x.c.nome]), [['2027-01-03', 'exp1', 'ANA'], ['2027-01-05', 'ferIni', 'BETO'], ['2027-01-25', 'ferFim', 'BETO']]);
+  const r2 = vencimentosRH([{ mat: '4', nome: 'DIA', adm: '2020-01-01' }], () => [{ limite: '2027-01-10' }], H);
+  assert.deepEqual(r2.map(x => x.tipo), ['ferLim']);
+});

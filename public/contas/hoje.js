@@ -61,6 +61,32 @@ export const subDeOutroConjunto = sub => { const s = String(sub || ''); const i 
 // d = { areas[], plano[] (itens do plano), semanas {id: doc}, colabs[], sit (chave "id|data" → código), rotas[] (config), hoje }
 // d.sitDe(c, data) opcional: situação considerando a escala de turno (folga automática da turma). Sem ela, só o que foi lançado.
 // d.cob opcional: coberturas gravadas ({ 'id|data': substituto }), para o déficit bater com o Dimensionamento.
+// Atividade esquecida (28/12/2026): o mesmo local e atividade (linha da semana) que, nas últimas N vezes em que estava
+// programado (dias antes de hoje, nos últimos 21 dias), ficou "não realizado" (N) ou sem apontar (P). Junta as semanas.
+// Devolve [{ area, pid, dts: [as N datas] }], uma por atividade. Usada pelo Pendências, pelo Meu turno e pelos avisos.
+export const ESQUECIDA_VEZES = 3;
+export function esquecidas(semanas, { areas, hoje, vezes = ESQUECIDA_VEZES, janela = 21 }) {
+  const desde = add(hoje, -janela); const por = new Map();
+  for (const doc of Object.values(semanas || {})) {
+    if (areas && !areas.includes(doc.area)) continue;
+    if (doc.ini >= hoje || add(doc.ini, 6) < desde) continue;
+    for (let i = 0; i < doc.ids.length; i++) {
+      const l = linha(doc, i);
+      for (let k = 0; k < 7; k++) {
+        const dt = add(doc.ini, k); if (dt >= hoje || dt < desde) continue;
+        const c = l[k]; if (!['P', 'R', 'N', 'E'].includes(c)) continue;
+        const ch = doc.area + '|' + doc.ids[i]; if (!por.has(ch)) por.set(ch, { area: doc.area, pid: doc.ids[i], v: [] });
+        por.get(ch).v.push([dt, c]);
+      }
+    }
+  }
+  const out = [];
+  for (const x of por.values()) {
+    const ult = x.v.sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-vezes);
+    if (ult.length === vezes && ult.every(([, c]) => c === 'N' || c === 'P')) out.push({ area: x.area, pid: x.pid, dts: ult.map(([dt]) => dt) });
+  }
+  return out.sort((a, b) => a.area.localeCompare(b.area) || String(a.pid).localeCompare(String(b.pid)));
+}
 export function resumoAtividades(d) {
   const sd = d.sitDe || ((c, dt) => d.sit[c.id + '|' + dt]);
   const PL = new Map(d.plano.map(p => [p.id, p]));

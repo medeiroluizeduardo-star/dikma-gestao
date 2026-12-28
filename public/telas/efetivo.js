@@ -1,6 +1,6 @@
 // Telas do Efetivo (escala e presença): cartões de ausências e balanço, Escala do dia (antiga Escala do dia), check-in
 // do turno, lançamento da situação do dia com substituto, Mover de rota no dia, Dimensionamento e Balanço.
-import { SETS, AREA_S, ehAreaGeral, DAYS, DL, SITS, AUSENTE, AUSENCIA, pd, add, ddmm, weekLabel } from '../contas/cal.js';
+import { SETS, AREA_S, ehAreaGeral, DAYS, DL, SITS, AUSENTE, AUSENCIA, pd, add, ddmm, weekLabel, weekOf } from '../contas/cal.js';
 import { canonLideres, criarBusca as buscaNomes } from '../contas/planilhas-adm.js';
 import { JUS_CODS, textoJus, CODIGOS_LANC, MOTIVOS_JUS } from '../ui/presenca.js';
 import { abrirSituacao } from '../ui/janela-situacao.js';
@@ -10,7 +10,7 @@ import { situacaoDoDia, PARCIAL, AUS_COBRIVEL } from '../contas/situacao.js';
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import * as M from '../ui/movimento.js';
 import { semAcento, casa, caixaBusca } from '../ui/busca.js';
-import { PERIODO } from '../contas/escala.js';
+import { PERIODO, fatorRota } from '../contas/escala.js';
 import { DB, TODAY, framed, esc, pct, title, $ } from '../nucleo/base.js';
 import { ME, COLABS, SK, AREAS, UI, salvarUI, isAdmin, myArea, areaScope, canEditSit, temFichas, setsDe, aplicarSet, perfil, modsDe } from '../nucleo/estado.js';
 import { acoes } from '../nucleo/acoes.js';
@@ -367,6 +367,34 @@ function cardConsolidado(area, rows) {
     <tbody>${ls.map(x => lin(x, esc(AREA_S[x.a] || x.a))).join('')}${ls.length > 1 ? lin(tot, '<b>Total</b>') : ''}</tbody></table></div>
     <div class="body pt0"><details class="calc"><summary>Como é calculado</summary><p>Quadro = pessoas da área (sem desligados). Disponível = quadro menos folga e férias. Realizado = presentes na Escala do dia, menos quem saiu para outra área e mais quem veio de outra área (movimentações aprovadas no dia ou pela Escala do mês). Necessário = soma das rotas no Dimensionamento. Diferença negativa = falta gente.</p></details></div></div>`;
 }
+// Falta de gente nos próximos 30 dias (28/12/2026): disponíveis × necessários de amanhã até 30 dias, por rota, com as
+// férias marcadas, os afastamentos e as folgas da escala. Semana que ainda não foi gerada (ou não está aberta) usa a
+// programação da semana atual no mesmo dia da semana. Só contas em memória: não lê nada a mais do banco.
+export const PREV_DIAS = 30;
+export function previsaoFalta(area) {
+  const ini0 = weekOf(TODAY); const fim = add(TODAY, PREV_DIAS); const out = [];
+  for (const r of rotasDa(area)) {
+    if (r.rota === 'GESTÃO' || !(r.carga > 0)) continue;
+    const base = escalaRota(r, ini0); const fator = fatorRota(base.cs, escala().regimes);
+    const dias = [];
+    for (let ini = ini0; ini <= fim; ini = add(ini, 7)) {
+      const e = escalaRota(r, ini);
+      e.days.forEach((d, k) => {
+        const dt = add(ini, k); if (dt <= TODAY || dt > fim) return;
+        const prog = d.prog > 0 ? d.prog : base.days[k].prog;
+        const nec = d.prog > 0 ? d.nec : Math.ceil(r.ef * prog / r.carga * fator);
+        if (prog > 0 && d.disp < nec) dias.push({ dt, falta: nec - d.disp });
+      });
+    }
+    if (dias.length) out.push({ r, dias, max: Math.max(...dias.map(x => x.falta)) });
+  }
+  return out.sort((a, b) => b.dias.length - a.dias.length || b.max - a.max);
+}
+function cardPrevisao(area) {
+  const l = previsaoFalta(area);
+  const corpo = l.length ? `<div class="tw"><table><thead><tr><th>Rota</th><th class="r">Dias em falta</th><th class="r">Maior falta</th><th>Dias</th></tr></thead><tbody>${l.slice(0, 15).map(x => `<tr><td><b>${esc(x.r.rota)}</b>${area === 'TODAS' ? ` <span class="muted small">${AREA_S[x.r.area]}</span>` : ''}</td><td class="r num">${x.dias.length}</td><td class="r num"><b class="bad-t">${x.max}</b></td><td class="small">${x.dias.slice(0, 10).map(d => `${ddmm(d.dt)} <span class="muted">(−${d.falta})</span>`).join(', ')}${x.dias.length > 10 ? ' …' : ''}</td></tr>`).join('')}</tbody></table></div>${l.length > 15 ? `<div class="body"><p class="muted small m0">Mais ${l.length - 15} rotas com falta.</p></div>` : ''}` : '<div class="body"><div class="empty ok">Nenhuma rota abaixo do necessário nos próximos 30 dias.</div></div>';
+  return `<div class="card"><header><h2>Próximos ${PREV_DIAS} dias: onde vai faltar gente</h2><p>Com férias marcadas, afastamentos e folgas da escala. Semana ainda não gerada usa a programação desta semana.</p></header>${corpo}</div>`;
+}
 export function vEsDim() {
   const area = areaScope(); const { rows, def } = dimRotas(area);
   const tk = DAYS.map((_, k) => add(UI.ini, k) === TODAY);
@@ -380,7 +408,7 @@ export function vEsDim() {
   const maisDim = ocultas ? `<div class="body"><button class="btn center" data-act="more" data-n="1">Mostrar ${vis.length ? 'também ' : ''}as ${ocultas} rotas sem déficit</button></div>` : '';
   return band + cardConsolidado(area, rows) + `<div class="card"><header><h2>Dimensionamento por rota</h2><p>Disponíveis / necessários por dia · toque na rota para ver as pessoas</p></header><div class="body pt0 pb0"><details class="calc"><summary>Como é calculado</summary><p>Necessário = efetivo padrão × atividades do dia ÷ carga padrão (em rota de turno, só a parte do quadro que trabalha por dia).</p><p>Disponível já desconta a folga da escala. Em rota de turno, D e N mostram quantos estão de dia e de noite (em vermelho quando um dos turnos fica sem ninguém).</p></details></div><div class="tw"><table class="dimt tcard"><thead><tr><th>Rota</th>${area === 'TODAS' ? '<th>Área</th>' : ''}<th class="r">Ef. padrão</th><th class="r">Carga</th>${DAYS.map((d, k) => `<th class="c ${tk[k] ? 'today' : ''}">${d}<br><span class="thd">${ddmm(add(UI.ini, k))}</span></th>`).join('')}<th>Situação</th></tr></thead><tbody>
   ${vis.map(({ r, e, dd }) => `<tr><td class="tc-t"><button class="btn ghost link" data-goescala="${esc(r.area + '|' + r.rota)}">${esc(r.rota)}</button></td>${area === 'TODAS' ? `<td class="muted tc-s">${AREA_S[r.area]}</td>` : ''}<td class="r num dimn" data-l="Ef. padrão">${r.ef}</td><td class="r num dimn" data-l="Carga">${r.carga}</td>${e.days.map((d, k) => `<td class="c dimd ${tk[k] ? 'today' : ''}" data-l="${DL[k]} ${add(UI.ini, k).slice(8)}"><span class="cell num ${!d.prog && r.rota !== 'GESTÃO' ? 'neu' : d.disp < d.nec ? 'bad' : 'ok'}" title="${d.prog} atividades · ${d.aloc} alocados · ${d.aloc - d.disp} ausentes${d.dispD + d.dispN ? ` · turno: ${d.dispD} de dia e ${d.dispN} de noite` : ''}">${d.disp}/${d.nec}</span>${d.dispD + d.dispN ? `<small class="dnx${(d.dispD === 0 || d.dispN === 0) && d.prog ? ' bad' : ''}">D${d.dispD} · N${d.dispN}</small>` : ''}</td>`).join('')}<td class="dimsit">${r.rota === 'GESTÃO' ? '<span class="pill neu">Gestão</span>' : dd ? `<span class="pill bad" title="Faltam pessoas em ${dd} ${dd > 1 ? 'dias' : 'dia'} da semana">Déficit · ${dd} ${dd > 1 ? 'dias' : 'dia'}</span>` : '<span class="pill ok">Adequado</span>'}</td></tr>`).join('')}
-  </tbody></table></div>${curto && !vis.length ? '<div class="body"><div class="empty ok">Nenhuma rota com déficit nesta semana.</div></div>' : ''}${maisDim}</div>`;
+  </tbody></table></div>${curto && !vis.length ? '<div class="body"><div class="empty ok">Nenhuma rota com déficit nesta semana.</div></div>' : ''}${maisDim}</div>` + cardPrevisao(area);
 }
 export function vEsBal() {
   const area = areaScope();

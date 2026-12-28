@@ -1,7 +1,7 @@
 // Decide quem recebe qual aviso agora. Função pura: recebe os dados já lidos e devolve as mensagens.
 // Usa as mesmas contas do site (public/contas/hoje.js), copiadas para esta pasta na hora de rodar.
 import { SETS, SET_KEYS, AREA_S, add, today, areasDoSet } from './lib/cal.mjs';
-import { resumoAtividades, resumoSemana, paradasAbertas, assinaturasPendentes } from './lib/hoje.mjs';
+import { resumoAtividades, resumoSemana, paradasAbertas, assinaturasPendentes, esquecidas, ESQUECIDA_VEZES } from './lib/hoje.mjs';
 import { veTodasFichas, areasFichaDe } from './lib/pessoas.mjs';
 import { estadoAprov, aprovaPapel } from './lib/aprovacao.mjs';
 import { JUS_CODS, CODIGOS, contagemDia } from './lib/situacao.mjs';
@@ -9,13 +9,15 @@ import { avisosSeg, STATUS_SEG } from './lib/segcalc.mjs';
 import { usuarioEm, areasDoCadastro } from './lib/acessos.mjs';
 import { EF_DESDE, idEf, aguardandoEf, horasEf } from './lib/efetivo-dia.mjs';
 import { resumoTreinos, ANTECEDENCIA } from './lib/treinos.mjs';
-import { avisosOms, resumo7h } from './lib/oms.mjs';
+import { avisosOms, resumo7h, foraDoPrazo } from './lib/oms.mjs';
 import { avisosProgramacao } from './lib/oms-programacao.mjs';
 import { avisosAgenda } from './lib/agenda.mjs';
 import { avisosAtestados } from './lib/atestados.mjs';
 import { avisosReconhecimento } from './lib/reconhecimento.mjs';
 import { vagasSemLancamento } from './lib/medicao-visao.mjs';
 
+// Cota grátis do Firestore: 50 mil leituras por dia; o aviso sai a partir de 80% (item 16).
+export const COTA_DIA = 50000, COTA_AVISO = 40000;
 const ATIVOS = ['admin', 'gestor', 'coordenador', 'supervisor', 'lider', 'administrativo', 'leitor'];
 const PREFS_PADRAO = { paradas: true, assinaturas: true, deficit: true, atividades: true, semanal: true, aprovacao: true, painel: true, justificativas: true, seguranca: true, treinos: true, oms: true, efetivo: true, efetivoRH: true, agenda: true, atestados: true, reconhecimento: true };
 // Administração › Processos e rotina (a rotina do analista, que antes vinha do Meu painel).
@@ -225,6 +227,25 @@ export function planejar(d) {
       marcar.add(chave);
     }
   }
+  // 4b) Atividade esquecida (28/12/2026): o mesmo local "não feito" ou sem apontar nas últimas 3 vezes em que estava
+  // programado. Às 8h, uma vez por dia, para o supervisor das áreas (usa as semanas que a rotina já leu: nenhuma leitura a mais).
+  if (hora >= 8) {
+    for (const x of alvo) {
+      const chave = `esq|${x.uid}|${hoje}`; if (!x.prefs.atividades || d.enviados[chave] || x.op.papel !== 'supervisor') continue;
+      const partes = []; let total = 0, mod = null;
+      for (const k of SET_KEYS) {
+        const areas = areasDe(x.op, k); const S = d.sets[k]; if (!areas.length || !S || !S.semanas) continue;
+        const PLk = new Map((S.plano || []).map(p => [p.id, p]));
+        const l = esquecidas(S.semanas, { areas, hoje }); if (!l.length) continue;
+        total += l.length; mod = mod || SETS[k].mod;
+        const rotas = [...new Set(l.map(e => (PLk.get(e.pid) || {}).rota).filter(Boolean))].slice(0, 3).map(r => r.toLowerCase());
+        partes.push(`${SETS[k].curto}: ${l.length}${rotas.length ? ' (' + rotas.join(', ') + ')' : ''}`);
+      }
+      if (total) msgs.push({ uid: x.uid, titulo: `${total} atividade${total > 1 ? 's' : ''} esquecida${total > 1 ? 's' : ''} (${ESQUECIDA_VEZES} vezes seguidas sem fazer)`, corpo: partes.join('\n') + '\nToque para ver em Pendências.', tag: 'atividades', url: `/?m=${mod}&v=pend` });
+      marcar.add(chave);
+    }
+  }
+
   // 5) Resumo da semana que passou (segunda-feira, a partir das 7h), para administrador, gestor e coordenador.
   if (hora >= 7 && new Date(hoje + 'T12:00:00').getDay() === 1) {
     const ini = add(hoje, -7); const dm = s => `${s.slice(8)}/${s.slice(5, 7)}`;
@@ -244,6 +265,9 @@ export function planejar(d) {
       }
       if (mods(x.ge).includes('gestao') && pend) linhas.push(`Efetivo: ${pend} assinatura${pend > 1 ? 's' : ''} pendente${pend > 1 ? 's' : ''}`);
       if (mods(x.ge).includes('equipamentos') && abertas) linhas.push(`Operação: ${abertas} parada${abertas > 1 ? 's' : ''} sem liberação`);
+      // OMs com o cliente fora do prazo (28/12/2026), dos conjuntos que a pessoa acompanha.
+      { const fora = (d.oms || []).filter(o => SET_KEYS.includes(o.conj) && areasDe(x.ge, o.conj).length && foraDoPrazo(o, d.omsCfg || null)).length;
+        if (fora) linhas.push(`OMs: ${fora} fora do prazo com o cliente`); }
       if (linhas.length) msgs.push({ uid: x.uid, titulo: `Resumo da semana (${dm(ini)} a ${dm(add(ini, 6))})`, corpo: linhas.join('\n'), tag: 'semanal', url: mod ? `/?m=${mod}&v=resumo&s=${ini}` : '/' });
       marcar.add(chave);
     }
@@ -445,6 +469,17 @@ export function planejar(d) {
       const fs = r.fechar.filter(f => areasDe(x.ge, f.conj).length);
       const cf = `rcf|${x.uid}|${hoje}`;
       if (fs.length && !d.enviados[cf]) { marcar.add(cf); msgs.push({ uid: x.uid, titulo: 'Feche a folha no Reconhecimento', corpo: `A folha terminou dia 15 (${fs.map(f => SETS[f.conj].curto).join(', ')}). Feche para congelar o ranking e imprimir os certificados.`, tag: 'reconhecimento', url: '/?m=gestao&v=greco' }); }
+    }
+  }
+  // 16) Cota de leituras do banco perto do fim (28/12/2026): d.cota = { total } (soma de leituras/{hoje}, o que os
+  // aparelhos já mandaram; a rotina e o backup não entram, então o real é um pouco maior). Ao passar de COTA_AVISO, uma vez
+  // por dia, para o administrador: dá tempo de fechar abas pesadas antes de a cota acabar e as telas ficarem vazias.
+  if (d.cota && d.cota.total >= COTA_AVISO) {
+    for (const x of alvo) {
+      const chave = `cota|${x.uid}|${hoje}`; if (d.enviados[chave] || x.u.papel !== 'admin') continue;
+      marcar.add(chave);
+      const mil = n => `${Math.round(n / 1000)} mil`;
+      msgs.push({ uid: x.uid, titulo: `Cota do banco: ${mil(d.cota.total)} de ${mil(COTA_DIA)} leituras já usadas hoje`, corpo: 'Perto do fim: depois de 50 mil as telas ficam sem dados até 5h. Veja quem está lendo mais em Administração › Uso das abas.', tag: 'cota', url: '/?m=administracao&v=cfabas' });
     }
   }
   return { msgs, marcar: [...marcar] };

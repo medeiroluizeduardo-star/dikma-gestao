@@ -469,3 +469,13 @@ test('vagas de equipamento do contrato sem lançamento: líder com Equipamentos,
   const tarde = planejar({ usuarios: us, avisos: av, paradas: [], ocorr, sets: { patio: setPatio() }, enviados: {}, agora: new Date(`${HOJE}T14:10:00`), hoje: HOJE, eqOntem });
   assert.equal(tarde.msgs.filter(x => x.tag === 'equipamentos').length, 0);
 });
+
+test('Cota do banco: a partir de 40 mil leituras, um aviso por dia só para o administrador', () => {
+  const base = { usuarios, avisos, paradas: [], ocorr: [], sets: {}, enviados: {}, hoje: HOJE, agora: new Date(HOJE + 'T10:00:00') };
+  const r = planejar({ ...base, cota: { total: 41200 } });
+  const c = r.msgs.filter(m => m.tag === 'cota');
+  assert.deepEqual(c.map(m => m.uid), ['admin']);
+  assert.match(c[0].titulo, /41 mil de 50 mil/);
+  assert.equal(planejar({ ...base, cota: { total: 39000 } }).msgs.filter(m => m.tag === 'cota').length, 0);
+  assert.equal(planejar({ ...base, cota: { total: 45000 }, enviados: { [`cota|admin|${HOJE}`]: true } }).msgs.filter(m => m.tag === 'cota').length, 0);
+});

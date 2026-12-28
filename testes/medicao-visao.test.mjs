@@ -58,3 +58,20 @@ test('vaga conta na área do lançamento, não na do cadastro (reserva do Pátio
   const r = vagasSemLancamento({ cfg: {}, frota, lanc, dt: '2026-12-01', ks: ['bateria'] });
   assert.ok(!(r.bateria || []).some(v => /Caminh/.test(v.nome))); // o 25003 cobriu a vaga da Bateria
 });
+
+test('ondePerdemos: maiores faltas por função e causas de glosa dos equipamentos', async () => {
+  const { ondePerdemos } = await import('../public/contas/medicao-visao.js');
+  const pes = { linhas: [
+    { id: 'a', nome: 'Executante', adm: 10, turno: 0, tot: { prev: 100, real: 90 } },
+    { id: 'b', nome: 'Líder', adm: 2, turno: 0, tot: { prev: 20, real: 20 } },
+    { id: 'c', nome: 'Operador', adm: 3, turno: 0, tot: { prev: 30, real: 25 } }
+  ] };
+  const equ = { lista: [
+    { id: 'E1', causas: { 'Pneu': { h: 5, desc: true }, 'Chuva': { h: 9, desc: false } } },
+    { id: 'E2', causas: { 'Pneu': { h: 3, desc: true }, 'Motor': { h: 2, desc: true } } }
+  ] };
+  const r = ondePerdemos(pes, equ);
+  assert.deepEqual(r.pessoas, [{ nome: 'Executante', perda: 10 }, { nome: 'Operador', perda: 5 }]);
+  assert.deepEqual(r.equip, [{ nome: 'Pneu', perda: 8, eqs: 2 }, { nome: 'Motor', perda: 2, eqs: 1 }]);
+  assert.deepEqual(ondePerdemos(null, null), { pessoas: [], equip: [] });
+});

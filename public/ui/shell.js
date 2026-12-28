@@ -12,8 +12,10 @@ import { I, MOD_IC } from './icones.js';
 import { atrasadasAll, aprovador, areasAprov, listaAprov } from '../calc/atividades.js';
 import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO } from '../nucleo/navegacao.js';
 import { senhaField, sheet, formSheet, toast } from './janelas.js';
+import { botaoAjuda } from './ajuda.js';
 import { vPainel, vAprovar, vEtiquetas, vProg, vPend, vImprimir } from '../telas/atividades.js';
 import { vApontar } from '../telas/apontar.js';
+import { vMeuTurno } from '../telas/meu-turno.js';
 import { fecharSitPop, vEsDim, vEsBal, vEsDia } from '../telas/efetivo.js';
 import { vEsFun } from '../telas/efetivo-funcoes.js';
 import { vEsJus, vEsHe } from '../telas/horas-justificativas.js';
@@ -197,7 +199,7 @@ function renderTela() {
   renderNav(); renderTop();
   const needWeeks = filtrosDe(v).mes || !!aba(v).mesDados;
   if (needWeeks && !DB.cache.monthsLoaded.has(UI.mes)) { pintar('view', M.ESQUELETO); return; }
-  const fn = { painel: vPainel, prog: vProg, apontar: vApontar, aprovar: vAprovar, pend: vPend, imprimir: vImprimir, resumo: () => modulo('RE').vResumo(), etiquetas: vEtiquetas, eshe: vEsHe, esjus: vEsJus, plano: comCF(m => m.vPlano()), gerador: comCF(m => m.vGerador()), config: comCF(m => m.vConfig()), esdia: vEsDia, esdim: vEsDim, esbal: vEsBal, esfun: vEsFun, quedazero: () => comModulo('QZ', m => m.vQuedaZero()), qpainel: () => comModulo('QZ', m => m.vQzPainel()) }[v];
+  const fn = { painel: vPainel, prog: vProg, apontar: vApontar, meuturno: vMeuTurno, aprovar: vAprovar, pend: vPend, imprimir: vImprimir, resumo: () => modulo('RE').vResumo(), etiquetas: vEtiquetas, eshe: vEsHe, esjus: vEsJus, plano: comCF(m => m.vPlano()), gerador: comCF(m => m.vGerador()), config: comCF(m => m.vConfig()), esdia: vEsDia, esdim: vEsDim, esbal: vEsBal, esfun: vEsFun, quedazero: () => comModulo('QZ', m => m.vQuedaZero()), qpainel: () => comModulo('QZ', m => m.vQzPainel()) }[v];
   pintar('view', fn ? fn() : '');
   afterRender();
 }
@@ -394,7 +396,7 @@ export function modSheet() {
 }
 // Topo: só título (1 linha), subtítulo (1 linha), Buscar e conexão. Os filtros vão para a barra logo abaixo (#fbarra).
 function pintarTopo(titulo, sub, filtros = '') {
-  pintar('top', `${modTag()}<h1>${titulo}${sub ? `<small>${sub}</small>` : ''}</h1>${BUSCA_BTN}<div class="syncwrap" id="sync">${syncPill()}</div>`);
+  pintar('top', `${modTag()}<h1>${titulo}${botaoAjuda(UI.view)}${sub ? `<small>${sub}</small>` : ''}</h1>${BUSCA_BTN}<div class="syncwrap" id="sync">${syncPill()}</div>`);
   pintar('fbarra', filtros);
 }
 const SUB_ADM = { cfgeral: 'Ajustes de todos os módulos, num lugar só', cfsaude: 'Cópia de segurança, cota do banco e erros da semana, num lugar só', cfconf: 'O que falta acertar no cadastro das pessoas', cfuso: 'Quanto do plano grátis do banco está sendo usado', cferros: 'Falhas do sistema nos celulares e computadores de quem usa', cfabas: 'Quais abas são abertas, por quantas pessoas, e quem não entra há 30 dias', cflimpa: 'Apagar dados antigos, com prévia e cópia de segurança', cflgpd: 'Dados pessoais que passaram do prazo de guarda: ASO antigos, observações de atestado e registros de acesso', cfhist: 'Quem mudou o quê e quando: as últimas 500 alterações', cfproc: 'Os processos do analista e a rotina do dia: o que fazer hoje, atrasadas e próximas entregas', cffotos: 'Foto obrigatória no Apontar e quantidade máxima de fotos em cada tela', cfarqfotos: 'Relatório em PowerPoint e .zip das atividades ou da queda zero, e a lixeira das fotos', cffun: 'As funções dos colaboradores: criar, renomear, juntar e excluir, com prévia de quem muda', cfescala: 'Regimes, turmas e feriados: a folga é marcada sozinha pela escala', usuarios: 'Quem acessa o sistema e o perfil em cada módulo', perfis: 'Quais abas cada perfil vê e o que pode fazer, em cada módulo' };

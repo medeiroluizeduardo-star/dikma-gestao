@@ -816,6 +816,21 @@ export const medGravar = (ym, campo, id, val) => track(setDoc(doc(db, 'medicao',
 const ESPERA_ERRO = 60000;
 const parada = () => {};
 function aposErro(e, liberar) { if (!e || e.code !== 'permission-denied') setTimeout(liberar, ESPERA_ERRO); }
+// Passagem de turno (passagem/{conj}_{AAAA-MM-DD}_{ÁREA}; telas/meu-turno.js): recados do líder ao próximo turno.
+// Uma escuta por documento aberto (hoje e ontem da área): 1 leitura cada ao abrir, e só o que mudar depois.
+const passSubs = new Map(); cache.passagem = {};
+export function passagemWatch(conj, data, area) {
+  const id = `${conj}_${data}_${area}`; if (!me || passSubs.has(id)) return;
+  passSubs.set(id, onSnapshot(doc(db, 'passagem', id), s => { cache.passagem[id] = { r: (s.exists() && s.data().r) || [], loaded: true }; changed(); },
+    e => { cache.passagem[id] = { r: [], loaded: true, erro: e.code || 'erro' }; passSubs.set(id, parada); aposErro(e, () => { if (passSubs.get(id) === parada) passSubs.delete(id); }); changed(); }));
+}
+export function passagemAdd(conj, data, area, rec) {
+  const id = `${conj}_${data}_${area}`;
+  const atual = (cache.passagem[id] && cache.passagem[id].r) || [];
+  const r = [...atual, rec].slice(-30);
+  cache.passagem[id] = { r, loaded: true }; changed();
+  return track(setDoc(doc(db, 'passagem', id), { conj, area, data, r, por: me.uid, em: serverTimestamp() }));
+}
 // Gestão › Minha agenda (agenda/{id}, campo uid = dono; contas/agenda.js). Lê os itens da própria pessoa e as anotações
 // compartilhadas com ela (comp contém o uid dela), quando a tela abre; as regras do banco recusam o resto.
 let agSub = null, agCompSub = null, agUid = ''; cache.agenda = { d: {}, loaded: false }; cache.agendaComp = { d: {}, loaded: false };
@@ -1100,6 +1115,7 @@ let procSub = null, rotSub = null; cache.proc = { cfg: null, docs: {}, loaded: f
 // e os dados de uma pessoa (ponto, atestados) ficavam na memória quando outra entrava no mesmo aparelho.
 function pararTelas() {
   const fechar = f => { if (f && f !== parada) { try { f(); } catch (e) { /* já fechado */ } } };
+  passSubs.forEach(fechar); passSubs.clear(); cache.passagem = {};
   fechar(medCfgSub); medCfgSub = null; delete cache.medCfg;
   for (const m of [mfSubs, pmSubs, pontoSubs, plSubs, emSubs]) { m.forEach(fechar); m.clear(); } mfLidos.clear();
   Object.assign(cache, { medFech: {}, pontoMed: {}, ponto: {}, pontoLider: {}, escmes: {}, escmesAprov: { loaded: false, l: [] } });

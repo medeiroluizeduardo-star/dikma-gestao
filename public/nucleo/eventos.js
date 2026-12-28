@@ -22,6 +22,7 @@ import { ocorrOpc, salvarJus, horarioHE, heCfg, editaHeCfg } from '../telas/hora
 import { problemaSenha, senhaAleatoria } from '../contas/senha.js';
 import { AV, modulo } from './modulos.js';
 import { velocidadeSheet } from '../ui/velocidade.js';
+import { abrirAjuda } from '../ui/ajuda.js';
 import { competenciaDe } from '../contas/planilhas-adm.js';
 // Telas de configuração (config.js): chegam quando a tela é aberta; os botões abaixo só existem nessas telas.
 const CF = () => modulo('CF');
@@ -56,6 +57,7 @@ acoes.hoje = (t, d) => { UI.ini = CUR_WEEK; UI.mes = CUR_MONTH; UI.dia = null; r
 acoes.filtros = (t, d) => { filtroSheet(); };
 acoes.modsheet = (t, d) => { modSheet(); };
 acoes.busca = (t, d) => { abrirBusca(); };
+acoes.ajuda = (t, d) => { const v = VIEWS.find(x => x.id === d.aba); abrirAjuda(d.aba, v ? v.nome : 'Ajuda'); };
 acoes.more = (t, d) => { UI.more = +d.n; render(); };
 acoes.cancel = (t, d) => { UI.confirm = null; render(); };
 acoes.print = (t, d) => { window.print(); };

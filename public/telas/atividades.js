@@ -1,6 +1,7 @@
 // Telas de Atividades: Painel, Aprovação, Etiquetas QR, Programação, Pendências e Folha do líder.
 import { motivoBase } from '../contas/justificativa.js';
 import { textoFP } from '../contas/fora-prog.js';
+import { esquecidas, ESQUECIDA_VEZES } from '../contas/hoje.js';
 import { SETS, AREA_S, DAYS, DL, pd, add, ddmm, weeksOfMonth, weekLabel, monthLabel, addMonth } from '../contas/cal.js';
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import * as M from '../ui/movimento.js';
@@ -315,6 +316,9 @@ export function vPend() {
   if (myAreas().length > 1) h += `<div class="filters">${selMinhaArea('fArea')}</div>`;
   if (!myArea()) h += `<div class="filters"><label class="sel"><span>Área</span><select class="in" id="fArea"><option value="TODAS">Todas as áreas</option>${AREAS.map(a => `<option value="${a}" ${a === UI.area ? 'selected' : ''}>${AREA_S[a]}</option>`).join('')}</select></label></div>`;
   h += `<div class="mini"><div><b class="num" style="color:var(--st-atr)">${at.length}</b><span>Atrasadas</span></div><div><b class="num">${lista.length}</b><span>Rotas com atraso</span></div><div><b class="num">${at.filter(x => x.dt >= add(TODAY, -7)).length}</b><span>Últimos 7 dias</span></div><div><b class="num">${at.length ? ddmm(at[0].dt) : '—'}</b><span>Mais antiga</span></div></div><p class="muted small m0">Considera os últimos 60 dias (a mesma conta do menu). Sem apontamento, a atividade conta como atrasada; marque o que foi feito ou justifique o que não foi.</p>`;
+  // Esquecidas: o mesmo local "não feito" ou sem apontar nas últimas 3 vezes em que estava programado (contas/hoje.js).
+  { const esq = esquecidas(DB.cache.semanas, { areas: area && area !== 'TODAS' ? [area] : null, hoje: TODAY });
+    if (esq.length) h += `<div class="card"><header><h2>Esquecidas · ${ESQUECIDA_VEZES} vezes seguidas sem fazer (${esq.length})</h2><p>O mesmo local e atividade ficou não realizado ou sem apontar nas últimas ${ESQUECIDA_VEZES} vezes em que estava programado. O supervisor recebe aviso às 8h.</p></header><div class="tw"><table><thead><tr><th>Rota</th><th>Local · atividade</th><th>Dias</th></tr></thead><tbody>${esq.slice(0, 40).map(e => { const p = PL.get(e.pid) || {}; return `<tr><td>${esc(title(p.rota || '—'))}${area === 'TODAS' ? ` <span class="muted small">${esc(AREA_S[e.area] || e.area)}</span>` : ''}</td><td>${p.local ? esc(p.local) + ' · ' : ''}${esc(p.ativ || e.pid)}</td><td class="num small">${e.dts.map(ddmm).join(', ')}</td></tr>`; }).join('')}</tbody></table></div></div>`; }
   if (!at.length) h += '<div class="card"><div class="empty ok">Tudo apontado. Nenhuma atividade atrasada.</div></div>';
   h += '<div class="grid2"><div class="stackcol">';
   for (const [key, xs] of lista.slice(0, 12)) {

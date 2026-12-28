@@ -275,6 +275,10 @@ export function escMesAprovadasWatch() { cache.escmesAprov = { loaded: true, l: 
   ].map(o => [o.id, o])) };
   cache.agendaComp = { loaded: true, d: { agc1: it('agc1', { uid: 'outro', donoNome: 'Coordenação (exemplo)', tipo: 'nota', titulo: 'Pauta da reunião de sexta', texto: 'Resultados da semana, férias e OMs abertas.', compL: ['demo'] }) } }; }
 // Na demonstração, os itens de exemplo valem para quem estiver entrando (uid '*').
+// Passagem de turno (demonstração): fica só na memória.
+cache.passagem = {};
+export function passagemWatch(conj, data, area) { const id = `${conj}_${data}_${area}`; if (!cache.passagem[id]) cache.passagem[id] = { r: [], loaded: true }; }
+export function passagemAdd(conj, data, area, rec) { const id = `${conj}_${data}_${area}`; const r = [...((cache.passagem[id] || {}).r || []), rec].slice(-30); cache.passagem[id] = { r, loaded: true }; changed(); return Promise.resolve(); }
 export function agendaWatch() { /* tudo já está em memória */ }
 let agN = 0;
 export const agendaNovoId = () => 'ag' + Date.now().toString(36) + (agN++);
@@ -885,6 +889,8 @@ async function carregarE(salvo) {
   e.cad = { ...e.cad, operadores: (e.cad.operadores || []).filter(o => !/^SITUA[ÇC][ÃA]O:/i.test(o.nome || '')) };
   // Demonstração: cada equipamento trabalha sempre no mesmo local (área das Atividades), para a frota por área ter o que mostrar.
   { const h = t => [...t].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7); for (const l of e.lanc) if (!l.setor) { const as = SETS[/BATERIA/i.test(l.area || '') ? 'bateria' : 'patio'].areas; l.setor = as[h(l.eq) % as.length]; } }
+  // Demonstração: os 3 primeiros equipamentos com revisão a cada 250, 120 e 60 h, desde o começo dos lançamentos.
+  { const d0 = e.lanc.map(l => l.data).sort()[0] || ''; e.cad = { ...e.cad, frota: (e.cad.frota || []).map((f, i) => (i < 3 ? { ...f, rev: { cada: [250, 120, 60][i], em: d0 } } : f)) }; }
   cache.e = { loaded: true, ...e, meses: new Set([...e.lanc.map(x => x.mes), new Date().toISOString().slice(0, 7)]) };
 }
 const ech = () => { cache.eVersao++; changed(); };

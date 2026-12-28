@@ -367,6 +367,16 @@ service cloud.firestore {
     match /efetivoDia/{id} { allow read: if leCj('patio') || acAdm(); allow create, update: if efOk(id) && efPode('patio'); allow delete: if admin(); }
     match /b_efetivoDia/{id} { allow read: if leCj('bateria') || acAdm(); allow create, update: if efOk(id) && efPode('bateria'); allow delete: if admin(); }
     match /s_efetivoDia/{id} { allow read: if leCj('sinter') || acAdm(); allow create, update: if efOk(id) && efPode('sinter'); allow delete: if admin(); }
+    // Passagem de turno (28/12/2026; telas/meu-turno.js): recados do líder para o próximo turno, um documento por
+    // conjunto, dia e área ({conj}_{AAAA-MM-DD}_{ÁREA}). Lê quem lê o conjunto; grava quem aponta na área (até 30 recados).
+    function passOk(id, e) { let d = request.resource.data;
+      return d.keys().hasOnly(['conj', 'area', 'data', 'r', 'por', 'em'])
+        && d.conj == e && d.area is string && d.data is string && d.data.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && id == e + '_' + d.data + '_' + d.area && d.r is list && d.r.size() <= 30
+        && d.por == request.auth.uid && d.em == request.time; }
+    match /passagem/{id} { allow read: if leCj(id.split('_')[0]) || acAdm();
+      allow create, update: if id.split('_')[0] in ['patio', 'bateria', 'sinter'] && passOk(id, id.split('_')[0]) && (admin() || apontaDa(request.resource.data.area, id.split('_')[0]));
+      allow delete: if admin(); }
     // Semanas: ft = fotos por célula; qz = queda zero; ml = melhorias; fp = fora da programação. Apagar: só o administrador.
     match /semanas/{id} { allow read: if leCj('patio'); allow create: if sisGrava('patio') && marcaOk(); allow update: if semAltera('patio'); allow delete: if admin(); }
     match /b_semanas/{id} { allow read: if leCj('bateria'); allow create: if sisGrava('bateria') && marcaOk(); allow update: if semAltera('bateria'); allow delete: if admin(); }
