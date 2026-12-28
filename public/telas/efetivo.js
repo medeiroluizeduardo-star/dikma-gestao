@@ -141,7 +141,7 @@ export function lancarEfetivo(key) {
   if (cobre) extras.push({ t: `Deixar de cobrir ${nomeDe(cobre)}`, v: 'sairCob', ic: `<span class="opt-ic">${I.swap}</span>` });
   if (!sx.auto && (sx.v === 'ATR' || sx.v === 'SA') && info.jus && info.jus.cod === sx.v && info.jus.at) extras.unshift({ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` });
   // Atestado: o líder só marca AT; o documento (foto, dias) o RH lança em Atestados e declarações. Aqui só "Ver" quando já tem.
-  if (!sx.auto && sx.v === 'AT') { const j = info.jus && info.jus.cod === 'AT' ? info.jus : null; if (j && j.at) extras.unshift({ t: sx.decl ? 'Ver a declaração' : 'Ver o atestado', d: `${textoJus({ mot: j.mot })}${j.dias > 1 ? ` · ${j.dias} dias` : ''} · detalhes e foto só com o RH`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }); }
+  if (!sx.auto && sx.v === 'AT') { const j = info.jus && info.jus.cod === 'AT' ? info.jus : null; if (j && j.at) extras.unshift({ t: sx.decl ? 'Ver a declaração' : 'Ver o atestado', d: `${textoJus({ mot: j.mot })}${j.dias > 1 ? ` · ${j.dias} dias` : ''} · detalhes e foto só com o RH`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }); else if (editaAdm(ME)) extras.unshift({ t: 'Lançar o atestado ou a declaração', d: 'Marcado sem o documento', v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }); }
   const k = (pd(dt).getDay() + 6) % 7; const domingo = add(dt, 6 - k);
   const depois = []; for (let i = 1; i <= 30; i++) depois.push(add(dt, i));
   // dias seguidos com o mesmo lançamento à mão ("Voltar ao automático" desfaz todos de uma vez)
@@ -160,6 +160,11 @@ export function lancarEfetivo(key) {
   const aviso = (nome, dias, mais = '') => `${curto(title(c.nome))}: ${nome.toLowerCase()}${dias.length > 1 ? ` em ${dias.length} dias` : ''}${mais}`;
   // Atestado: um toque marca AT neste dia, sem pedir nada. O RH lança o documento (foto, dias) em Atestados e declarações.
   const atestado = () => {
+    // RH · Administrativo e administrador: já lança o documento (tipo, dias, foto) e grava os dias de uma vez.
+    if (editaAdm(ME)) return abrirAtestado({ c, conj: SK, dt, rh: true, titulo: 'Lançar atestado ou declaração', aoSalvar: (x, it) => {
+      const dias = diasAt(it); const { desfazer } = aplicar('AT', dias); salvarJusAt(c, dias, x); fimToque();
+      toast(`${curto(title(c.nome))}: ${ehDecl(x.tipo) ? 'declaração' : 'atestado'} em ${dias.length > 1 ? dias.length + ' dias' : ddmm(dias[0])}`, { desfazer: () => { desfazer(); DB.atFotos(x.id, true).then(l => DB.atApagar(x.id, l.map(f => f.id))).catch(() => {}); } });
+    } });
     const ja = info.jus && info.jus.cod === 'AT' && info.jus.at ? info.jus : null;
     const { desfazer } = aplicar('AT', [dt]); if (!ja) salvarJusAtSimples(c, [dt]); fimToque();
     toast(`${curto(title(c.nome))}: atestado em ${ddmm(dt)}`, { desfazer });

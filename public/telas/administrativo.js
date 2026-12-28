@@ -416,17 +416,12 @@ export function criarAdministrativo(X) {
       quem: chave && DB.admQuem ? DB.admQuem(conj, chave) : null,
       depois: datas.filter(x => x > dt), fim: { t: 'Até o fim da competência', v: datas[datas.length - 1] },
       jus: jAt0, he: heAt0, area: colabAt(conj, g, p).area, motivos: MOTIVOS_JUS, heOrig: HE_ORIG, motivosHE: MOTIVOS_HE, validar,
-      extras: !atual.auto && (atual.v === 'ATR' || atual.v === 'SA') && jAt && jAt.at ? [{ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` }] : !atual.auto && atual.v === 'AT' && jAt && jAt.at ? [{ t: atual.decl ? 'Ver a declaração' : 'Ver o atestado', d: `${textoJus({ mot: jAt.mot })}${jAt.dias > 1 ? ` · ${jAt.dias} dias` : ''}`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }] : [],
+      extras: !atual.auto && (atual.v === 'ATR' || atual.v === 'SA') && jAt && jAt.at ? [{ t: 'Ver a declaração', d: 'Foto ou PDF da declaração do atraso ou da saída', v: 'decl', ic: `<span class="opt-ic">${I.file}</span>` }] : !atual.auto && atual.v === 'AT' ? [jAt && jAt.at ? { t: atual.decl ? 'Ver a declaração' : 'Ver o atestado', d: `${textoJus({ mot: jAt.mot })}${jAt.dias > 1 ? ` · ${jAt.dias} dias` : ''}`, v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` } : { t: 'Lançar o atestado ou a declaração', d: 'Marcado pela Escala, ainda sem o documento', v: 'atest', ic: `<span class="opt-ic">${I.cam}</span>` }] : [],
       aoExtra: v => { if (v === 'atest') verAtestadoFreq(conj, comp, doc, g, p, dt, jAt); if (v === 'decl') verDeclaracao(colabAt(conj, g, p), conj, jAt, true); },
       aoDeclaracao: (cod, jus) => abrirAtestado({ c: colabAt(conj, g, p), conj, dt, decl: true, rh: true, aoSalvar: x => { const j = jusDe(conj, A().comps[conj + '|' + comp] || doc, p, dt); const base = j && j.cod === cod ? j : { ...jus, por: quem().uid, nomePor: quem().nome, em: new Date().toISOString() }; DB.admSetJus(conj, comp, p, dt, { ...base, at: x.id }); render(); toast('Declaração anexada'); } }),
-      // Atestado: um toque marca AT neste dia, sem pedir nada (como na Escala do dia). O documento (foto, dias) é
-      // lançado em RH › Atestados e declarações, que também marca os outros dias do atestado.
-      aoAtestado: lado => {
-        const ja = jAt0 && jAt0.cod === 'AT' && jAt0.at ? jAt0 : null; const desf = aplicar('AT', [dt]);
-        if (!ja) DB.admSetJus(conj, comp, p, dt, { cod: 'AT', por: quem().uid, nomePor: quem().nome, em: new Date().toISOString() });
-        render(); pulsar(); toast(aviso('AT', [dt]), { desfazer: desf });
-        if (validar && lado) validar.aoValidar(lado, {});
-      },
+      // Atestado ou declaração: a Frequência é do RH, então já abre o documento (tipo, dias, foto ou PDF) e grava tudo de
+      // uma vez: os dias, o tipo (declaração aparece como DC) e o atestado já conferido. Um lançamento só.
+      aoAtestado: lado => abrirAtestado({ c: colabAt(conj, g, p), conj, dt, rh: true, titulo: 'Lançar atestado ou declaração', aoSalvar: (x, it) => { aplicarAt(conj, comp, doc, g, p, dt, x, it, null, true); if (validar && lado) validar.aoValidar(lado, {}); } }),
       aoAuto: () => {
         const vai = lista => { const desf = aplicar('', lista); render(); pulsar(); toast(aviso('', lista), { desfazer: desf }); };
         if (!mesmoDepois.length) return vai([dt]);
