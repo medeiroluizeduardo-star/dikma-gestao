@@ -297,8 +297,8 @@ export async function start(callbacks) {
   cfg = await loadConfig();
   if (!cfg) { cb.onAuth({ status: 'noConfig' }); return; }
   const app = fbApp = initializeApp(cfg);
-  // App Check (nucleo/appcheck.js): só com chave e só no endereço oficial (no computador de teste não funciona).
-  if (CHAVE_SITE && /(^|\.)(web\.app|firebaseapp\.com)$/.test(location.hostname)) {
+  // App Check (nucleo/appcheck.js): só com chave e só no endereço oficial (no computador de teste e nas prévias dos PRs a chave não vale).
+  if (CHAVE_SITE && /^dikma-operacao\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) {
     try { initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(CHAVE_SITE), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check não ligou', e); }
   }
   auth = getAuth(app);
