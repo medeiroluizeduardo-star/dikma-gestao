@@ -30,6 +30,8 @@ const { getFirestore, FieldValue, FieldPath } = await import('firebase-admin/fir
 const { getMessaging } = await import('firebase-admin/messaging');
 initializeApp({ credential: cert(JSON.parse(sa)) });
 const db = getFirestore();
+// Conta as leituras de cada rodada (aparece no fim do registro da execução); não muda nada do que é lido.
+{ const { ligarMedidor } = await import('./medidor.mjs'); ligarMedidor(); }
 // Áreas criadas pela tela (config/areas): entram nas listas de áreas (lib/cal.mjs) antes de qualquer conta.
 { const { aplicarAreasExtras } = await import('./lib/cal.mjs'); const a = await db.doc('config/areas').get(); if (a.exists) aplicarAreasExtras(a.data()); }
 
