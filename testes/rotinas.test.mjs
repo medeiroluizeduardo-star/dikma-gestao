@@ -149,6 +149,47 @@ test('cópia de segurança e restauração: voltam os dados com os tipos certos,
   assert.throws(() => rodar('restaurar.mjs', { RESTAURAR_PASTA: pasta, RESTAURAR_COLECOES: 'historico' }), /Não estão nesta cópia/);
 });
 
+test('cópia semanal: histórico inteiro a cada 4 semanas e, nas outras, só o novo; a restauração não apaga com cópia parcial', async () => {
+  await limpar();
+  const dia = 864e5, agora = Date.now();
+  await db.doc('historico/velho').set({ at: Timestamp.fromMillis(agora - 40 * dia), t: 'velho', mod: 'rh' });
+  await db.doc('historico/recente').set({ at: Timestamp.fromMillis(agora - 2 * dia), t: 'recente', mod: 'rh' });
+  await db.doc('usuarios/u').set({ nome: 'x' }); await db.doc('config/sistema').set({ a: 1 }); await db.doc('gestao/colaboradores').set({ itens: [] });
+
+  // 1ª semanal: sem marca, copia o histórico inteiro e grava a marca
+  const p1 = path.join(tmp, 'hist1');
+  rodar('backup.mjs', { BACKUP_TIPO: 'semanal', BACKUP_PASTA: p1, GITHUB_RUN_ID: '111' });
+  const m1 = JSON.parse(fs.readFileSync(path.join(p1, 'manifesto.json'), 'utf8'));
+  assert.equal(m1.colecoes.historico.documentos, 2);
+  assert.ok(!m1.colecoes.historico.desde, 'inteiro');
+  const marca = (await db.doc('sistema/copiaHistorico').get()).data();
+  assert.equal(marca.run, '111');
+
+  // 2ª semanal (marca recente): só o que entrou desde a cópia inteira, com 1 dia de folga
+  await db.doc('sistema/copiaHistorico').set({ cheia: Timestamp.fromMillis(agora - 5 * dia), run: '111' });
+  const p2 = path.join(tmp, 'hist2');
+  const s2 = rodar('backup.mjs', { BACKUP_TIPO: 'semanal', BACKUP_PASTA: p2, GITHUB_RUN_ID: '222' });
+  const m2 = JSON.parse(fs.readFileSync(path.join(p2, 'manifesto.json'), 'utf8'));
+  assert.equal(m2.colecoes.historico.documentos, 1, 'só o recente');
+  assert.equal(m2.colecoes.historico.base, '111');
+  assert.ok(m2.colecoes.historico.desde);
+  assert.match(s2, /Histórico: só o que entrou desde/);
+  assert.equal((await db.doc('sistema/copiaHistorico').get()).get('run'), '111', 'parcial não troca a marca');
+
+  // restaurar com apagar a partir da parcial: não apaga o histórico velho
+  const r = rodar('restaurar.mjs', { RESTAURAR_PASTA: p2, RESTAURAR_COLECOES: 'historico', RESTAURAR_APAGAR: '1', RESTAURAR_APLICAR: '1' });
+  assert.match(r, /nada desta coleção será apagado/);
+  assert.ok((await db.doc('historico/velho').get()).exists);
+
+  // marca velha (mais de 28 dias): volta a copiar inteiro
+  await db.doc('sistema/copiaHistorico').set({ cheia: Timestamp.fromMillis(agora - 30 * dia), run: '111' });
+  const p3 = path.join(tmp, 'hist3');
+  rodar('backup.mjs', { BACKUP_TIPO: 'semanal', BACKUP_PASTA: p3, GITHUB_RUN_ID: '333' });
+  const m3 = JSON.parse(fs.readFileSync(path.join(p3, 'manifesto.json'), 'utf8'));
+  assert.equal(m3.colecoes.historico.documentos, 2);
+  assert.equal((await db.doc('sistema/copiaHistorico').get()).get('run'), '333');
+});
+
 test('cópia de segurança: o Meu painel entra com as subcoleções e volta pela restauração', async () => {
   await limpar();
   // painel/u1 sem campos (só subcoleções), painel/u2 com campos e subcoleção dentro de subcoleção

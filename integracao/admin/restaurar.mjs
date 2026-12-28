@@ -55,7 +55,10 @@ for (const c of colecoes) {
     if (!(id in copia)) { semCopia.push(id); continue; }
     if (id in atual && estavel(atual[id]) === estavel(copia[id])) iguais++; else gravar.push(id);
   }
-  const novos = apagar ? Object.keys(atual).filter(id => !(id in copia) && (!soDocs.size || soDocs.has(id))) : [];
+  // Cópia com só parte da coleção (histórico da semanal, ver backup.mjs): nunca apaga o que não está nela.
+  const parcial = Boolean(man.colecoes[c] && man.colecoes[c].desde);
+  if (parcial) console.log(`::warning::${c}: esta cópia tem só o que entrou desde ${man.colecoes[c].desde} (o inteiro está na cópia ${man.colecoes[c].base}); nada desta coleção será apagado.`);
+  const novos = apagar && !parcial ? Object.keys(atual).filter(id => !(id in copia) && (!soDocs.size || soDocs.has(id))) : [];
   const voltam = gravar.filter(id => !(id in atual)).length;
   linhas.push(`| ${c} | ${gravar.length - voltam} | ${voltam} | ${iguais} | ${apagar ? novos.length : '—'} |`);
   if (semCopia.length) console.log(`::warning::${c}: não estão na cópia: ${semCopia.join(', ')}`);
