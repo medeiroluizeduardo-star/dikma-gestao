@@ -28,7 +28,8 @@ test('Queda zero: lê o formulário (vírgula, linhas vazias, erros) e soma', ()
   assert.match(Q.calcQZ([{ e: 'pa', p: 'coque', q: '100000' }]).erro, /até/);
 });
 test('Queda zero: textos e registro da célula', () => {
-  assert.equal(Q.fmtT(18.0225), '18,023 t');
+  assert.equal(Q.fmtT(18.0225), '18,02 t');
+  assert.equal(Q.fmtT(7.2), '7,20 t');
   assert.equal(Q.fmtT(0.15), '0,15 t (150 kg)');
   assert.equal(Q.textoQZ({ i: [{ e: 'cacamba', p: 'coque', q: 2 }, { e: 'pa', p: 'carvao', q: 2.5 }], t: 18.0225 }), '2 × Caçamba de caminhão (coque) + 2,5 × Pá (carvão)');
   const doc = { qz: { 'REC-001|2': { i: [], t: 1 } } };
@@ -126,7 +127,7 @@ test('Queda da semana: a maior de cada área, ou a marcada pela liderança', () 
   assert.equal(Q.quedaDaSemanaQZ(sem, '2026-11-30', 'PRE')[0].key, 'Z|1|a', 'a marcada vale mesmo menor');
   assert.deepEqual(Q.semanasDoMesQZ('2026-12'), ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
   assert.deepEqual(Q.semanasDoMesQZ('2026-11'), ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
-  assert.match(Q.descricaoQZ(r[0], a => ({ REC: 'Recebimento' })[a]), /^Chuva em C5602 · 5 t · Recebimento/);
+  assert.match(Q.descricaoQZ(r[0], a => ({ REC: 'Recebimento' })[a]), /^Chuva em C5602 · 5,00 t · Recebimento/);
 });
 
 test('relatório fotográfico da queda zero: um registro por lançamento com foto, Queda da semana primeiro', () => {
@@ -140,7 +141,7 @@ test('relatório fotográfico da queda zero: um registro por lançamento com fot
   assert.equal(r.length, 2);
   assert.equal(r[0].local, 'BC211'); assert.equal(r[0].semana, true); assert.equal(r[0].t, 12); assert.equal(r[0].obs, 'Calha trocada');
   assert.equal(r[0].fotos.length, 1, 'foto fora do período não entra');
-  assert.ok(r[0].feitas.some(x => /Furo em calha/.test(x.ativ)) && r[0].feitas.some(x => /12 t/.test(x.ativ)));
+  assert.ok(r[0].feitas.some(x => /Furo em calha/.test(x.ativ)) && r[0].feitas.some(x => /12,00 t/.test(x.ativ)));
   assert.equal(r[1].semana, false); assert.equal(r[1].fotos.length, 2); assert.ok(r[1].feitas.some(x => x.ativ === 'Rota: Rota 1'));
   assert.equal(Q.registrosQZ(fotos, { [w.id]: w }, { de: '2026-11-30', ate: '2026-12-06', rotas: ['Rota 1'] }).length, 1);
   assert.equal(Q.registrosQZ(fotos, { [w.id]: w }, { de: '2026-11-30', ate: '2026-12-06', areas: ['BATERIA'] }).length, 0);
