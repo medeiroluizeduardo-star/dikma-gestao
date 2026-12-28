@@ -6,7 +6,7 @@
 import { corDosDias, diaInicial, proximoPendente, linhasDoDia, alertaDaGrade, pendencias, textoPendencias, gruposDif, diasProntos, diasConferidos, diasDaVista, alertasConj, ordenar, bloqueios, efetivoReal, fotoConj, difFoto, compararPlanilha, podeAcao, novoFech, passoAtual, NIVEL, ST_FECH } from '../contas/medicao-fechamento.js';
 import { indiceMes, criarGlosa } from '../contas/medicao-contrato.js';
 import { fmtNum, mesMais } from '../contas/contrato.js';
-import { serieIndice, previsaoMes, evolucaoMeses, tomPct } from '../contas/medicao-visao.js';
+import { serieIndice, previsaoMes, evolucaoMeses, tomPct, ondePerdemos } from '../contas/medicao-visao.js';
 import { diaSemCurto, today, add } from '../contas/cal.js';
 const ws = d => `<i class="cf-ws${/^(sáb|dom)$/.test(diaSemCurto(d)) ? ' fds' : ''}">${diaSemCurto(d)}</i>`;
 import { desligadoDe, escala, regimeDe, sitDiaK } from '../calc/presenca.js';
@@ -166,7 +166,11 @@ function vPainel() {
     const ant = antes.find(m => m.ym === mesMais(ym, -1)); const pAnt = ant && ant.por[x.k] ? ant.por[x.k].pct : null;
     const prv = st !== 'fechado' && ym === MES_HOJE ? previsaoMes({ pes: x.pes, dias: x.dias, resto: diasQueFaltam(ym), util }) : null;
     const prvH = prv ? `<p class="small m0 mm-prev">Previsão do fechamento: <span class="mdg-pct ${tomPct(prv.prev)}">${fmtNum(prv.prev)}%</span> <span class="muted">(se o resto do mês seguir os últimos 7 dias, ${fmtNum(prv.base)}%)</span>${prv.piores.length ? `. Onde mais falta: ${prv.piores.map(p0 => `${esc(p0.nome)} (${nd(p0.falta)} pessoa-dia)`).join(', ')}.` : '.'}</p>` : '';
-    return `<section class="mdc-conj"><h3 class="mdc-tit">Coqueria · ${NOME_CJ[x.k]}</h3>${ind}${grafIndice(serieIndice(x.pes, x.dias), ym, INDICE[x.k], pAnt)}${prvH}${res}</section>`;
+    // Onde estamos perdendo: as 5 funções com mais pessoa-dia faltando e as 5 causas de parada que mais viram glosa.
+    const op = ondePerdemos(x.pes, x.equ);
+    const lst = (l, un) => `<ol class="small m0">${l.map(i => `<li>${esc(i.nome)}: <b>${nd(i.perda)} ${un}</b>${i.eqs ? ` <span class="muted">(${i.eqs} equip.)</span>` : ''}</li>`).join('')}</ol>`;
+    const perdH = op.pessoas.length || op.equip.length ? `<div class="mm-perda grid2"><div><p class="small m0"><b>Onde estamos perdendo · pessoas</b></p>${op.pessoas.length ? lst(op.pessoas, 'pessoa-dia') : '<p class="muted small m0">Nenhuma função abaixo do previsto.</p>'}</div><div><p class="small m0"><b>Onde estamos perdendo · equipamentos (glosa)</b></p>${op.equip.length ? lst(op.equip, 'h') : '<p class="muted small m0">Nenhuma parada com glosa.</p>'}</div></div>` : '';
+    return `<section class="mdc-conj"><h3 class="mdc-tit">Coqueria · ${NOME_CJ[x.k]}</h3>${ind}${grafIndice(serieIndice(x.pes, x.dias), ym, INDICE[x.k], pAnt)}${prvH}${perdH}${res}</section>`;
   }).join('');
   // Totais (da foto, se fechada; senão, de agora) e comparação com a planilha oficial, recolhidos
   const ed = editaMedicao() && st !== 'fechado';

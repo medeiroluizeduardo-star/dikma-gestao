@@ -71,6 +71,10 @@ h1,h2,h3{margin:0;text-wrap:balance}
 main{min-width:0;padding-block:0 40px}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:12px 28px;display:flex;gap:10px 16px;align-items:center}
 .top h1{font-family:var(--f-display);font-size:var(--t-28);font-weight:700;letter-spacing:.01em;line-height:1;margin-right:auto}
+.top h1 .ajudabtn{display:inline-grid;place-items:center;width:22px;height:22px;margin-left:8px;vertical-align:middle;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink-3);font:600 var(--t-12)/1 var(--f-body);cursor:pointer;padding:0}
+.top h1 .ajudabtn:hover{color:var(--ink);border-color:var(--ink-3)}
+.sheet.ajuda p{margin:0 0 10px;line-height:1.45}
+.sheet.ajuda .ajuda-dica{background:var(--surface-2);border-radius:8px;padding:8px 10px}
 .top h1 small{display:block;font-family:var(--f-body);font-size:var(--t-12);font-weight:500;color:var(--ink-3);letter-spacing:.02em;margin-top:4px}
 .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sel{display:flex;flex-direction:column;gap:2px}
@@ -3104,3 +3108,15 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .cs-mural footer{margin-top:12px;border-top:1px solid #ddd;padding-top:8px;font-size:.85rem;color:#555}
 @media (max-width:600px){.cs-mural-l{columns:1}.cs-mural-top{grid-template-columns:1fr}}
 @media print{.cs-mural{border:0;max-width:none;padding:0}}
+
+.mm-perda{margin:10px 0;gap:12px}
+.mm-perda ol{padding-left:18px;margin-top:4px}
+.mt-botoes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.mt-bt{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;min-height:96px}
+.mt-bt svg{width:26px;height:26px;color:var(--accent,currentColor)}
+.mt-bt b{font-size:var(--t-16,16px)}
+.mt-bt small{color:var(--ink-3)}
+.mt-bt:hover{border-color:var(--ink-3)}
+@media (max-width:640px){.mt-botoes{grid-template-columns:1fr}.mt-bt{flex-direction:row;align-items:center;min-height:0;padding:12px 14px}.mt-bt small{margin-left:auto;text-align:right}}
+.mt-recados{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
+.mt-recados li{border-left:3px solid var(--line);padding:4px 10px}

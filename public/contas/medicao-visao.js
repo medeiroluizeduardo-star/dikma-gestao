@@ -79,3 +79,18 @@ export function vagasSemLancamento({ cfg, frota = [], lanc = [], dt, ks = ['pati
   }
   return out;
 }
+
+// Onde estamos perdendo (28/12/2026): os 5 maiores motivos de perda do mês, separados porque as unidades são diferentes.
+//   pessoas: funções com realizado abaixo do previsto (pessoa-dia que faltou) · equip: causas de parada que viram glosa (h).
+//   pes: gradePessoas(...) · equ: gradeEquipFrota(...) (lista[].causas = { causa: { h, desc } })
+export function ondePerdemos(pes, equ, n = 5) {
+  const pessoas = resumoFuncoes(pes).filter(f => f.falta < 0).map(f => ({ nome: f.nome, perda: r2(-f.falta) }))
+    .sort((a, b) => b.perda - a.perda).slice(0, n);
+  const porCausa = new Map();
+  for (const e of (equ && equ.lista) || []) for (const [causa, c] of Object.entries(e.causas || {})) {
+    if (!c || !c.desc || !(c.h > 0)) continue;
+    const x = porCausa.get(causa) || { nome: causa, perda: 0, eqs: new Set() }; x.perda = r2(x.perda + c.h); x.eqs.add(e.id); porCausa.set(causa, x);
+  }
+  const equip = [...porCausa.values()].map(x => ({ nome: x.nome, perda: x.perda, eqs: x.eqs.size })).sort((a, b) => b.perda - a.perda).slice(0, n);
+  return { pessoas, equip };
+}

@@ -242,3 +242,23 @@ export function conformidade(itens, lista) {
   const v = lista.map(([k]) => itens[k]).filter(x => x === 'C' || x === 'NC');
   return v.length ? v.filter(x => x === 'C').length / v.length : null;
 }
+
+// Revisão por horas de uso (28/12/2026): horas trabalhadas do equipamento desde a última revisão, somando os lançamentos
+// (janela do turno menos as paradas do mesmo dia e operador; fora de operação e em manutenção não contam).
+//   C = criarCalc(...) (janela, duracao) · lanc, par: os lançamentos e paradas que a tela já tem · desde: 'AAAA-MM-DD'
+export function horasDeUso(C, lanc, par, id, desde) {
+  const pk = new Map();
+  for (const p of par || []) { if (p.eq !== id || p.subst || (desde && p.data < desde)) continue; const k = p.data + '|' + p.op; pk.set(k, (pk.get(k) || 0) + C.duracao(p)); }
+  let h = 0;
+  for (const l of lanc || []) {
+    if (l.eq !== id || (desde && l.data < desde) || STATUS_FORA.includes(l.status)) continue;
+    h += Math.max(0, C.janela(l) - (pk.get(l.data + '|' + l.op) || 0));
+  }
+  return Math.round(h * 10) / 10;
+}
+// Situação da revisão: { feitas: horas desde a última, cada, falta, pct, tom: ok | atencao (90%) | critico (passou) }
+export function estadoRevisao(rev, horas) {
+  const cada = Number(rev && rev.cada) || 0; if (!cada) return null;
+  const pct = Math.round(horas / cada * 100);
+  return { feitas: horas, cada, falta: Math.round((cada - horas) * 10) / 10, pct, tom: horas >= cada ? 'critico' : pct >= 90 ? 'atencao' : 'ok' };
+}

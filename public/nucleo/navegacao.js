@@ -50,6 +50,8 @@ export const VIEWS = [
   // Histórico de alterações do gestor de cada módulo (só o do módulo dele); o administrador usa o da Administração (cfhist).
   { id: 'historico', nome: 'Registro de alterações', ic: 'relogio', grp: 'Conta', mod: 'all', fora: true, livre: true, req: () => veHistorico(ME) && !isAdmin() },
   // ---- Operação: o dia a dia no campo ----
+  // Meu turno (telas/meu-turno.js, 28/12/2026): entrada do líder e do supervisor (Chamada, Apontar, Pendências, resumo e passagem de turno).
+  { id: 'meuturno', nome: 'Meu turno', ic: 'presenca', grp: 'Atividades', mod: 'operacao', req: () => opSets() && ['lider', 'supervisor'].includes(perfil('operacao')), conj: true },
   { id: 'apontar', nome: 'Apontar', ic: 'apontar', grp: 'Atividades', mod: 'operacao', req: opSets, filtros: 'ms', conj: true },
   { id: 'aprovar', nome: 'Aprovação', ic: 'carimbo', grp: 'Atividades', mod: 'operacao', req: () => opSets() && acompanha('operacao'), mesDados: true, conj: true },
   { id: 'pend', nome: 'Pendências', ic: 'pend', grp: 'Atividades', mod: 'operacao', req: opSets, conj: true },
@@ -309,7 +311,7 @@ export const aba = id => VIEWS.find(v => v.id === id) || {};
 export const filtrosDe = id => { const f = aba(id).filtros || ''; return { mes: f.includes('m'), semana: f.includes('s'), area: f.includes('a') }; };
 // Barra de baixo (celular): até 4 atalhos do módulo + Mais, na ordem de uso. Nome e ícone são os do menu lateral.
 const BARRA = {
-  operacao: () => (aprovador() && !isAdmin() ? ['apontar', 'aprovar', 'pend', 'esdia', 'elanc'] : ['apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
+  operacao: () => (aprovador() && !isAdmin() ? ['meuturno', 'apontar', 'aprovar', 'pend', 'esdia', 'elanc'] : ['meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
   gestao: () => ['esmes', 'gcolab', 'esdim', 'gagenda', 'eaval'],
   seguranca: () => ['sespainel', 'sesacoes', 'sescam', 'sganom', 'sginter', 'sginsp', 'sgcartao', 'sgtrein'],
   rh: () => ['rcolab', 'rferias', 'afreq'],

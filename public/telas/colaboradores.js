@@ -16,8 +16,8 @@ import { AREA_GERAL, ehAreaAtiv } from '../contas/pessoas.js';
 import { criarLiderancaDaFicha } from '../contas/folha-ficha.js';
 import { cadastrosDuplicados } from '../contas/duplicados.js';
 import { indiceFeriasPessoa, situacaoPeriodo, resumoFeriasPessoa, deFeriasHoje, feriasEmBreve, limiteProximo, feriasSemCadastro } from '../contas/ferias.js';
-import { UNIDADES, unidadeDe, cadastroFalta, cadastroFaltaObrig, CAMPOS_CADASTRO, experiencia, experienciaVence, desligadoNoMes, admitidoNoMes, linhaDoTempo } from '../contas/colab-rh.js';
-import { abas, dados, etiqueta, tabela, vazio, carregando, botaoAcao } from '../ui/padrao.js';
+import { UNIDADES, unidadeDe, cadastroFalta, cadastroFaltaObrig, CAMPOS_CADASTRO, experiencia, experienciaVence, desligadoNoMes, admitidoNoMes, linhaDoTempo, vencimentosRH, VENC_TIPO } from '../contas/colab-rh.js';
+import { abas, dados, etiqueta, tabela, vazio, carregando, botaoAcao, recolhido } from '../ui/padrao.js';
 import { acoes } from '../nucleo/acoes.js';
 import { I } from '../ui/icones.js';
 import { formSheet, toast } from '../ui/janelas.js';
@@ -138,7 +138,10 @@ function vLista() {
   const cards = [['ativos', 'Ativos', nf('ativos'), ''], ['exp', 'Em experiência', nExp, nVence ? `${nVence} vence${nVence > 1 ? 'm' : ''} em 15 dias` : ''], ['incompleto', 'Cadastro incompleto', nf('incompleto'), ''], ['deslMes', 'Desligados no mês', nf('deslMes'), `${nf('admMes')} admitido${nf('admMes') === 1 ? '' : 's'} no mês`]];
   const painel = `<div class="co-cards" role="group" aria-label="Quadro de pessoas">${cards.map(([k, t, v, d]) => `<button type="button" class="co-card${f[0] === k ? ' on' : ''}${k === 'incompleto' && v ? ' alerta' : ''}" data-act="coCard" data-f="${k}" aria-pressed="${f[0] === k}"><span class="co-card-t">${t}</span><b class="num">${v}</b>${d ? `<span class="co-card-d">${d}</span>` : ''}</button>`).join('')}</div>`;
   const expL = !framed && l.length ? `<button class="btn" data-act="coExpLista" title="A lista como está na tela (filtros e busca)">${I.dl} Exportar lista</button>` : '';
-  let h = `${vAjustesEscala()}${painel}<div class="card"><div class="body stackcol">${filtros}${botoes}${expL ? `<div class="row-gap">${expL}</div>` : ''}</div></div>`;
+  // Vencimentos dos próximos 30 dias (experiência e férias), numa lista por data; recolhido para não empurrar a lista.
+  const venc = ferPronto() ? vencimentosRH(lista(), feriasDe, TODAY) : [];
+  const vencH = venc.length ? recolhido(`Vencimentos dos próximos 30 dias (${venc.length})`, `<ul class="co-venc small">${venc.slice(0, 80).map(v => `<li><b class="num">${esc(dBR(v.dt))}</b> · ${esc(VENC_TIPO[v.tipo])} · <button type="button" class="btn ghost link" data-act="coFicha" data-mat="${esc(v.c.mat)}">${esc(title(v.c.nome))}</button></li>`).join('')}</ul>${venc.length > 80 ? `<p class="muted small">Mais ${venc.length - 80}.</p>` : ''}`) : '';
+  let h = `${vAjustesEscala()}${painel}${vencH}<div class="card"><div class="body stackcol">${filtros}${botoes}${expL ? `<div class="row-gap">${expL}</div>` : ''}</div></div>`;
   const D = dups();
   if (D.length && f[0] === 'dup') h += `<div class="aviso"><b>Cadastro repetido</b>: a mesma pessoa aparece duas vezes na Frequência. Abra a ficha certa e corrija a matrícula (ou desligue a ficha repetida). A troca de letra e de escala também é feita aqui, na ficha.<ul class="m0">${D.map(d => `<li>${d.mats.filter(Boolean).map(m => `<button type="button" class="btn ghost link" data-act="coFicha" data-mat="${esc(m)}">${esc(title(d.nome))} · ${esc(m)}</button>`).join(' · ') || esc(title(d.nome))}: ${esc(d.motivo)}</li>`).join('')}</ul></div>`;
   else if (D.length) h += `<div class="aviso">${D.length} ${D.length === 1 ? 'cadastro repetido' : 'cadastros repetidos'} (a pessoa aparece duas vezes na Frequência). <button type="button" class="btn sm" data-act="irDuplicados">Ver e corrigir</button></div>`;

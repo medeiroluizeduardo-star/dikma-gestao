@@ -2705,3 +2705,21 @@ test('Cartão único (cartaoidx): lê pela chave exata, ninguém lista; grava qu
   await assertFails(getDocs(collection(db(null), 'cartaoidx')), 'ninguém lista (sem login)');
   await assertFails(getDocs(collection(db('admin'), 'cartaoidx')), 'nem o administrador');
 });
+
+test('Passagem de turno: quem aponta na área deixa recado; quem lê o conjunto lê; ninguém grava em nome de outro', async () => {
+  const D = '2026-12-28';
+  const pass = (uid, area, conj = 'patio', extra = {}) => ({ conj, area, data: D, r: [{ t: 'Correia parada', n: uid, h: '17:50', p: 'D' }], por: uid, em: serverTimestamp(), ...extra });
+  const ref = (u, area, conj = 'patio') => doc(db(u), 'passagem', `${conj}_${D}_${area}`);
+  await assertSucceeds(setDoc(ref('liderRec', 'RECEBIMENTO'), pass('liderRec', 'RECEBIMENTO')), 'líder na área dele');
+  await assertSucceeds(getDoc(ref('liderPrep', 'RECEBIMENTO')), 'outro líder do Pátio lê');
+  await assertSucceeds(getDoc(ref('liderRec', 'PREPARAÇÃO')), 'lê documento que ainda não existe');
+  await assertFails(setDoc(ref('liderRec', 'PREPARAÇÃO'), pass('liderRec', 'PREPARAÇÃO')), 'líder em outra área');
+  await assertFails(setDoc(ref('liderRec', 'RECEBIMENTO'), pass('liderPrep', 'RECEBIMENTO')), 'em nome de outra pessoa');
+  await assertFails(setDoc(doc(db('liderRec'), 'passagem', `patio_${D}_PREPARAÇÃO`), pass('liderRec', 'RECEBIMENTO')), 'id de outra área');
+  await assertFails(setDoc(ref('liderRec', 'RECEBIMENTO'), pass('liderRec', 'RECEBIMENTO', 'patio', { extra: 1 })), 'campo a mais');
+  await assertFails(setDoc(ref('liderRec', 'RECEBIMENTO'), pass('liderRec', 'RECEBIMENTO', 'patio', { r: Array.from({ length: 31 }, () => ({ t: 'x' })) })), 'mais de 30 recados');
+  await assertFails(setDoc(ref('liderRec', 'BATERIA 1', 'bateria'), pass('liderRec', 'BATERIA 1', 'bateria')), 'sem a Bateria');
+  await assertSucceeds(setDoc(ref('supBat', 'BATERIA 1', 'bateria'), pass('supBat', 'BATERIA 1', 'bateria')), 'supervisor da Bateria');
+  await assertFails(getDoc(ref('liderRec', 'BATERIA 1', 'bateria')), 'quem não lê a Bateria não lê');
+  await assertFails(deleteDoc(ref('liderRec', 'RECEBIMENTO')), 'só o administrador apaga');
+});

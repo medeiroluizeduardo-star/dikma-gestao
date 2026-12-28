@@ -225,3 +225,17 @@ export function removerCobertura(ausId, dt) {
 export const areasSitDe = k => { const p = perfil('operacao'); if (!ME || !setsDe(ME, 'operacao').includes(k) || !podeItem('i_efetivo', 'operacao') || !['admin', 'gestor', 'coordenador', 'supervisor', 'lider'].includes(p)) return []; if (p === 'admin' || ['gestor', 'coordenador'].includes(p)) return SETS[k].areas; return areasDoCadastro(ME, p === 'supervisor').filter(a => SETS[k].areas.includes(a)); };
 export const colabsDoSet = k => Object.values((DB.dados(k) || {}).colabs || {}).flat();
 export const sitDoSet = (k, key) => { const m = key.split('|')[1].slice(0, 7); return (((DB.dados(k) || {}).sitByMonth || {})[m] || {})[key]; };
+
+// Faltas e atestados que se repetem (28/12/2026): conta FT e AT lançados nos últimos N dias, só nos meses que a tela
+// já carregou (não lê nada a mais do banco). Liga a ficha (matrícula) à pessoa das Atividades pela matrícula.
+export const AUS_REPETE = { dias: 60, min: 3, cods: ['FT', 'AT'] };
+let AUSi = null, AUSk = null;
+export function ausenciasRecentes(mat) {
+  const m = mat ? String(mat) : ''; if (!m) return 0;
+  const hoje = today();
+  if (AUSk !== COLABS || !AUSi || AUSi.dia !== hoje) { AUSi = { dia: hoje, por: new Map(COLABS.filter(c => c.mat).map(c => [String(c.mat), c])) }; AUSk = COLABS; }
+  const c = AUSi.por.get(m); let n = 0;
+  if (c) for (let i = 0; i < AUS_REPETE.dias; i++) { const dt = add(hoje, -i); if (AUS_REPETE.cods.includes(DB.sit(c.id + '|' + dt))) n++; }
+  return n;
+}
+export const ausRepete = mat => ausenciasRecentes(mat) >= AUS_REPETE.min;

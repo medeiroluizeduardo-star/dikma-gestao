@@ -1,6 +1,7 @@
 // Dikma Gestão — contas do cadastro do RH (sem tela), usadas por RH › Colaboradores (telas/colaboradores.js):
 // unidade (Coqueria, Sinter, Alto Forno), cadastro completo, prazos da experiência (45 + 45 dias), desligamento com
 // motivo e a linha do tempo da ficha (montada do que já existe: admissão, trocas de turma, férias e desligamento).
+import { resumoFeriasPessoa } from './ferias.js';
 
 export const UNIDADES = ['Coqueria', 'Sinter', 'Alto Forno'];
 const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
@@ -62,4 +63,22 @@ export function linhaDoTempo(c, ferias = [], hoje = '') {
   for (const f of ferias) if (f.inicio && !f.apagado && (!hoje || f.inicio <= hoje)) ev.push({ data: f.inicio, t: 'Férias', d: `${f.dias || ''} dias${f.retorno ? ', volta ' + f.retorno.slice(8, 10) + '/' + f.retorno.slice(5, 7) : ''}` });
   if (c.dem) ev.push({ data: c.dem, t: 'Desligamento', d: c.demMot || '' });
   return ev.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+}
+
+// Vencimentos do RH (28/12/2026): o que vence de hoje até N dias, numa lista por data. Fim do 1º e do 2º período de
+// experiência, início e volta das férias marcadas e a data limite de quem ainda não marcou as férias.
+//   pessoas: fichas (adm, dem, nome, mat) · periodosDe(c) → períodos de férias da pessoa ({ inicio, termino, limite })
+// Devolve [{ dt, tipo, c }] em ordem de data. tipo: exp1 | exp2 | ferIni | ferFim | ferLim
+export const VENC_TIPO = { exp1: 'Fim do 1º período de experiência (45 dias)', exp2: 'Fim da experiência (90 dias)', ferIni: 'Começa as férias', ferFim: 'Volta das férias', ferLim: 'Data limite para marcar as férias' };
+export function vencimentosRH(pessoas, periodosDe, hoje, n = 30) {
+  const ate = somar(hoje, n); const out = []; const dentro = dt => dt && dt >= hoje && dt <= ate;
+  for (const c of pessoas || []) {
+    if (!c || (c.dem && c.dem <= hoje)) continue;
+    const e = experiencia(c, hoje);
+    if (e) { if (dentro(e.fim1)) out.push({ dt: e.fim1, tipo: 'exp1', c }); if (dentro(e.fim2)) out.push({ dt: e.fim2, tipo: 'exp2', c }); }
+    const ps = (periodosDe && periodosDe(c)) || [];
+    for (const f of ps) { if (dentro(f.inicio)) out.push({ dt: f.inicio, tipo: 'ferIni', c }); if (f.termino && dentro(somar(f.termino, 1))) out.push({ dt: somar(f.termino, 1), tipo: 'ferFim', c }); }
+    const r = resumoFeriasPessoa(ps, hoje); if (dentro(r.limite)) out.push({ dt: r.limite, tipo: 'ferLim', c });
+  }
+  return out.sort((a, b) => (a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : String(a.c.nome).localeCompare(String(b.c.nome))));
 }

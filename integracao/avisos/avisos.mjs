@@ -161,6 +161,10 @@ for (const k of Object.keys(sets)) { const S = sets[k]; S.sitDe = sitEscala(key 
     S.pontoDifs = difsLider(pessoas, pl, { sitDe: (c, dt) => ({ v: sitDe(c, dt) || 'P', auto: true }), pode: (c, dt) => !S.ef[`${dt}_${c.area}`] || S.ef[`${dt}_${c.area}`].st !== 'validado', resposta: ch => pt[ch] || null, hoje })
       .map(x => ({ area: x.c.area, dt: x.dt, resp: !!x.resp }));
   } }
+// Cota do banco (aviso 16): soma do que os aparelhos já mandaram hoje para leituras/{hoje}. 1 leitura por rodada, e só se
+// algum administrador tem aviso ligado neste aparelho.
+let cota = null;
+if (comToken.some(uid => ehAdminU(usuarios[uid]))) { const l = (await db.doc(`leituras/${hoje}`).get()).data(); if (l && l.c) cota = { total: Object.values(l.c).reduce((n, v) => n + (Number(v) || 0), 0) }; }
 const estadoRef = db.doc('avisos_enviados/estado');
 const enviados = ((await estadoRef.get()).data() || {}).enviados || {};
 // Processos e rotina (Administração): só nas horas dos avisos (7h e 16h), em dia útil, para quem cuida da rotina
@@ -244,7 +248,7 @@ let eqOntem = null;
     const { STATUS_HE } = await import('./lib/eqcalc.mjs');
     eqOntem = { dt, cfg: cfgMed, frota, lanc, statusHE: STATUS_HE };
   } }
-const { msgs, marcar } = planejar({ eqOntem, avisosCfg, usuarios, avisos, paradas, ocorr, sets, enviados, painel, seg: { anom: segAnom }, treinos, oms, omsProx, oms7, omsCfg, agenda, atestados, atCfg, reconh, agora: new Date() });
+const { msgs, marcar } = planejar({ eqOntem, avisosCfg, usuarios, avisos, paradas, ocorr, sets, enviados, painel, seg: { anom: segAnom }, treinos, oms, omsProx, oms7, omsCfg, agenda, atestados, atCfg, reconh, cota, agora: new Date() });
 console.log(`${msgs.length} aviso(s) para enviar · ${marcar.length} marca(s) nova(s).`);
 // Repositório público: a página da execução é aberta a todos, então sem nome de pessoa nem texto do aviso.
 { const porTitulo = {}; msgs.forEach(m => { porTitulo[m.titulo] = (porTitulo[m.titulo] || 0) + 1; }); Object.entries(porTitulo).forEach(([t, n]) => console.log(`→ ${n}× ${t}`)); }
