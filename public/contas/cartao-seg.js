@@ -5,7 +5,7 @@
 // - Cada colaborador tem UM cartão: o mesmo crachá com QR do Pré-uso (crachas/{código}), agora para todos. O código é
 //   secreto (12 letras, não é a matrícula). O QR leva ao site com ?pu=CÓDIGO.
 // - Sem login (no celular da própria pessoa) o QR abre "Meu cartão de segurança": na 1ª vez a pessoa cria uma senha de
-//   4 números; depois registra Interação, Anomalia, Cartão Amarelo ou "Eu vi você fazendo certo" (lendo o QR do cartão
+//   6 números (até 28/12/2026 eram 4); depois registra Interação, Anomalia, Cartão Amarelo ou "Eu vi você fazendo certo" (lendo o QR do cartão
 //   do colega, para não precisar de lista de nomes aberta).
 // - Nada entra direto nos números oficiais: tudo vira um rascunho na caixa de entrada (SESMT e Segurança › Cartão de
 //   segurança). O técnico de segurança ou o supervisor da área confere: a interação, a anomalia e o Cartão Amarelo viram
@@ -35,15 +35,25 @@ const texto = (s, n) => String(s == null ? '' : s).replace(/\r/g, '').trim().sli
 export const codigoOk = c => typeof c === 'string' && /^[a-z2-9]{12}$/.test(c);
 export const primeiroNome = n => (String(n || '').trim().split(/\s+/)[0] || '').slice(0, LIM.nome);
 
-// Senha de 4 números. Recusa as fáceis de adivinhar (todos iguais e sequências).
-const FACEIS = new Set(['0123', '1234', '2345', '3456', '4567', '5678', '6789', '9876', '8765', '7654', '6543', '5432', '4321', '3210']);
+// Senha de 6 números (desde 28/12/2026; quem tem a antiga de 4 troca no próximo uso). Recusa as fáceis de adivinhar.
+export const DIGITOS = 6;
+const FACEIS = new Set(['012345', '123456', '234567', '345678', '456789', '987654', '876543', '765432', '654321', '543210', '123123', '112233', '121212', '102030', '123321', '147258', '159753', '696969', '101010', '202020']);
+// '' quando serve; senão, a mensagem. p2 = a repetição (na criação).
 export function conferirSenha(p, p2) {
   const s = String(p == null ? '' : p).trim();
-  if (!/^\d{4}$/.test(s)) return 'A senha tem 4 números.';
-  if (/^(\d)\1{3}$/.test(s) || FACEIS.has(s)) return 'Essa senha é fácil de adivinhar. Escolha outra.';
+  if (!/^\d{6}$/.test(s)) return 'A senha tem 6 números.';
+  if (/^(\d)\1{5}$/.test(s) || FACEIS.has(s) || /^(\d\d)\1\1$/.test(s) || /^(\d{3})\1$/.test(s)) return 'Essa senha é fácil de adivinhar. Escolha outra.';
   if (p2 !== undefined && String(p2).trim() !== s) return 'As duas senhas não são iguais.';
   return '';
 }
+// Tentativas de senha por cartão: no máximo LIM_TENT por dia, uma a cada ESPERA_TENT segundos (o banco confere).
+export const LIM_TENT = 20, ESPERA_TENT = 10;
+// Próxima contagem do dia: t = { n, dia } lido de segtent (ou null); dia = número do dia (UTC).
+export const proxTent = (t, dia) => (t && t.dia === dia ? (t.n || 0) + 1 : 1);
+export const diaUTC = (ms = Date.now()) => Math.floor(ms / 86400000);
+// Segredo da sessão do cartão: fica só no celular; o banco guarda o resumo (SHA-256).
+export function novoSegredo() { const b = new Uint8Array(20); globalThis.crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
+export async function sha256Hex(t) { const b = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(t))); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 // SHA-256 de "código:senha" em hexadecimal (o banco guarda só isso; a senha não sai do aparelho).
 export async function hashSenha(cod, pin) {
   const b = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${cod}:${String(pin).trim()}`));

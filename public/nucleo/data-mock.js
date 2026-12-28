@@ -6,7 +6,7 @@ import { prepararImportacao, juntarFolha } from '../contas/planilhas-adm.js';
 import { codLider, matsPorNome, matDaPessoa, pontoParaMedicao } from '../contas/ponto.js';
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
 import { veRegSeg, fotosDoReg } from '../contas/segcalc.js';
-import { idBusca as idBuscaCS, chaveBusca as chaveBuscaCS } from '../contas/cartao-seg.js';
+import { idBusca as idBuscaCS, chaveBusca as chaveBuscaCS, sha256Hex } from '../contas/cartao-seg.js';
 import { TIPOS_INSP, notaInsp } from '../contas/inspecoes.js';
 import { veU as veSesU, CHECK_PADRAO, conformidade, origemDe, novaAcao, listaItens, PERGUNTAS_DCP } from '../contas/sesmt.js';
 import { aplicarCampos } from '../contas/limpeza.js';
@@ -1113,13 +1113,26 @@ export async function cartaoBusca(id) {
 }
 export async function cartaoIndice(lista) { const x = cartaoDemo(); x.idx ||= {}; for (const e of lista) x.idx[e.id] = e.c; cartaoGuardar(x); }
 export async function cartaoPub(cod) { return cartaoDemo().pub[cod] || null; }
-export async function cartaoCriarSenha(cod, h) {
-  const x = cartaoDemo(); const p = x.pub[cod];
-  if (!p || p.a === false || x.pin[cod]) throw Object.assign(new Error('negado'), { code: 'permission-denied' });
-  x.pin[cod] = h; p.s = true; cartaoGuardar(x);
+// Tentativas como no banco (segtent/segabre): até 20 por dia, uma a cada 10 s; a sessão vale 15 min com a senha certa.
+const negado = () => Object.assign(new Error('negado'), { code: 'permission-denied' });
+function tentarDemo(x, cod, h, sh) {
+  x.tent ||= {}; x.abre ||= {}; const t = x.tent[cod]; const dia = Math.floor(Date.now() / 86400000); const agora = Date.now();
+  const n = t && t.dia === dia ? t.n + 1 : 1; if (n > 20) throw Object.assign(new Error('limite'), { code: 'limite' });
+  if (t && agora - t.em < 10e3) throw negado();
+  x.tent[cod] = { n, dia, em: agora }; x.abre[cod] = { ph: h, sh, em: agora };
 }
-export async function cartaoAbrir(cod, h) { const x = cartaoDemo(); if (!x.pin[cod] || x.pin[cod] !== h) throw Object.assign(new Error('negado'), { code: 'permission-denied' }); }
-export async function cartaoPainel(cod) { const x = cartaoDemo(); return (x.painel || {})[cod] || painelExemplo(cod); }
+const abertoDemo = (x, cod) => { const a = (x.abre || {})[cod]; return !!(a && x.pin[cod] && a.ph === x.pin[cod] && Date.now() - a.em < 15 * 60e3); };
+export async function cartaoCriarSenha(cod, h, sh) {
+  const x = cartaoDemo(); const p = x.pub[cod];
+  if (!p || p.a === false || x.pin[cod]) throw negado();
+  tentarDemo(x, cod, h, sh); x.pin[cod] = h; p.s = true; cartaoGuardar(x);
+}
+export async function cartaoEntrar(cod, h, sh) { const x = cartaoDemo(); tentarDemo(x, cod, h, sh); cartaoGuardar(x); return abertoDemo(x, cod); }
+export async function cartaoTrocarSenha(cod, h, tk) {
+  const x = cartaoDemo(); if (!abertoDemo(x, cod) || await sha256Hex(tk) !== x.abre[cod].sh || h === x.pin[cod]) throw negado();
+  x.pin[cod] = h; cartaoGuardar(x);
+}
+export async function cartaoPainel(cod) { const x = cartaoDemo(); if (!abertoDemo(x, cod)) throw negado(); return (x.painel || {})[cod] || painelExemplo(cod); }
 export async function cartaoPainelAdd(cod, item, juntar) { if (!cod) return; const x = cartaoDemo(); x.painel ||= {}; x.painel[cod] = juntar(x.painel[cod] || painelExemplo(cod), item); cartaoGuardar(x); }
 // Painel de exemplo do Carlos (modo demonstração).
 function painelExemplo(cod) {
@@ -1131,9 +1144,9 @@ function painelExemplo(cod) {
 // As mesmas conferências das regras do banco: cartão ativo, senha certa e o cartão do colega ativo.
 export async function cartaoEnviar(item, foto) {
   const x = cartaoDemo(); const p = x.pub[item.cod];
-  const ok = p && p.a !== false && x.pin[item.cod] && x.pin[item.cod] === item.ph && item.conj === (p.conj || '') && (item.tipo !== 'evv' || (x.pub[item.ac] && x.pub[item.ac].a !== false && item.ac !== item.cod));
+  const ok = p && p.a !== false && abertoDemo(x, item.cod) && item.tk && await sha256Hex(item.tk) === x.abre[item.cod].sh && !('ph' in item) && item.conj === (p.conj || '') && (item.tipo !== 'evv' || (x.pub[item.ac] && x.pub[item.ac].a !== false && item.ac !== item.cod));
   if (!ok) throw Object.assign(new Error('negado'), { code: 'permission-denied' });
-  iniciarSeg(); const id = segId('sk'); const { ph, ...resto } = item;
+  iniciarSeg(); const id = segId('sk'); const resto = item;
   SEG.cart.push({ ...resto, id, nf: foto ? 1 : 0, por: '', em: Date.now() }); if (foto) segcartFotos.set(id, foto);
   segCh(); return id;
 }
@@ -1150,7 +1163,7 @@ export function cartaoLiberar(cod, dados, pub) {
   const x = cartaoDemo(); if (cache.crachas && cache.crachas.d[cod]) Object.assign(cache.crachas.d[cod], dados);
   x.pub[cod] = { ...(x.pub[cod] || {}), ...pub }; cartaoGuardar(x); cache.cartaopub = { loaded: true, d: x.pub }; changed(); return Promise.resolve();
 }
-export function cartaoZerarSenha(cod) { const x = cartaoDemo(); delete x.pin[cod]; if (x.pub[cod]) x.pub[cod].s = false; cartaoGuardar(x); cache.cartaopub = { loaded: true, d: x.pub }; changed(); return Promise.resolve(); }
+export function cartaoZerarSenha(cod) { const x = cartaoDemo(); delete x.pin[cod]; if (x.tent) delete x.tent[cod]; if (x.abre) delete x.abre[cod]; if (x.pub[cod]) x.pub[cod].s = false; cartaoGuardar(x); cache.cartaopub = { loaded: true, d: x.pub }; changed(); return Promise.resolve(); }
 const veSegMock = r => veRegSeg(me, r) || conjsInd(me).includes(r.conj);
 function iniciarSeg() {
   if (SEG) return;
