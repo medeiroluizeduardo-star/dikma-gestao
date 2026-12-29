@@ -1,4 +1,5 @@
 import { fmtTexto } from './fmt-texto.js';
+import { painelAuto } from '../contas/painel-auto.js';
 // Dikma Gestão — relatório em Excel (.xlsx) com formatação e gráficos, para mandar aos gerentes (Indicadores › OMs e Queda zero).
 // Monta o arquivo à mão (o Excel é um .zip de XMLs): a biblioteca de planilhas do site não faz cores nem gráficos.
 // Sem tela: montarXlsx(rel) devolve os bytes (usado nos testes); baixarRelatorioExcel(arquivo, rel) baixa no navegador.
@@ -117,6 +118,21 @@ function tabelaNaAba(A, S, t, r) {
   return { prox: r + 2, pos: { aba: A.nome, cab, ini, fim: Math.max(ini, fim), n: t.linhas.length, cols: t.cols } };
 }
 
+// Quadro de resumo na aba Painel: ocupa meia largura (6 colunas), começando na coluna c0. A primeira coluna (o nome do item)
+// junta as colunas que sobram; os números ficam uma por coluna. pos.mapa diz em que coluna da aba ficou cada coluna do quadro.
+const MEIA = 6;
+function tabelaNoPainel(A, S, t, r, c0) {
+  const n = Math.min(t.cols.length, MEIA - 2); const span = MEIA - 1 - (n - 1); // a última coluna da metade fica livre (respiro entre os quadros)
+  const mapa = [c0, ...Array.from({ length: n - 1 }, (_, j) => c0 + span + j)];
+  const put = (i, rr, v, s) => (i === 0 ? A.juntar(c0, rr, c0 + span - 1, v, s) : A.put(mapa[i], rr, v, s));
+  A.put(c0, r, t.titulo, S.secao); A.alturas[r] = 20; r++;
+  if (t.sub) { A.put(c0, r, t.sub, S.sub); r++; }
+  const cab = r; for (let i = 0; i < n; i++) put(i, r, t.cols[i].t, S.cab(t.cols[i].fmt)); A.alturas[r] = 30; r++;
+  const ini = r;
+  t.linhas.forEach((l, j) => { for (let i = 0; i < n; i++) put(i, r, valorCel(l[i], t.cols[i].fmt), S.cel(t.cols[i].fmt || 'txt', j % 2 === 1)); r++; });
+  return { prox: r + 1, pos: { aba: A.nome, cab, ini, fim: Math.max(ini, r - 1), n: t.linhas.length, cols: t.cols, mapa } };
+}
+
 /* ---------- gráficos ---------- */
 const txPr = (sz = 900, cor = '4B5563', b = 0) => `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${b}"><a:solidFill><a:srgbClr val="${cor}"/></a:solidFill><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="pt-BR"/></a:p></c:txPr>`;
 const tituloG = t => `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="1"><a:solidFill><a:srgbClr val="${COR.tinta}"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="pt-BR" sz="1200" b="1"><a:solidFill><a:srgbClr val="${COR.tinta}"/></a:solidFill><a:latin typeface="Calibri"/></a:rPr><a:t>${xe(t)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
@@ -165,7 +181,10 @@ export function arquivosXlsx(rel) {
   const E = Estilos(); const S = estilosPadrao(E);
   const abas = []; const pos = {};
   const uma = !!rel.umaAba;
-  const tabs = (rel.tabelas || []).filter(t => t.excel !== false);
+  const tabs = (rel.tabelas || []).filter(t => t.excel !== false && !t.painel);
+  // Quadros de resumo que ficam na própria aba Painel, embaixo dos gráficos (painel automático das listas).
+  const tabsP = uma ? [] : (rel.tabelas || []).filter(t => t.excel !== false && t.painel && t.linhas.length);
+  const todas = [...tabs, ...tabsP];
   // Painel: números do topo e os gráficos, dois por linha, todos do mesmo tamanho.
   // rel.semPainel (listas dos botões Exportar): sem a aba Painel: a primeira aba já é a lista.
   // rel.umaAba: a mesma aba recebe, embaixo dos gráficos, todas as tabelas (um arquivo de uma folha só).
@@ -204,7 +223,7 @@ export function arquivosXlsx(rel) {
   // Lugar de cada gráfico no Painel (só os que têm dados): dois por linha, o "largo" ocupa a linha toda.
   const ALT = 16, LARG = COLS_PAINEL / 2; const vagas = []; const faixas = []; let c = 0;
   for (const g of rel.graficos || []) {
-    const t = tabs.find(x => x.id === g.tabela);
+    const t = todas.find(x => x.id === g.tabela);
     if (!t || !t.linhas.length) continue;
     if (g.largo && c) { c = 0; r += ALT + 1; }
     const larg = g.largo ? COLS_PAINEL : LARG;
@@ -217,6 +236,15 @@ export function arquivosXlsx(rel) {
     P.put(0, iniGraf - 1, 'Gráficos', S.secao); P.alturas[iniGraf - 1] = 20;
     // Na impressão: os gráficos começam numa página nova, duas faixas por página, sem cortar nenhum ao meio.
     P.quebras = [iniGraf - 1, ...faixas.filter((_, i) => i && i % 2 === 0).map(x => x)];
+  }
+  if (tabsP.length) {
+    // Resumos do painel: dois por linha, cada um em meia largura, começando numa página nova na impressão.
+    r++; P.quebras = [...(P.quebras || []), r - 1]; P.put(0, r, 'Resumos', S.secao); P.alturas[r] = 20; r += 2;
+    for (let i = 0; i < tabsP.length; i += 2) {
+      const a = tabelaNoPainel(P, S, tabsP[i], r, 0); pos[tabsP[i].id] = a.pos; let prox = a.prox;
+      if (tabsP[i + 1]) { const b = tabelaNoPainel(P, S, tabsP[i + 1], r, MEIA); pos[tabsP[i + 1].id] = b.pos; prox = Math.max(prox, b.prox); }
+      r = prox + 1;
+    }
   }
   if (uma) {
     // Uma aba só: as tabelas vêm embaixo dos gráficos, uma por vez, começando numa página nova na impressão.
@@ -244,11 +272,11 @@ export function arquivosXlsx(rel) {
   }
   // Gráficos: a fonte é a tabela (sem a linha de total); limite de itens por gráfico (os maiores primeiro).
   const graf = vagas.map(({ g, t, ...v }) => {
-    const p = pos[t.id];
+    const p = pos[t.id]; const col = i => (p.mapa ? p.mapa[i] : i);
     const n = Math.min(p.n, g.max || p.n); const fim = p.ini + n - 1; const qa = qAba(p.aba);
     const d = {
-      cat: { f: `${qa}!${abs(0, p.ini)}:${abs(0, fim)}`, v: t.linhas.slice(0, n).map(l => String(l[0] == null ? '' : l[0])) },
-      series: g.series.map(i => ({ nome: t.cols[i].t, fNome: `${qa}!${abs(i, p.cab)}`, f: `${qa}!${abs(i, p.ini)}:${abs(i, fim)}`, fmt: t.cols[i].fmt, v: t.linhas.slice(0, n).map(l => { const v = valorCel(l[i], t.cols[i].fmt); return typeof v === 'number' ? v : null; }) }))
+      cat: { f: `${qa}!${abs(col(0), p.ini)}:${abs(col(0), fim)}`, v: t.linhas.slice(0, n).map(l => String(l[0] == null ? '' : l[0])) },
+      series: g.series.map(i => ({ nome: t.cols[i].t, fNome: `${qa}!${abs(col(i), p.cab)}`, f: `${qa}!${abs(col(i), p.ini)}:${abs(col(i), fim)}`, fmt: t.cols[i].fmt, v: t.linhas.slice(0, n).map(l => { const v = valorCel(l[i], t.cols[i].fmt); return typeof v === 'number' ? v : null; }) }))
     };
     return { xml: graficoXml(g, d), ...v };
   });
@@ -320,7 +348,19 @@ export function zipar(arquivos, quando = new Date()) {
 
 export const montarXlsx = rel => zipar(arquivosXlsx(rel));
 
+// Relatório pronto sem gráficos (ex.: Programação de férias): ganha no Painel os gráficos e resumos automáticos das listas
+// dele (contas/painel-auto.js). Os números do topo do relatório ficam; só entram os automáticos se ele não tiver nenhum.
+export function completarPainel(rel) {
+  if (!rel || rel.umaAba || (rel.graficos || []).length) return rel;
+  const listas = (rel.tabelas || []).filter(t => t.lista && t.excel !== false && t.linhas.length);
+  if (!listas.length) return rel;
+  const pa = painelAuto(listas.map(t => ({ nome: t.aba || t.titulo || 'Lista', linhas: [t.cols.map(c => c.t), ...t.linhas.map(l => l.map(v => (v == null ? '' : v)))] })));
+  if (!pa.graficos.length) return rel;
+  return { ...rel, semPainel: false, kpis: (rel.kpis || []).length ? rel.kpis : pa.kpis, tabelas: [...rel.tabelas, ...pa.tabelas], graficos: pa.graficos };
+}
+
 export function baixarRelatorioExcel(arquivo, rel) {
+  rel = completarPainel(rel);
   const blob = new Blob([montarXlsx(rel)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = arquivo.endsWith('.xlsx') ? arquivo : arquivo + '.xlsx';
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -328,7 +368,7 @@ export function baixarRelatorioExcel(arquivo, rel) {
 
 // Listas dos botões "Exportar" (ui/exportar.js › baixarExcel) no mesmo modelo dos relatórios: título, contrato e data no topo,
 // cabeçalho colorido, linhas listradas, cabeçalho fixo e filtro. abas: [{ nome, linhas: [[cabeçalho...], [valores...]] }]
-export function relDeListas(arquivo, abas, agora = new Date()) {
+export function relDeListas(arquivo, abas, agora = new Date(), { painel = true } = {}) {
   const cel = v => (v == null ? '' : typeof v === 'number' ? (Number.isFinite(v) ? v : '') : typeof v === 'boolean' ? (v ? 'Sim' : 'Não')
     : v instanceof Date ? v.toLocaleDateString('pt-BR') : String(v));
   const titulo = abas.length === 1 ? String(abas[0].nome || 'Planilha') : String(arquivo || 'Planilha').replace(/\.xlsx$/i, '').replace(/[-_]+/g, ' ').trim();
@@ -343,7 +383,11 @@ export function relDeListas(arquivo, abas, agora = new Date()) {
     });
     return { id: 't' + i, titulo: abas.length === 1 ? '' : String(a.nome || ''), aba: a.nome, cols, linhas: linhas.map(l => cols.map((c, j) => (l[j] === '' && c.fmt !== 'txt' ? null : l[j]))), lista: true };
   });
-  return { titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1), meta: ['ArcelorMittal · Coqueria', `Gerado em ${quando}`], tabelas, semPainel: true };
+  // Painel (dashboard) automático sobre o assunto da planilha: números do topo, gráficos e resumos (contas/painel-auto.js).
+  // { painel: false } (ou nada para resumir) = sem a aba Painel: a primeira aba já é a lista.
+  const pa = painel ? painelAuto(abas.map(a => ({ nome: a.nome, linhas: (a.linhas || []).map(l => (l || []).map(cel)) }))) : { kpis: [], tabelas: [], graficos: [] };
+  const comPainel = pa.kpis.length > 0 || pa.tabelas.length > 0;
+  return { titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1), meta: ['ArcelorMittal · Coqueria', `Gerado em ${quando}`], tabelas: [...tabelas, ...pa.tabelas], kpis: pa.kpis, graficos: pa.graficos, semPainel: !comPainel };
 }
 
 // Planilha "crua" (modelo para preencher e importar de volta): cabeçalho na linha 1, sem título nem cores, uma folha por aba.
