@@ -87,6 +87,8 @@ document.addEventListener('click', async e => {
     { const tv = VIEWS.find(v => v.id === d.go); if (tv && tv.mod === 'administracao' && UI.modulo !== 'administracao' && modsDe(ME).includes('administracao')) { if (UI.modulo === 'operacao' || UI.modulo === 'gestao') UI.cfSet = SK; UI.modulo = 'administracao'; UI.modOpen = false; aplicarSet(); } }
     // Programação ou Apontar › Semana → Dia: o dia de um local abre o checklist daquele local, rota e dia (mesma semana).
     if (d.aplocal) { const [a, r, k, ...l] = d.aplocal.split('|'); UI.apPer = 'dia'; UI.apArea = a; UI.aRota = r; UI.aRotaPor = { ...(UI.aRotaPor || {}), [a]: r }; UI.dia = +k; UI.apLocal = l.join('|'); UI.apRasc = null; }
+    // Apontar › Aprovação (ou outra visão do Apontar) direto de um botão: data-apper.
+    if (d.apper && d.go === 'apontar') { UI.apPer = d.apper; UI.apLocal = null; }
     irParaModuloDa(d.go);
     UI.view = d.go; UI.confirm = null; UI.more = 0; UI.perm = null; if (UI.g) UI.g.mat = null; salvarUI(); trocarTela(d.go); return;
   }

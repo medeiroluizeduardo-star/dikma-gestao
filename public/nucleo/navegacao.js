@@ -53,7 +53,7 @@ export const VIEWS = [
   // Meu turno (telas/meu-turno.js, 28/12/2026): entrada do líder e do supervisor (Chamada, Apontar, Pendências, resumo e passagem de turno).
   { id: 'meuturno', nome: 'Meu turno', ic: 'presenca', grp: 'Atividades', mod: 'operacao', req: () => opSets() && ['lider', 'supervisor'].includes(perfil('operacao')), conj: true },
   { id: 'apontar', nome: 'Apontar', ic: 'apontar', grp: 'Atividades', mod: 'operacao', req: opSets, filtros: 'ms', conj: true },
-  { id: 'aprovar', nome: 'Aprovação', ic: 'carimbo', grp: 'Atividades', mod: 'operacao', req: () => opSets() && acompanha('operacao'), mesDados: true, conj: true },
+  // Aprovação saiu do menu em 29/12/2026: agora é Apontar › Aprovação (link antigo 'aprovar' cai lá, VIEW_NOVA).
   { id: 'pend', nome: 'Pendências', ic: 'pend', grp: 'Atividades', mod: 'operacao', req: opSets, conj: true },
   // OMs (telas/oms.js): o líder abre a solicitação, o Técnico de Processo aprova e envia ao cliente; horas de solicitação, liberação e finalização.
   { id: 'oms', nome: 'Solicitações de OM', ic: 'ficha', grp: 'Atividades', mod: 'operacao', req: () => opSets() && veOmsU(ME, SK), tela: 'OM', conj: true },
@@ -282,7 +282,7 @@ export function abaMarcada(id) {
   return id;
 }
 // Abas que foram juntadas ou tiradas: links antigos, avisos do celular e o que ficou salvo no aparelho caem na aba nova.
-const VIEW_NOVA = { cfpainel: 'cfproc', sgobra: 'sganom', gocorr: 'gcolab', gcontrole: 'gcolab', epar: 'elanc', apainel: 'afreq', relfoto: 'painel', escala: 'esdia', gcomigo: 'gcolab', gnovaoc: 'gcolab', aferias: 'rferias', gtrat: 'apontar', causas: 'apontar', prog: 'apontar' };
+const VIEW_NOVA = { cfpainel: 'cfproc', sgobra: 'sganom', gocorr: 'gcolab', gcontrole: 'gcolab', epar: 'elanc', apainel: 'afreq', relfoto: 'painel', escala: 'esdia', gcomigo: 'gcolab', gnovaoc: 'gcolab', aferias: 'rferias', gtrat: 'apontar', causas: 'apontar', prog: 'apontar', aprovar: 'apontar' };
 function normalizarView() {
   const v0 = UI.view; if (!VIEW_NOVA[v0]) return;
   UI.view = VIEW_NOVA[v0];
@@ -291,6 +291,8 @@ function normalizarView() {
   if (v0 === 'epar' && UI.e) { UI.e.aba = 'par'; UI.e.pf = 'aberta'; }
   // A Programação saiu em 17/12/2026: a mesma visão (programado × realizado) é o Apontar › Semana.
   if (v0 === 'prog') UI.apPer = 'semana';
+  // A Aprovação saiu em 29/12/2026: é a aba Aprovação dentro do Apontar.
+  if (v0 === 'aprovar') { UI.apPer = 'aprov'; UI.apLocal = null; }
 }
 // Em que módulo fica a aba (null = Avisos no celular, que existe em todos).
 export function moduloDaView(id) {
@@ -317,7 +319,7 @@ export const aba = id => VIEWS.find(v => v.id === id) || {};
 export const filtrosDe = id => { const f = aba(id).filtros || ''; return { mes: f.includes('m'), semana: f.includes('s'), area: f.includes('a') }; };
 // Barra de baixo (celular): até 4 atalhos do módulo + Mais, na ordem de uso. Nome e ícone são os do menu lateral.
 const BARRA = {
-  operacao: () => (aprovador() && !isAdmin() ? ['meuturno', 'apontar', 'aprovar', 'pend', 'esdia', 'elanc'] : ['meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
+  operacao: () => (aprovador() && !isAdmin() ? ['meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe'] : ['meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
   gestao: () => ['esmes', 'gcolab', 'esdim', 'gagenda', 'eaval'],
   seguranca: () => ['sespainel', 'sesacoes', 'sescam', 'sganom', 'sginter', 'sginsp', 'sgcartao', 'sgtrein'],
   rh: () => ['rcolab', 'rferias', 'afreq'],

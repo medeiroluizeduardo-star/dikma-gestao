@@ -64,8 +64,8 @@ export function atencaoAtividades({ ef, efAnt = null, meta = 90, prog = 0, A = 0
     const p = Math.round((fotos.total - fotos.semFoto) / fotos.total * 100);
     if (p < 95) out.push({ s: p < 80 ? 'critico' : 'atencao', t: `${pl(fotos.semFoto, 'atividade feita sem foto', 'atividades feitas sem foto')}`, d: `${p}% das realizadas têm foto` });
   }
-  if (dev) out.push({ s: 'atencao', t: `${pl(dev, 'apontamento devolvido', 'apontamentos devolvidos')} ao líder`, d: 'Esperando a correção do líder', go: 'apontar' });
-  if (pend) out.push({ s: 'info', t: `${pl(pend, 'apontamento aguardando', 'apontamentos aguardando')} aprovação`, d: 'Já contam nos números, com o selo "aguardando"', go: 'aprovar' });
+  if (dev) out.push({ s: 'atencao', t: `${pl(dev, 'apontamento devolvido', 'apontamentos devolvidos')} ao líder`, d: 'Esperando a correção do líder', go: 'apontar', apper: 'aprov' });
+  if (pend) out.push({ s: 'info', t: `${pl(pend, 'apontamento aguardando', 'apontamentos aguardando')} aprovação`, d: 'Já contam nos números, com o selo "aguardando"', go: 'apontar', apper: 'aprov' });
   const top = [...causas].sort((a, b) => b[1] - a[1])[0];
   if (top && naoReal && top[1] / naoReal >= 0.3 && naoReal >= 3) out.push({ s: 'info', t: `Principal causa de não realizar: ${top[0]}`, d: `${Math.round(top[1] / naoReal * 100)}% das não realizadas` });
   return ordenarPontos(out);

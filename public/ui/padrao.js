@@ -80,13 +80,13 @@ export function passo({ texto = '', ant = '', prox = '', rotAnt = 'Anterior', ro
 }
 
 // Indicadores (29/12/2026): "Pontos de atenção" no topo de cada aba: os desvios achados sozinhos (contas/ind-atencao.js),
-// os críticos primeiro. pontos: [{ s: 'critico'|'atencao'|'info', t, d, go }] · podeIr(go): a pessoa abre essa aba?
+// os críticos primeiro. pontos: [{ s: 'critico'|'atencao'|'info', t, d, go, apper? }] · podeIr(go): a pessoa abre essa aba?
 // Sem pontos: uma linha verde só. Mais de max: o resto fica num toque.
 const NIVEL = { critico: 'Crítico', atencao: 'Atenção', info: 'Informação' };
 export function atencao(pontos = [], { podeIr = () => false, max = 4, titulo = 'Pontos de atenção', semNada = 'Nada fora do esperado neste período' } = {}) {
   if (!pontos.length) return `<div class="p-aten ok" role="status"><span class="p-aten-ok">✓</span><b>${esc(semNada)}</b><small>Atualiza sozinho com os lançamentos</small></div>`;
   const c = pontos.filter(p => p.s === 'critico').length, a = pontos.filter(p => p.s === 'atencao').length;
-  const li = p => `<li class="${sit(p.s)}"><span class="p-aten-n">${NIVEL[p.s] || ''}</span><span class="p-aten-t"><b>${esc(p.t)}</b>${p.d ? `<small>${esc(p.d)}</small>` : ''}</span>${p.go && podeIr(p.go) ? `<button type="button" class="btn sm" data-go="${esc(p.go)}">Abrir</button>` : ''}</li>`;
+  const li = p => `<li class="${sit(p.s)}"><span class="p-aten-n">${NIVEL[p.s] || ''}</span><span class="p-aten-t"><b>${esc(p.t)}</b>${p.d ? `<small>${esc(p.d)}</small>` : ''}</span>${p.go && podeIr(p.go) ? `<button type="button" class="btn sm" data-go="${esc(p.go)}"${p.apper ? ` data-apper="${esc(p.apper)}"` : ''}>Abrir</button>` : ''}</li>`;
   const resumo = [c ? `${c} crítico${c > 1 ? 's' : ''}` : '', a ? `${a} de atenção` : ''].filter(Boolean).join(' · ') || 'só informações';
   return `<section class="p-aten${c ? ' tem-critico' : ''}" aria-label="${esc(titulo)}"><header><h2>${esc(titulo)}</h2><span>${esc(resumo)} · atualiza sozinho</span></header>`
     + `<ul>${pontos.slice(0, max).map(li).join('')}</ul>${pontos.length > max ? `<details class="p-aten-mais"><summary>Mais ${pontos.length - max}</summary><ul>${pontos.slice(max).map(li).join('')}</ul></details>` : ''}</section>`;
