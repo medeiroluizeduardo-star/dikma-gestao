@@ -10,6 +10,7 @@ import { idBusca as idBuscaCS, chaveBusca as chaveBuscaCS, sha256Hex } from '../
 import { TIPOS_INSP, notaInsp } from '../contas/inspecoes.js';
 import { veU as veSesU, CHECK_PADRAO, conformidade, origemDe, novaAcao, listaItens, PERGUNTAS_DCP } from '../contas/sesmt.js';
 import { aplicarCampos } from '../contas/limpeza.js';
+import { mudancasFichas } from '../contas/colab-rh.js';
 import { mapaFeriados, aplicarNaSemana } from '../contas/feriados.js';
 import { incrementosFt, cfgFotos, metaFoto, refCel } from '../contas/fotos.js';
 import { shaDe } from '../ui/fotos.js';
@@ -859,11 +860,30 @@ async function seniorExemplo() {
   } catch (e) { cache.g.senior = null; }
 }
 export async function gImportarOcorrencias(lista) { cache.g.ocorr = [...cache.g.ocorr, ...lista.map(o => ({ assinadoEm: null, testemunha: '', ...o, id: gid(), metodo: o.status === 'pendente' ? null : 'importado', assinaturaId: null }))]; gch(); }
-export async function gSalvarColabs(itens) { cache.g.colabs = itens; gch(); }
-export async function rhSalvarFicha(n) { const l = (cache.g.colabs || []).slice(); const i = l.findIndex(c => String(c.mat) === String(n.mat)); if (i >= 0) l[i] = n; else l.push(n); cache.g.colabs = l.sort((x, y) => String(x.nome).localeCompare(String(y.nome))); gch(); }
+// Histórico das fichas (linha do tempo): o mesmo cálculo do banco (contas/colab-rh.js › mudancasFichas), em memória.
+const fhMock = [];
+function fichaHistMock(antes, depois, ori, extra) {
+  const l = mudancasFichas(antes, depois);
+  for (const [m, mud] of Object.entries(extra || {})) { if (!mud || !mud.length) continue; const x = l.find(y => y.mat === String(m)); if (x) x.mud = [...x.mud, ...mud.filter(a => !x.mud.some(b => b.c === a.c))]; else l.push({ mat: String(m), pessoa: '', mud }); }
+  for (const x of l) fhMock.push({ id: 'fh' + fhMock.length, at: new Date(), uid: me ? me.uid : '', nome: me ? me.nome : '', mat: x.mat, pessoa: x.pessoa, ori: ori || '', mud: x.mud });
+}
+// Exemplos para o ?demo: a 1ª ficha aberta ganha algumas alterações antigas (troca de função, de líder e de rota).
+function fhExemplos(mat) {
+  if (fhMock.some(x => x.ex)) return;
+  const d = n => { const x = new Date(); x.setDate(x.getDate() - n); x.setHours(9, 12, 0, 0); return x; };
+  fhMock.push({ id: 'fhx1', ex: true, at: d(40), nome: 'Administrador Demo', mat, ori: 'RH › Colaboradores', mud: [{ c: 'funcao', de: 'AJUDANTE', para: 'EXECUTANTE' }] });
+  fhMock.push({ id: 'fhx2', ex: true, at: d(21), nome: 'Assistente RH Demo', mat, ori: 'Troca de líder', mud: [{ c: 'lider', de: 'LÍDER ANTIGO', para: 'LÍDER NOVO' }] });
+  fhMock.push({ id: 'fhx3', ex: true, at: d(6), nome: 'Administrador Demo', mat, ori: 'Gestão › Efetivo', mud: [{ c: 'rota', de: 'ROTA 1', para: 'ROTA 2' }, { c: 'regime', de: 'ADMINISTRATIVO', para: 'TURNO' }] });
+}
+export async function fichaHistDe(mat) {
+  fhExemplos(String(mat)); // a 1ª ficha aberta na demonstração ganha os exemplos
+  return fhMock.filter(x => x.mat === String(mat)).sort((a, b) => b.at - a.at);
+}
+export async function gSalvarColabs(itens, op = {}) { fichaHistMock(op.antes || cache.g.colabs, itens, op.ori || 'Gestão › Efetivo', op.extra); cache.g.colabs = itens; gch(); }
+export async function rhSalvarFicha(n, _a, op = {}) { const l = (cache.g.colabs || []).slice(); const o = l.find(c => String(c.mat) === String(n.mat)); fichaHistMock(o ? [o] : [], [n], op.ori || 'RH › Colaboradores', op.extra); const i = l.findIndex(c => String(c.mat) === String(n.mat)); if (i >= 0) l[i] = n; else l.push(n); cache.g.colabs = l.sort((x, y) => String(x.nome).localeCompare(String(y.nome))); gch(); }
 // RH › Colaboradores (RH · Administrativo, formulário completo): na demonstração tudo já está na memória.
-export async function rhSalvarVarias(itens) { const m = new Map(itens.map(c => [String(c.mat), c])); cache.g.colabs = (cache.g.colabs || []).map(c => m.get(String(c.mat)) || c); gch(); }
-export async function rhExcluirFicha(mat) { cache.g.colabs = (cache.g.colabs || []).filter(c => String(c.mat) !== String(mat)); gch(); }
+export async function rhSalvarVarias(itens, op = {}) { const m = new Map(itens.map(c => [String(c.mat), c])); const an = (cache.g.colabs || []).filter(c => m.has(String(c.mat))); fichaHistMock(an, an.map(c => m.get(String(c.mat))), op.ori || 'RH › Colaboradores', op.extra); cache.g.colabs = (cache.g.colabs || []).map(c => m.get(String(c.mat)) || c); gch(); }
+export async function rhExcluirFicha(mat) { const o = (cache.g.colabs || []).find(c => String(c.mat) === String(mat)); if (o) fichaHistMock([o], [], 'RH › Colaboradores'); cache.g.colabs = (cache.g.colabs || []).filter(c => String(c.mat) !== String(mat)); gch(); }
 export const rhCompletoPronto = () => !!cache.adm.rhLoaded;
 export async function gSalvarConfig(patch) { cache.g.config = { ...cache.g.config, ...patch }; gch(); }
 export async function gAtualizarOcorrencia(id, patch) { cache.g.ocorr = cache.g.ocorr.map(o => (o.id === id ? { ...o, ...patch } : o)); gch(); }

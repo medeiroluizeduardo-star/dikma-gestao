@@ -1278,6 +1278,22 @@ service cloud.firestore {
     }
     // LGPD: quem abriu a ficha de quem (ui/acessos-ficha.js). Id = uid|mat|ficha|dia: uma linha por dia. Cada um grava só
     // o próprio acesso, com a hora do servidor; ninguém altera; só o administrador lê e apaga (descarte por prazo).
+    // Histórico das fichas (linha do tempo de RH › Colaboradores, 29/12/2026): uma linha por gravação e pessoa, com o
+    // que mudou (mud: [{ c, de, para }]). Grava quem grava as fichas, em nome próprio e com a hora do servidor; ninguém
+    // altera; leem quem vê todas as fichas e o RH; apagar só o administrador.
+    match /fichahist/{id} {
+      allow read: if todasFichas() || acAdm();
+      allow delete: if admin();
+      allow create: if (admMod('gestao') || admEdita())
+        && request.resource.data.keys().hasOnly(['at', 'uid', 'nome', 'mat', 'pessoa', 'ori', 'mud'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.nome == perfil().get('nome', '')
+        && request.resource.data.mat is string && request.resource.data.mat.size() > 0 && request.resource.data.mat.size() <= 20
+        && request.resource.data.pessoa is string && request.resource.data.pessoa.size() <= 120
+        && request.resource.data.ori is string && request.resource.data.ori.size() <= 40
+        && request.resource.data.mud is list && request.resource.data.mud.size() > 0 && request.resource.data.mud.size() <= 40;
+    }
     match /acessosFicha/{id} {
       allow read: if admin() || admEdita();   // "Quem abriu": o administrador e o RH · Administrativo (2026-12-02)
       allow delete: if admin();

@@ -262,7 +262,7 @@ export function criarImportador(X) {
       for (const x of P.novos) { itens.push(x.n); if (ST.sync && x.sync) sync.push({ antes: null, c: x.n, o: x.o }); }
       if (ST.atualizar) for (const x of P.atual) { const i = itens.findIndex(c => c.mat === x.antes.mat); if (i >= 0) itens[i] = x.n; if (ST.sync && x.sync) sync.push({ antes: x.antes, c: x.n, o: x.o }); }
       const nAt = ST.atualizar ? P.atual.length : 0;
-      if (P.novos.length || nAt) { G().colabs = itens; DB.cache.gVersao++; DB.gSalvarColabs(itens); }
+      if (P.novos.length || nAt) { const antes = G().colabs; G().colabs = itens; DB.cache.gVersao++; DB.gSalvarColabs(itens, { antes, ori: 'Importação da planilha' }); }
       const nEx = ST.excluirFora && P.fora.length ? X.excluirColabs(P.fora.map(c => c.mat), { modulos: true }) : 0;
       if (sync.length) PES.sincronizarVarios(sync);
       const nOc = ST.ocorr ? P.ocorr.length : 0;

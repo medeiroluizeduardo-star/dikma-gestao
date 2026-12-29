@@ -68,3 +68,24 @@ test('vencimentosRH: experiência, férias (início, volta e data limite) nos pr
   const r2 = vencimentosRH([{ mat: '4', nome: 'DIA', adm: '2020-01-01' }], () => [{ limite: '2027-01-10' }], H);
   assert.deepEqual(r2.map(x => x.tipo), ['ferLim']);
 });
+
+test('histórico da ficha: o que mudou entre duas versões, cadastro novo, ficha excluída e os eventos da linha do tempo', async () => {
+  const { mudancasFicha, mudancasFichas, textoMudanca } = await import('../public/contas/colab-rh.js');
+  const a = { mat: '10', nome: 'FULANO', funcao: 'AJUDANTE', lider: 'BELTRANO', intAnt: false, escHist: [{ ate: '2026-01-01', turma: 'A' }] };
+  const d = { ...a, funcao: 'EXECUTANTE', lider: 'CICLANO', escHist: [] };
+  assert.deepEqual(mudancasFicha(a, d), [{ c: 'funcao', de: 'AJUDANTE', para: 'EXECUTANTE' }, { c: 'lider', de: 'BELTRANO', para: 'CICLANO' }], 'escHist e mat não entram');
+  assert.deepEqual(mudancasFicha({ intAnt: undefined }, { intAnt: false }), [], 'integração vazia e "Não" são iguais');
+  assert.equal(textoMudanca({ c: 'adm', de: '', para: '2026-03-19' }), 'Admissão: — → 19/03/2026');
+  const l = mudancasFichas([a, { mat: '20', nome: 'SAIU' }], [d, { mat: '30', nome: 'NOVO', funcao: 'LÍDER' }]);
+  assert.deepEqual(l.map(x => [x.mat, !!x.novo, !!x.saiu]), [['10', false, false], ['30', true, false], ['20', false, true]]);
+  assert.deepEqual(mudancasFichas([a], [{ ...a }]), [], 'sem mudança, sem linha');
+  const ev = linhaDoTempo({ mat: '10', adm: '2026-03-19', funcao: 'EXECUTANTE' }, [], '2026-12-29', [
+    { at: new Date(2026, 11, 29, 10, 5), nome: 'ADMIN', ori: 'RH › Colaboradores', mud: [{ c: 'funcao', de: 'AJUDANTE', para: 'EXECUTANTE' }] },
+    { at: new Date(2026, 11, 29, 8, 0), nome: 'ADMIN', ori: 'Troca de líder', mud: [{ c: 'lider', de: 'X', para: 'Y' }] },
+  ]);
+  assert.deepEqual(ev.map(x => x.t), ['Mudança de função', 'Troca de líder', 'Fim da experiência', 'Admissão'], 'mesmo dia: a mais nova primeiro');
+  assert.equal(ev[0].hora, '10:05'); assert.deepEqual(ev[0].itens, ['Função: AJUDANTE → EXECUTANTE']); assert.equal(ev[0].por, 'ADMIN');
+  const ev2 = linhaDoTempo({ mat: '10', turma: 'B', escHist: [{ ate: '2026-12-31', turma: 'A' }] }, [], '', [{ at: new Date(2026, 11, 29, 9, 0), nome: 'ADMIN', mud: [{ c: 'turma', de: 'A', para: 'B' }] }]);
+  assert.deepEqual(ev2.map(x => x.t), ['Troca de turma ou escala'], 'a mesma troca não aparece duas vezes');
+  assert.deepEqual(ev2[0].itens, ['Turma / turno: A → B (vale a partir de 01/01/2027)']);
+});

@@ -92,6 +92,7 @@ import { SETS, SET_KEYS, ATIVOS, weeksOfMonth, novaSemana, seedParaBanco, setDaA
 import { chaveFicha, veTodasFichas, areasFichaDe, FICHA_GERAL } from '../contas/pessoas.js';
 import { temFreq, editaAdm, resumoFerias, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, conjsInd, eqInd } from '../contas/acessos.js';
 import { veTreinos } from '../contas/acessos.js';
+import { mudancasFichas } from '../contas/colab-rh.js';
 import { juntarFalha, motivoFalha, lerGuardada } from '../contas/fila-envio.js';
 import { competenciaDe, juntarFolha } from '../contas/planilhas-adm.js';
 import { temSeg } from '../contas/segcalc.js';
@@ -1302,6 +1303,34 @@ export async function acessosFichaDe(mat) {
   return qs.docs.map(deHist).sort((a, b) => b.at - a.at);
 }
 
+// Histórico das fichas (linha do tempo de RH › Colaboradores, 29/12/2026): fichahist/{id}
+// { at, uid, nome, mat, pessoa, ori, mud: [{ c, de, para }] }. Cada gravação do cadastro (gcolab) compara antes e depois
+// (contas/colab-rh.js › mudancasFichas) e guarda uma linha por pessoa que mudou. extra = { mat: [{ c, de, para }] }:
+// o que muda fora da ficha no mesmo salvar (rota, regime, escala, que ficam nas Atividades e Equipamentos).
+// Ninguém altera; lê quem vê as fichas e o RH; apagar só o administrador (firestore.rules › fichahist).
+// Não espera o servidor nem trava a gravação da ficha.
+function fichaHist(antes, depois, ori, extra) {
+  if (!db || !me) return;
+  try {
+    const l = mudancasFichas(antes, depois);
+    for (const [m, mud] of Object.entries(extra || {})) {
+      if (!mud || !mud.length) continue;
+      const x = l.find(y => y.mat === String(m));
+      if (x) x.mud = [...x.mud, ...mud.filter(a => !x.mud.some(b => b.c === a.c))].slice(0, 40);
+      else { const c = (depois || []).find(y => String(y.mat) === String(m)); l.push({ mat: String(m), pessoa: (c && c.nome) || '', mud: mud.slice(0, 40) }); }
+    }
+    for (let i = 0; i < l.length; i += 400) {
+      const b = writeBatch(db);
+      for (const x of l.slice(i, i + 400)) b.set(doc(collection(db, 'fichahist')), { at: serverTimestamp(), uid: me.uid, nome: me.nome || '', mat: x.mat, pessoa: String(x.pessoa || '').slice(0, 120), ori: String(ori || '').slice(0, 40), mud: x.mud.map(m => ({ c: String(m.c).slice(0, 40), de: String(m.de || '').slice(0, 200), para: String(m.para || '').slice(0, 200) })) });
+      b.commit().catch(() => {});
+    }
+  } catch { /* o histórico nunca impede salvar a ficha */ }
+}
+export async function fichaHistDe(mat) {
+  const qs = await getDocs(query(collection(db, 'fichahist'), where('mat', '==', String(mat)), limit(500)));
+  return qs.docs.map(deHist).sort((a, b) => b.at - a.at);
+}
+
 // Dados pessoais (CPF, endereço, telefone, rota de ônibus): dpessoais/{matrícula Dikma}, fora da ficha (gcolab), que é
 // lida por mais gente. Lê o administrador e o RH · Administrativo (e o RH · Somente leitura, se ligado em Perfis);
 // grava o administrador e o RH · Administrativo (firestore.rules › dpessoais). Lidos só quando a aba abre (no aparelho, só no cache do banco, como o resto).
@@ -1325,6 +1354,7 @@ export async function dpImportar(itens, arc) {
       if (a.startsWith('_')) continue;
       const l = fichasRH[a] || []; if (!l.some(c => m.has(String(c.mat)))) continue;
       const n = l.map(c => (m.has(String(c.mat)) ? { ...c, matArc: m.get(String(c.mat)) } : c));
+      fichaHist(l, n, 'Importação (matrícula Arcelor)');
       fichasRH[a] = n; ops.push(['g', a, n]);
     }
     cache.adm.rh = Object.values(fichasRH).flat(); changed();
@@ -1485,9 +1515,11 @@ let fichasRH = {};
 // administrador (Gestão › formulário completo, gSalvarColabs). Não espera o servidor: sem sinal, fica na fila.
 // area (opcional, formulário completo): a área de atuação escolhida; a ficha passa para o documento dela (chaveFicha).
 // As ocorrências e assinaturas da pessoa acompanham na próxima conferência do administrador (conferirAreas).
-export function rhSalvarFicha(n, area) {
+export function rhSalvarFicha(n, area, op = {}) {
   const mat = String(n.mat);
   const de = Object.keys(fichasRH).find(k => !k.startsWith('_') && (fichasRH[k] || []).some(c => String(c.mat) === mat)) || null;
+  const antes = de ? (fichasRH[de] || []).find(c => String(c.mat) === mat) : null;
+  fichaHist(antes ? [antes] : [], [n], op.ori || 'RH › Colaboradores', op.extra);
   const a = area ? chaveFicha(area) : (de || FICHA_GERAL);
   const t = [];
   if (de && de !== a) { fichasRH[de] = fichasRH[de].filter(c => String(c.mat) !== mat); t.push(track(setDoc(doc(db, 'gcolab', de), { itens: fichasRH[de], ...marca() }))); }
@@ -1500,6 +1532,8 @@ export function rhSalvarFicha(n, area) {
 // Exclui uma ficha do cadastro (RH › Colaboradores › Excluir): grava o documento da área sem a pessoa.
 export function rhExcluirFicha(mat) {
   const m = String(mat); const t = [];
+  const antes = Object.values(fichasRH).flat().find(c => c && String(c.mat) === m);
+  if (antes) fichaHist([antes], [], 'RH › Colaboradores');
   for (const a of Object.keys(fichasRH)) {
     if (a.startsWith('_') || !fichasRH[a].some(c => String(c.mat) === m)) continue;
     fichasRH[a] = fichasRH[a].filter(c => String(c.mat) !== m);
@@ -1510,9 +1544,11 @@ export function rhExcluirFicha(mat) {
 }
 // Várias fichas de uma vez (RH › Colaboradores › Líderes): cada uma continua no documento em que está; só grava os
 // documentos que mudaram. Não cria nem tira ninguém.
-export function rhSalvarVarias(itens) {
+export function rhSalvarVarias(itens, op = {}) {
   const novo = new Map(itens.map(c => [String(c.mat), c]));
   const t = [];
+  const antes = Object.entries(fichasRH).filter(([a]) => !a.startsWith('_')).flatMap(([, l]) => l).filter(c => novo.has(String(c.mat)));
+  fichaHist(antes, antes.map(c => novo.get(String(c.mat))), op.ori || 'RH › Colaboradores', op.extra);
   for (const a of Object.keys(fichasRH)) {
     if (a.startsWith('_')) continue;
     const l = fichasRH[a].map(c => novo.get(String(c.mat)) || c);
@@ -1702,7 +1738,8 @@ export async function gImportarOcorrencias(lista) {
 }
 // Grava a lista de fichas dividida por área (só administração do Efetivo). Quem mudou de área leva junto
 // as ocorrências e as assinaturas. Sem como saber a área agora (chaveArea = null), a ficha fica onde está.
-export function gSalvarColabs(itens) {
+export function gSalvarColabs(itens, op = {}) {
+  const antesH = op.antes || cache.g.colabs; if (antesH) fichaHist(antesH, itens, op.ori || 'Gestão › Efetivo', op.extra);
   const grupos = {};
   for (const c of itens) { const k = chaveArea(c) || (Object.keys(fichasPorArea).some(a => !a.startsWith('_')) ? areaDaFicha(c.mat) : chaveFicha(c.area)); (grupos[k] ||= []).push(c); }
   const ops = [];

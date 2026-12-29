@@ -7,6 +7,11 @@ Decidido pelo Eduardo em 22/11/2026.
 - Só o administrador vê (botão **Quem abriu** na ficha). Ninguém altera. Só o administrador apaga (descarte por prazo).
 - Código: `public/ui/acessos-ficha.js`, `DB.acessoFicha` e `DB.acessosFichaDe` em `public/nucleo/data.js`.
 
+## Histórico das fichas (linha do tempo)
+- Desde 29/12/2026 cada gravação do cadastro (RH › Colaboradores, Gestão › Efetivo, Líderes, Funções, importações, Folha de ponto) guarda o que mudou, o valor de antes, quem mudou, quando e de onde (coleção `fichahist`). Aparece na aba **Linha do tempo** da ficha.
+- Só dados do cadastro (função, área, rota, líder, turma, datas...); os dados pessoais (CPF, endereço, telefone) não entram.
+- Leem quem vê todas as fichas e o RH. Ninguém altera. Só o administrador apaga. Código: `contas/colab-rh.js` (`mudancasFichas`, `linhaDoTempo`) e `DB.fichaHistDe` em `public/nucleo/data.js`.
+
 ## Dados pessoais (CPF, endereço, telefone, rota de ônibus)
 - Ficam fora da ficha, em `dpessoais/{matrícula Dikma}` (a ficha `gcolab` é lida por líderes, leitores e Indicadores). Aparecem na aba **Dados pessoais** da ficha em RH › Colaboradores.
 - Quem vê: administrador e RH · Administrativo. RH · Somente leitura só se o administrador ligar **Ver dados pessoais** em Administração › Perfis (RH). O banco confere o mesmo (`firestore.rules` › `dpessoais`, lê `config/permissoes`).

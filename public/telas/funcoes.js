@@ -130,7 +130,7 @@ acoes.fnGravar = async () => {
   t.gravando = true; render();
   try {
     const w = [];
-    if (P.fichas) w.push(DB.gSalvarColabs(P.fichas));
+    if (P.fichas) w.push(DB.gSalvarColabs(P.fichas, { ori: 'Administração › Funções' }));
     for (const [ka, l] of P.ativ) { const [k, a] = ka.split('|'); DB.dados(k).colabs[a] = l; w.push(DB.salvarColabsArea(a, l, k)); }
     if (P.ops) { DB.cache.e.cad = { ...DB.cache.e.cad, operadores: P.ops }; w.push(DB.eSalvarCad({ operadores: P.ops })); }
     if (P.eqFuncoes) w.push(DB.eSalvarConfig({ funcoes: P.eqFuncoes }));

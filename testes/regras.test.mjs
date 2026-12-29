@@ -590,6 +590,24 @@ test('histórico: cada um registra só em nome próprio (nome do cadastro, hora 
   for (const u of ['liderRec', 'gestorP', 'gestorG', 'coord', 'sup', 'admModulo', 'segGestor']) await assertFails(deleteDoc(doc(db(u), 'historico', 'h1')), u);
   await assertSucceeds(deleteDoc(doc(db('admin'), 'historico', 'h1')));
 });
+test('Histórico das fichas (fichahist): grava quem grava as fichas, em nome próprio; ninguém altera; leem as fichas e o RH; só o administrador apaga', async () => {
+  const h = (uid, x = {}) => ({ at: serverTimestamp(), uid, nome: (USUARIOS[uid] && USUARIOS[uid].nome) || uid, mat: '3844', pessoa: 'FULANO', ori: 'RH › Colaboradores', mud: [{ c: 'funcao', de: 'AJUDANTE', para: 'EXECUTANTE' }], ...x });
+  await assertSucceeds(setDoc(doc(db('admin'), 'fichahist', 'f1'), h('admin')));
+  await assertSucceeds(setDoc(doc(db('rhSo'), 'fichahist', 'f2'), h('rhSo')));
+  await assertFails(setDoc(doc(db('liderRec'), 'fichahist', 'f3'), h('liderRec')), 'líder não grava fichas');
+  await assertFails(setDoc(doc(db('rhLeitorNovo'), 'fichahist', 'f3'), h('rhLeitorNovo')), 'RH só leitura');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('admin')), 'em nome de outra pessoa');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('rhSo', { nome: 'Outro' })), 'com outro nome');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('rhSo', { at: Timestamp.fromMillis(Date.now() - 864e5) })), 'com a hora do aparelho');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('rhSo', { mud: [] })), 'sem mudança');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), { ...(h('rhSo')), extra: 1 }), 'campo a mais');
+  await assertFails(updateDoc(doc(db('admin'), 'fichahist', 'f1'), { pessoa: 'X' }), 'ninguém altera');
+  await assertSucceeds(getDoc(doc(db('rhSo'), 'fichahist', 'f1')));
+  await assertSucceeds(getDoc(doc(db('gestorG'), 'fichahist', 'f1')));
+  await assertFails(getDoc(doc(db('liderRec'), 'fichahist', 'f1')), 'líder da Operação não lê');
+  await assertFails(deleteDoc(doc(db('rhSo'), 'fichahist', 'f1')), 'RH não apaga');
+  await assertSucceeds(deleteDoc(doc(db('admin'), 'fichahist', 'f1')));
+});
 test('LGPD (acessosFicha): cada um registra só o próprio acesso à ficha, ninguém altera; leem o administrador e o RH · Administrativo; só o administrador apaga', async () => {
   const a = (uid, x = {}) => ({ at: serverTimestamp(), uid, nome: uid, mat: '3844', pessoa: 'FULANO', ficha: 'rh', dia: '2026-11-22', ...x });
   const id = (uid, x = {}) => { const v = a(uid, x); return `${v.uid}|${v.mat}|${v.ficha}|${v.dia}`; };

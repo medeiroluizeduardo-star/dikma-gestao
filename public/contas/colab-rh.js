@@ -1,6 +1,6 @@
 // Dikma Gestão — contas do cadastro do RH (sem tela), usadas por RH › Colaboradores (telas/colaboradores.js):
 // unidade (Coqueria, Sinter, Alto Forno), cadastro completo, prazos da experiência (45 + 45 dias), desligamento com
-// motivo e a linha do tempo da ficha (montada do que já existe: admissão, trocas de turma, férias e desligamento).
+// motivo e a linha do tempo da ficha (admissão, trocas de turma, férias, desligamento e cada alteração gravada do cadastro).
 import { resumoFeriasPessoa } from './ferias.js';
 
 export const UNIDADES = ['Coqueria', 'Sinter', 'Alto Forno'];
@@ -51,18 +51,89 @@ export const MOTIVOS_DEM = ['Pedido de demissão', 'Dispensa sem justa causa', '
 export const desligadoNoMes = (c, mes) => !!(c && c.dem && c.dem.slice(0, 7) === mes);
 export const admitidoNoMes = (c, mes) => !!(c && c.adm && c.adm.slice(0, 7) === mes);
 
-// Linha do tempo da ficha, do mais novo para o mais antigo: [{ data, t, d }].
-// ferias = períodos da pessoa (contas/ferias.js); escHist = [{ ate, turma }] (o que valia antes de cada troca).
-export function linhaDoTempo(c, ferias = [], hoje = '') {
+// Histórico da ficha (29/12/2026, pedido do Eduardo: "linha do tempo com o histórico completo das alterações"). Cada
+// gravação do cadastro compara a ficha antes e depois e guarda o que mudou em fichahist/{id}
+// { at, uid, nome, mat, pessoa, ori, mud: [{ c, de, para }] } (nucleo/data.js › fichaHist). Só valores do cadastro:
+// dados pessoais (CPF, endereço...) ficam fora.
+export const CAMPOS_HIST = {
+  nome: 'Nome', funcao: 'Função', area: 'Área de atuação', rota: 'Rota', regime: 'Regime', escala: 'Escala (Equipamentos)', turmaOp: 'Turma 4x4 (Equipamentos)',
+  turma: 'Turma / turno', lider: 'Líder imediato', setor: 'Área (RH)', subsetor: 'Setor (RH)', un: 'Unidade', matArc: 'Matrícula Arcelor', matPonto: 'Matrícula do ponto',
+  adm: 'Admissão', dem: 'Demissão', demMot: 'Motivo do desligamento', intAnt: 'Integração anterior ao sistema',
+};
+const IGNORA_HIST = new Set(['mat', 'escHist', 'atualizadoPor', 'atualizadoEm']);
+const txtHist = v => (v === true ? 'Sim' : v === false ? 'Não' : v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)).slice(0, 200);
+/** O que mudou entre duas versões da ficha: [{ c, de, para }] (c = campo). antes = null: cadastro novo. */
+export function mudancasFicha(antes, depois) {
+  const a = antes || {}, d = depois || {}, out = [];
+  const chaves = [...Object.keys(CAMPOS_HIST), ...new Set([...Object.keys(a), ...Object.keys(d)].filter(k => !(k in CAMPOS_HIST)))];
+  for (const k of chaves) {
+    if (IGNORA_HIST.has(k) || k.startsWith('_')) continue;
+    const de = txtHist(a[k]), para = txtHist(d[k]);
+    if (de !== para && !(k === 'intAnt' && !de && para === 'Não') && !(k === 'intAnt' && de === 'Não' && !para)) out.push({ c: k, de, para });
+  }
+  return out.slice(0, 40);
+}
+/** Compara duas listas de fichas (pela matrícula Dikma): [{ mat, pessoa, mud, novo, saiu }] de quem mudou. */
+export function mudancasFichas(antes, depois) {
+  const m = new Map((antes || []).map(c => [String(c.mat), c])), out = [], vistos = new Set();
+  for (const c of depois || []) {
+    const k = String(c.mat); vistos.add(k); const o = m.get(k);
+    const mud = mudancasFicha(o || null, c);
+    if (mud.length) out.push({ mat: k, pessoa: c.nome || (o && o.nome) || '', mud, novo: !o });
+  }
+  for (const [k, o] of m) if (!vistos.has(k)) out.push({ mat: k, pessoa: o.nome || '', mud: [{ c: '_ficha', de: 'cadastrada', para: 'excluída' }], saiu: true });
+  return out;
+}
+const dBRc = s => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : s);
+/** Um campo mudado em texto: "Função: EXECUTANTE → LÍDER". */
+export function textoMudanca(x) {
+  if (x.c === '_ficha') return `Ficha ${x.para}`;
+  const r = CAMPOS_HIST[x.c] || x.c;
+  const v = s => (s ? dBRc(s) : '—');
+  return `${r}: ${v(x.de)} → ${v(x.para)}`;
+}
+// Título do evento pelo que mudou (o mais importante primeiro).
+function tituloHist(h) {
+  const cs = new Set((h.mud || []).map(x => x.c));
+  if (cs.has('_ficha')) return 'Ficha excluída';
+  if (h.novo) return 'Cadastro no sistema';
+  if (cs.has('dem') && (h.mud.find(x => x.c === 'dem') || {}).para) return 'Desligamento registrado';
+  if (cs.has('funcao')) return 'Mudança de função';
+  if (cs.has('area') || cs.has('rota')) return 'Mudança de área ou rota';
+  if (cs.has('lider')) return 'Troca de líder';
+  if (cs.has('turma') || cs.has('regime') || cs.has('escala') || cs.has('turmaOp')) return 'Troca de turma ou escala';
+  return 'Alteração cadastral';
+}
+const diaHist = at => { const d = at instanceof Date ? at : new Date(at || 0); if (isNaN(+d)) return ''; const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+const horaHist = at => { const d = at instanceof Date ? at : new Date(at || 0); return isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+// Linha do tempo da ficha, do mais novo para o mais antigo: [{ data, t, d, tipo, hora?, por?, ori?, itens? }].
+// ferias = períodos da pessoa (contas/ferias.js); escHist = [{ ate, turma }] (o que valia antes de cada troca);
+// hist = alterações gravadas (fichahist: { at (Date ou ms), nome, ori, mud }).
+// tipo: adm | exp | turma | ferias | dem | alt (para o filtro da tela).
+export function linhaDoTempo(c, ferias = [], hoje = '', hist = []) {
   const ev = [];
-  if (c.adm) ev.push({ data: c.adm, t: 'Admissão', d: [c.funcao, c.setor].filter(Boolean).join(' · ') });
+  if (c.adm) ev.push({ data: c.adm, t: 'Admissão', d: [c.funcao, c.setor].filter(Boolean).join(' · '), tipo: 'adm' });
   const ex = c.adm ? { fim1: somar(c.adm, 44), fim2: somar(c.adm, 89) } : null;
-  if (ex && (!c.dem || c.dem > ex.fim2) && (!hoje || ex.fim2 <= hoje)) ev.push({ data: ex.fim2, t: 'Fim da experiência', d: '90 dias' });
+  if (ex && (!c.dem || c.dem > ex.fim2) && (!hoje || ex.fim2 <= hoje)) ev.push({ data: ex.fim2, t: 'Fim da experiência', d: '90 dias', tipo: 'exp' });
   const h = (c.escHist || []).filter(x => x && x.ate).sort((a, b) => (a.ate < b.ate ? -1 : 1));
-  h.forEach((x, i) => { const depois = h[i + 1] ? h[i + 1].turma : c.turma; ev.push({ data: somar(x.ate, 1), t: 'Troca de turma', d: `${x.turma || 'sem turma'} → ${depois || 'sem turma'}` }); });
-  for (const f of ferias) if (f.inicio && !f.apagado && (!hoje || f.inicio <= hoje)) ev.push({ data: f.inicio, t: 'Férias', d: `${f.dias || ''} dias${f.retorno ? ', volta ' + f.retorno.slice(8, 10) + '/' + f.retorno.slice(5, 7) : ''}` });
-  if (c.dem) ev.push({ data: c.dem, t: 'Desligamento', d: c.demMot || '' });
-  return ev.sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+  h.forEach((x, i) => { const depois = h[i + 1] ? h[i + 1].turma : c.turma; ev.push({ data: somar(x.ate, 1), t: 'Troca de turma', d: `${x.turma || 'sem turma'} → ${depois || 'sem turma'}`, tipo: 'turma', vale: true }); });
+  for (const f of ferias) if (f.inicio && !f.apagado && (!hoje || f.inicio <= hoje)) ev.push({ data: f.inicio, t: 'Férias', d: `${f.dias || ''} dias${f.retorno ? ', volta ' + f.retorno.slice(8, 10) + '/' + f.retorno.slice(5, 7) : ''}`, tipo: 'ferias' });
+  if (c.dem) ev.push({ data: c.dem, t: 'Desligamento', d: c.demMot || '', tipo: 'dem' });
+  for (const x of hist || []) {
+    const mud = (x.mud || []).filter(m => m && m.c); if (!mud.length) continue;
+    const data = diaHist(x.at); if (!data) continue;
+    ev.push({ data, hora: horaHist(x.at), ms: +new Date(x.at), t: tituloHist({ ...x, mud }), d: '', itens: mud.map(textoMudanca), por: x.nome || '', ori: x.ori || '', tipo: 'alt' });
+  }
+  // a troca de turma gravada no histórico (com quem mudou) substitui a mesma troca vinda da ficha (escHist)
+  const fora = new Set();
+  for (const x of ev.filter(e => e.tipo === 'alt')) {
+    const m = ((hist || []).find(h => diaHist(h.at) === x.data && +new Date(h.at) === x.ms) || { mud: [] }).mud.find(y => y.c === 'turma');
+    if (!m) continue;
+    const t = ev.find(e => e.tipo === 'turma' && !fora.has(e) && e.d === `${m.de || 'sem turma'} → ${m.para || 'sem turma'}` && e.data >= x.data);
+    if (t) { fora.add(t); if (t.data !== x.data) x.itens = x.itens.map(s => (s.startsWith(CAMPOS_HIST.turma + ':') ? `${s} (vale a partir de ${dBRc(t.data)})` : s)); }
+  }
+  return ev.filter(e => !fora.has(e)).sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : (b.ms || 0) - (a.ms || 0)));
 }
 
 // Vencimentos do RH (28/12/2026): o que vence de hoje até N dias, numa lista por data. Fim do 1º e do 2º período de

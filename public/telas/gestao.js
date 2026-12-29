@@ -406,7 +406,14 @@ export function criarGestao(X) {
       if (!mat && itens.some(x => String(x.mat) === n.mat)) throw new Error('Já existe um colaborador com essa matrícula.');
       if (F && !F.pronto()) throw new Error('Os dados das áreas ainda estão chegando. Espere alguns segundos e salve de novo.');
       const i = itens.findIndex(x => x.mat === n.mat); if (i >= 0) itens[i] = n; else itens.push(n);
-      if (F) F.salvar(n, o.area); else DB.gSalvarColabs(itens);
+      // linha do tempo da ficha: rota, regime e escala ficam fora da ficha (Atividades e Equipamentos), vão junto no histórico
+      const ex = []; const ant = (L.patio && L.patio.rota) || '', antReg = (L.patio && L.patio.regime) || '';
+      if (mat && (ehAreaAtiv(o.area) || ehAreaAtiv(L.area)) && ant !== o.rota) ex.push({ c: 'rota', de: ant, para: o.rota });
+      if (mat && ehAreaAtiv(o.area) && antReg && antReg !== o.regime) ex.push({ c: 'regime', de: antReg, para: o.regime });
+      const opAnt = L.op ? `${L.op.escala || 'ADM'}${L.op.turma ? ' ' + L.op.turma : ''}` : '', opNovo = (o.op || o.area === AREA_OP) ? `${o.escala}${o.escala === '4x4' && o.turma ? ' ' + o.turma : ''}` : '';
+      if (mat && opAnt !== opNovo) ex.push({ c: 'escala', de: opAnt, para: opNovo });
+      const hop = { ori: F ? 'RH › Colaboradores' : 'Gestão › Efetivo', extra: ex.length ? { [n.mat]: ex } : null };
+      if (F) F.salvar(n, o.area, hop); else DB.gSalvarColabs(itens, hop);
       PES.sincronizar(mat ? c : null, n, o);
       const mud = [];
       if (mat && L.area !== n.area) mud.push(`área ${PES.areaNome(L.area)} → ${PES.areaNome(n.area)}`);
@@ -433,7 +440,7 @@ export function criarGestao(X) {
   // aqui elas aparecem separadas para dar para corrigir. Muda as fichas; a Frequência (da folha de 16/10 a 15/11/2026 em diante) monta os grupos por elas.
   // F: a mesma fonte do formulário (RH · Administrativo); sem F, as fichas da Gestão.
   const fichasDe = F => (F ? F.lista() : G().colabs);
-  const salvarFichas = (F, itens) => (F ? F.salvarVarios(itens) : DB.gSalvarColabs(itens));
+  const salvarFichas = (F, itens) => (F ? F.salvarVarios(itens, { ori: 'Troca de líder' }) : DB.gSalvarColabs(itens, { ori: 'Troca de líder' }));
   const lideres = F => lideresDasFichas(fichasDe(F), TODAY);
   const opcoesLider = F => lideres(F).map(l => ({ v: l.nome, t: title(l.nome), d: `${l.ativos} pessoa${l.ativos === 1 ? '' : 's'}` }));
   const pessoasTxt = n => `${n} pessoa${n === 1 ? '' : 's'}`;
@@ -520,7 +527,7 @@ export function criarGestao(X) {
     const set = new Set(mats.map(String));
     const removidos = G().colabs.filter(c => set.has(String(c.mat))); if (!removidos.length) return 0;
     const itens = G().colabs.filter(c => !set.has(String(c.mat)));
-    G().colabs = itens; DB.cache.gVersao++; DB.gSalvarColabs(itens);
+    const antes = G().colabs; G().colabs = itens; DB.cache.gVersao++; DB.gSalvarColabs(itens, { antes, ori: 'Gestão › Efetivo (exclusão)' });
     if (op.modulos) PES.sincronizarVarios(removidos.map(c => ({ antes: c, c, o: { area: AREA_GERAL, op: false } })));
     let nOc = 0;
     if (op.ocorr) { const ids = G().ocorr.filter(o => set.has(String(o.mat))).map(o => o.id); nOc = ids.length; if (ids.length) DB.gExcluirOcorrencias(ids); }
