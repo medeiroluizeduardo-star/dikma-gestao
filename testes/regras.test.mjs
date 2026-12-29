@@ -2487,6 +2487,9 @@ test('Pré-uso (preuso, preusoFoto, crachas): celular de campo grava; Operação
   await assertFails(setDoc0(ref('puCampo', 'p4'), novo('puCampo', { st: 'liberado' })), 'situação fora da lista');
   await assertFails(setDoc0(ref('puCampo', 'p5'), novo('puCampo', { chave: false })), 'sem confirmar a chave');
   await assertFails(setDoc0(ref('segReg', 'p6'), novo('segReg')), 'a Segurança não faz o checklist');
+  // 29/12: observação geral do operador (até 300 letras).
+  await assertSucceeds(setDoc0(ref('puCampo', 'p7'), novo('puCampo', { obs: 'barulho no motor' })), 'o checklist leva a observação geral');
+  await assertFails(setDoc0(ref('puCampo', 'p8'), novo('puCampo', { obs: 'x'.repeat(301) })), 'observação com mais de 300 letras');
   // Ler: Operação (inclusive o campo) e Segurança; quem não tem nenhum dos dois, não.
   for (const u of ['eqOpSup', 'segReg', 'segLeitor', 'admin']) await assertSucceeds(getDoc(ref(u)), `${u} lê o pré-uso`);
   // 16/12: a conta do celular de campo não lê os checklists nem as fotos (o operador vê os dele pelo resumo do crachá).
@@ -2501,6 +2504,8 @@ test('Pré-uso (preuso, preusoFoto, crachas): celular de campo grava; Operação
   await assertFails(updateDoc0(ref('puCampo'), { visto: { por: 'puCampo' }, ...mk('puCampo') }), 'o celular de campo não dá o visto');
   await assertSucceeds(updateDoc0(ref('eqOpLider'), { visto: { por: 'eqOpLider', nome: 'L', em: 1 }, ...mk('eqOpLider') }), 'o líder dá o visto');
   await assertSucceeds(updateDoc0(ref('segTrata'), { 'trat.8': { por: 'segTrata', nome: 'S', em: 1, obs: '' }, ...mk('segTrata') }), 'a Segurança (trata) marca o item tratado');
+  await assertSucceeds(updateDoc0(ref('segTrata'), { 'trat.8': { st: 'andamento', acao: 'trocar', resp: 'Manutenção', prazo: '2026-12-17', obs: '', por: 'segTrata', nome: 'S', em: 2, hist: [{ st: 'andamento', em: 2 }] }, ...mk('segTrata') }), 'o tratamento com ação, prazo e histórico (29/12)');
+  await assertFails(updateDoc0(ref('segReg'), { 'trat.8': { st: 'concluida', por: 'segReg' }, ...mk('segReg') }), 'a Segurança (registra) não trata');
   await assertFails(updateDoc0(ref('segTrata'), { parada: { por: 'segTrata' }, ...mk('segTrata') }), 'a Segurança não confirma a parada');
   await assertFails(updateDoc0(ref('eqOpLider'), { parada: { por: 'eqOpLider' }, ...mk('eqOpLider') }), 'o líder não confirma a parada');
   await assertSucceeds(updateDoc0(ref('eqOpSup'), { parada: { por: 'eqOpSup', nome: 'S', em: 1, causa: 'MECÂNICA' }, ...mk('eqOpSup') }), 'o supervisor de Equipamentos confirma a parada');
