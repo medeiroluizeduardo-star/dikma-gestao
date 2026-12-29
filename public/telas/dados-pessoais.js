@@ -44,7 +44,7 @@ function formEditar(c) {
     <label class="sel"><span>Rota de ônibus</span><input class="in" id="dpRota" value="${esc(d.rotaOn || '')}" autocomplete="off" placeholder="Ex.: ROTA 04" maxlength="40"></label>`, 'Salvar', async () => {
     const n = limparDP({ cpf: $('dpCpf').value, tel: $('dpTel').value, end: $('dpEnd').value, rotaOn: $('dpRota').value });
     const p = problemaDP(n); if (p) throw new Error(p);
-    await DB.dpSalvar(c.mat, n);
+    await DB.dpSalvar(c.mat, n, d);
     MEM.set(String(c.mat), { st: 'ok', d: n });
     DB.log(`RH: alterou os dados pessoais de ${title(c.nome)}`, 'rh');
     toast('Dados pessoais salvos'); render();

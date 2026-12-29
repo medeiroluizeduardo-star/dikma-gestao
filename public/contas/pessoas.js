@@ -166,7 +166,7 @@ export function criarPessoas(DB) {
   function syncFuncao(pessoa, funcao) {
     const t = [];
     const g = efetivo(); const i = g.findIndex(x => casa(x, pessoa));
-    if (i >= 0 && g[i].funcao !== funcao) { const n = g.slice(); n[i] = { ...g[i], funcao }; t.push(DB.gSalvarColabs(n)); }
+    if (i >= 0 && g[i].funcao !== funcao) { const n = g.slice(); n[i] = { ...g[i], funcao }; t.push(DB.gSalvarColabs(n, { ori: 'Equipamentos (operador)' })); }
     const ref = i >= 0 ? g[i] : pessoa;
     for (const k of SET_KEYS) for (const a of areasDoSet(k)) {
       const l = st(k).colabs[a] || []; const j = l.findIndex(x => casa(x, ref) || casa(x, pessoa));

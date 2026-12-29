@@ -150,7 +150,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     const { matPonto: _velha, ...resto } = f; void _velha;
     st.busy = true; render();
     try {
-      Promise.resolve(DB.rhSalvarFicha(ligar ? { ...resto, matPonto: String(matPonto) } : resto)).catch(e => toast('A ficha não foi gravada: ' + ((e && e.message) || e)));
+      Promise.resolve(DB.rhSalvarFicha(ligar ? { ...resto, matPonto: String(matPonto) } : resto, undefined, { ori: 'RH › Folha de ponto' })).catch(e => toast('A ficha não foi gravada: ' + ((e && e.message) || e)));
       DB.log(`Folha de ponto: ${ligar ? 'ligou' : 'desfez a ligação d'}o ponto da matrícula ${matPonto} ${ligar ? 'à' : 'com a'} ficha ${mat}`, 'rh');
       await lerArquivo(st.file); // relê o arquivo já com a ligação nova (a ficha muda na hora, o servidor recebe em seguida)
       toast(ligar ? `Ponto ${matPonto} ligado à ficha ${mat}. Confira e grave.` : 'Ligação desfeita.');

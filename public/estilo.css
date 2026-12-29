@@ -2303,6 +2303,16 @@ details.sgnums[open]>summary{margin-bottom:8px}
 .co-tempo li{display:flex;gap:14px;align-items:flex-start;padding-left:14px;position:relative}
 .co-tempo li::before{content:"";position:absolute;left:-7px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
 .co-tempo-d{flex:0 0 86px;font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:var(--t-13);padding-top:1px}
+.co-tempo-d small{display:block;color:var(--ink-3);font-size:var(--t-12)}
+.co-tempo li.co-tempo-alt::before{background:var(--focus)}
+.co-tempo-mud{margin:4px 0 2px;padding-left:18px;font-size:var(--t-13);display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.co-tempo-mud li{display:list-item;padding-left:0}
+.co-tempo-mud li::before{content:none}
+.co-tempo-topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.co-tempo-topo .p-abas{flex-wrap:wrap;border:0;gap:6px;overflow:visible}
+.co-tempo-topo .p-abas button{min-height:32px;padding:4px 12px;border:1px solid var(--line-2);border-radius:999px;margin:0;font-size:var(--t-13)}
+.co-tempo-topo .p-abas button[aria-selected="true"]{background:var(--marca);border-color:var(--marca);color:#fff}
+.co-tempo li>div{min-width:0}
 @media (max-width:640px){.co-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.co-card{padding:10px 12px}.co-card b{font-size:var(--t-28)}}
 /* RH › Frequência (telas/administrativo.js): Dia | Semana | Mês, cartões que filtram e conferência para fechar a folha. */
 .fq-modo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}

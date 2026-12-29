@@ -33,6 +33,7 @@ const NOMES = {
   evidenciasArquivo: ['Fotos já exportadas', 'Operação'],
   ferias: ['Férias', 'RH'],
   freqcomp: ['Frequência por competência', 'RH'],
+  fichahist: ['Histórico das fichas (linha do tempo)', 'RH'],
   gassin: ['Assinaturas das fichas', 'Gestão'],
   gcolab: ['Fichas dos colaboradores', 'RH'],
   gestao: ['Gestão (dados gerais)', 'Gestão'],
