@@ -20,7 +20,7 @@ import { fecharSitPop, vEsDim, vEsBal, vEsDia } from '../telas/efetivo.js';
 import { vEsFun } from '../telas/efetivo-funcoes.js';
 import { vEsJus, vEsHe } from '../telas/horas-justificativas.js';
 import { problemaSenha } from '../contas/senha.js';
-import { AV, EQ, AD, GE, comModulo, modulo } from '../nucleo/modulos.js';
+import { AV, EQ, AD, GE, comModulo, modulo, seJa } from '../nucleo/modulos.js';
 import { vHistorico } from '../telas/historico.js';
 import { veHistorico, editaAdm } from '../contas/acessos.js';
 import { aguardandoEf } from '../contas/efetivo-dia.js';
@@ -154,6 +154,7 @@ function renderTela() {
   const tela = html => { renderNav(); renderTop(); pintar('view', html); afterRender(); };
   if (v === 'avisos') return tela(AV.view());
   if (v === 'historico') return tela(vHistorico());
+  if (arq === 'CT') return tela(comModulo('CT', m => (v === 'cfpend' ? m.vCentral() : m.vMinhas())));
   if (arq === 'SG') return tela(comModulo('SG', m => m.render(v)));
   if (arq === 'SE') return tela(comModulo('SE', m => m.renderView(v)));
   if (arq === 'IC') return tela(comModulo('IC', m => m.renderView(v)));
@@ -248,6 +249,8 @@ function renderNav() {
     const nm = atOp ? la.filter(a => a.por === ME.uid && (a.st === 'recusado' || (!a.nf && !a.fotosApagadasEm && a.st !== 'conferido'))).length : 0;
     if (nm) SELOS.esatest = { n: nm, txt: 'atestados seus recusados ou sem foto' };
   }
+  // Central de avisos (telas/central.js): quantas pendências são da pessoa, em todos os módulos (sem leitura a mais).
+  { const ct = seJa('CT'); const n = ct ? ct.minhas().length : 0; if (n) SELOS.notif = { n, txt: 'pendências com você' }; }
   const ms = modsMenu();
   const cur = MODS[UI.modulo];
   const linha = (m, atual) => `<span class="mi">${MOD_IC[m]}</span><span class="mt"><b>${MODS[m].nome}</b><small>${atual ? MODS[m].sub : subMod(m)}</small></span>`; // no botão: o conjunto aberto; na lista: a área inteira

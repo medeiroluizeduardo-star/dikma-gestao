@@ -3121,3 +3121,21 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 @media (max-width:640px){.mt-botoes{grid-template-columns:1fr}.mt-bt{flex-direction:row;align-items:center;min-height:0;padding:12px 14px}.mt-bt small{margin-left:auto;text-align:right}}
 .mt-recados{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
 .mt-recados li{border-left:3px solid var(--line);padding:4px 10px}
+
+/* Central de pendências e Central de avisos (telas/central.js) */
+.pd-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:0 0 14px}
+.pd-mod{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.pd-mod span{font-size:var(--t-12);color:var(--ink-2)}
+.pd-mod em{font-style:normal;color:var(--st-nreal);font-weight:600}
+.pd-mod.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--ring)}
+.pd-lista{display:flex;flex-direction:column;gap:8px}
+.pd-it{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--line-2);border-radius:var(--r-s);background:var(--surface)}
+.pd-it.pd-alta{border-left-color:var(--st-nreal)}
+.pd-it.pd-media{border-left-color:var(--st-atr)}
+.pd-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pd-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:2px}
+.pd-meta svg{width:14px;height:14px;vertical-align:-2px}
+.pd-n{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.pd-n .num{font-size:var(--t-22)}
+.niv-tab td.c{text-align:center}
+@media (max-width:600px){.pd-it{flex-direction:column;align-items:stretch}.pd-n{flex-direction:row;justify-content:space-between;align-items:center}}

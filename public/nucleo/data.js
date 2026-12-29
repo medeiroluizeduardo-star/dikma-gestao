@@ -1274,10 +1274,14 @@ export async function usoLer(meses) {
   for (const m of meses) { const s = await getDoc(doc(db, 'uso', m)); out[m] = s.exists() ? s.data() : null; }
   return out;
 }
-export async function historicoLer(n = 500) {
-  if (ehAdminU(me)) return (await getDocs(query(collection(db, 'historico'), orderBy('at', 'desc'), limit(n)))).docs.map(deHist);
+// p = { de, ate } (AAAA-MM-DD, opcionais): só o período pedido (Registro de alterações › Período). Sem período, as últimas n.
+export async function historicoLer(n = 500, p = {}) {
+  const per = [];
+  if (p.de) per.push(where('at', '>=', new Date(p.de + 'T00:00:00')));
+  if (p.ate) { const d = new Date(p.ate + 'T00:00:00'); d.setDate(d.getDate() + 1); per.push(where('at', '<', d)); }
+  if (ehAdminU(me)) return (await getDocs(query(collection(db, 'historico'), ...per, orderBy('at', 'desc'), limit(n)))).docs.map(deHist);
   const l = [];
-  for (const m of modsHistorico(me)) (await getDocs(query(collection(db, 'historico'), where('mod', '==', m), orderBy('at', 'desc'), limit(n)))).forEach(d => l.push(deHist(d)));
+  for (const m of modsHistorico(me)) (await getDocs(query(collection(db, 'historico'), where('mod', '==', m), ...per, orderBy('at', 'desc'), limit(n)))).forEach(d => l.push(deHist(d)));
   return l.sort((a, b) => b.at - a.at).slice(0, n);
 }
 // Grava uma linha no histórico. mod = módulo da alteração (quem vê: contas/acessos.js › modsHistorico). O banco confere

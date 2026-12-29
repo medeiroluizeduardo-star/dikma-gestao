@@ -36,6 +36,12 @@ import { nomeColecao } from '../contas/colecoes.js';
 import { vArqFotos } from './fotos-arquivo.js';
 import * as FE from '../contas/feriados.js';
 import { linhasUso, semAcesso } from '../contas/uso-abas.js';
+import { PES } from '../nucleo/modulos.js';
+import { cadastroFaltaObrig } from '../contas/colab-rh.js';
+import { cadastrosDuplicados } from '../contas/duplicados.js';
+import { coletar, definirFonteCadastro } from './central.js';
+import { contarPorModulo, resumo as resumoPend } from '../contas/pendencias.js';
+import { NIVEIS, niveisDoPerfil } from '../contas/permissoes.js';
 
 /* ---------------- MÓDULO CONFIGURAÇÕES ---------------- */
 // Um lugar só para os ajustes de todos os módulos. Cada tela grava no mesmo lugar de sempre, então o que muda aqui
@@ -45,6 +51,16 @@ function vCfGeral() {
   const ir = (view, txt, set) => `<button class="btn sm" data-cfgo="${view}${set ? '|' + set : ''}">${txt}</button>`;
   const kv = l => `<dl class="cfkv">${l.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
   let h = '<div class="cfgrid">';
+  // Central de gestão (29/12/2026): pendências de todos os módulos, aprovações, usuários e cadastro num cartão só.
+  if (isAdmin()) {
+    const pd = coletar(true); const r = resumoPend(pd); const pm = contarPorModulo(pd);
+    const apr = pd.filter(x => x.tipo === 'aprovacao').reduce((n, x) => n + x.n, 0), dev = pd.filter(x => x.tipo === 'devolvida').reduce((n, x) => n + x.n, 0);
+    const us = DB.cache.usuarios || []; const parados = semAcesso(us, Date.now(), 30);
+    const cad = itensConferencia().filter(i => i.grav === 'bad').length;
+    const corpo = kv([['Pendências', `<b>${r.itens}</b>${r.alta ? ` · <span class="semt">${r.alta} de prioridade alta</span>` : ''}`], ['Com atraso', r.atrasados], ...pm.map(m => [m.nome, `${m.itens}${m.alta ? ` (${m.alta} alta${m.alta > 1 ? 's' : ''})` : ''}`]),
+      ['Apontamentos aguardando aprovação', apr], ['Devolvidos ao líder', dev], ['Usuários ativos', us.filter(u => u.papel !== 'bloqueado').length], ['Sem entrar há 30 dias', parados.length], ['Cadastro a corrigir', cad]]);
+    h += card(I.alvo, 'Central de gestão', 'O que pede atenção agora, em todos os módulos', corpo, `${ir('cfpend', 'Central de pendências')}${ir('cfconf', 'Conferência do cadastro')}${ir('cfhist', 'Registro de alterações')}`);
+  }
   // Pausa da noite (contas/pausa.js): o sistema para no horário escolhido, menos num aparelho liberado.
   if (isAdmin() && DB.salvarPausa) {
     const pc = DB.pausaCfg() || {}; const meu = DB.idAparelho(); const liberadoAqui = !!pc.aparelho && pc.aparelho === meu;
@@ -139,7 +155,7 @@ function cartaoHorarios() {
 }
 const dBRs = s => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
 // Conferência do cadastro: o que falta ou não bate entre os módulos, com o atalho para corrigir.
-function vCfConf() {
+function itensConferencia() {
   const E = escala(); const nk = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
   const itens = [];
   const item = (grav, t, d, nomes, ir, irTxt) => itens.push({ grav, t, d, nomes, ir, irTxt });
@@ -172,8 +188,23 @@ function vCfConf() {
     const venc = (A.ferias || []).filter(f => f.limite && f.limite < TODAY && !marcadas.has(f.mat || nk(f.nome)));
     if (venc.length) item('bad', 'Férias com data limite vencida', 'Data limite passou e não há férias marcadas daqui para frente.', venc.map(f => `${title(f.nome)} (limite ${dBRs(f.limite)})`), null);
   }
+  // 6) Padronização do cadastro (29/12/2026): fichas ativas sem informação obrigatória e cadastros repetidos.
+  const rh = (A.rhLoaded ? A.rh : fichas) || [];
+  if (rh.length) {
+    const ativas = rh.filter(f => !f.dem || f.dem > TODAY);
+    const L = PES && PES.lotacoes ? PES.lotacoes(rh) : null;
+    const comp = f => { const l = (L && L.get(String(f.mat))) || {}; const at = l.patio || {}; return { ...f, funcao: f.funcao || at.funcao, turma: f.turma || at.turma || (l.op && l.op.turma) }; };
+    const faltando = ativas.map(f => [f, cadastroFaltaObrig(comp(f))]).filter(([, l]) => l.length);
+    if (faltando.length) item('warn', 'Fichas sem informação obrigatória', 'Matrícula Arcelor, admissão, função, área ou turma em branco. Sem elas, escala, férias e relatórios ficam incompletos.', faltando.map(([f, l]) => `${title(f.nome)} (${l.join(', ').toLowerCase()})`), null);
+    const dup = cadastrosDuplicados({ fichas: rh, escala: PES && PES.naEscala ? PES.naEscala() : [], hoje: TODAY });
+    if (dup.length) item('bad', 'Cadastros repetidos', 'A mesma pessoa aparece mais de uma vez (mesmo nome ou matrícula, ou matrícula diferente da Escala do dia). Corrija em RH › Colaboradores › Cadastro repetido.', dup.map(d => `${title(d.nome)}: ${d.motivo}`), null);
+  }
   const ord = { bad: 0, warn: 1, neu: 2 };
-  itens.sort((a, b) => ord[a.grav] - ord[b.grav]);
+  return itens.sort((a, b) => ord[a.grav] - ord[b.grav]);
+}
+definirFonteCadastro(() => itensConferencia());
+function vCfConf() {
+  const itens = itensConferencia();
   const ic = { bad: 'Corrigir', warn: 'Conferir', neu: 'Para saber' };
   return `<div class="mini"><div><b class="num" style="color:var(--st-nreal)">${itens.filter(i => i.grav === 'bad').length}</b><span>Corrigir</span></div><div><b class="num" style="color:var(--st-atr)">${itens.filter(i => i.grav === 'warn').length}</b><span>Conferir</span></div><div><b class="num">${itens.filter(i => i.grav === 'neu').length}</b><span>Para saber</span></div></div>
   ${itens.length ? itens.map(i => `<div class="card"><header><h2>${esc(i.t)}${i.nomes.length ? ` <span class="muted">(${i.nomes.length})</span>` : ''}</h2><p>${esc(i.d)}</p><span class="r"><span class="pill ${i.grav === 'neu' ? 'neu' : i.grav}">${ic[i.grav]}</span>${i.ir ? ` <button class="btn sm" data-cfgo="${i.ir}">${esc(i.irTxt)}</button>` : ''}</span></header>${i.nomes.length ? `<div class="body pt0"><details class="legdet"${i.nomes.length <= 8 ? ' open' : ''}><summary>Ver ${i.nomes.length > 8 ? 'os ' + i.nomes.length : 'quem'}</summary><p class="small m0">${i.nomes.map(esc).join(' · ')}</p></details></div>` : ''}</div>`).join('') : '<div class="card"><div class="empty ok">Tudo certo: nada para conferir no cadastro.</div></div>'}`;
@@ -575,7 +606,13 @@ export function vUsuarios() {
   const ativos = us.filter(u => u.papel !== 'bloqueado').length;
   // Busca pelo nome (ou usuário), sem acento: "joao", "souza", "maria.s".
   const qU = UI.uQ || '';
-  const achados = qU.trim() ? us.filter(u => casa(semAcento(`${u.nome || ''} ${u.login || ''}`), qU)) : us;
+  // Situação (29/12/2026): ativos, bloqueados, sem entrar há 30 dias e os que nunca entraram (ultimoAcesso, gravado na entrada).
+  const msU = x => (x && typeof x.toMillis === 'function' ? x.toMillis() : x instanceof Date ? x.getTime() : x ? Date.parse(x) || 0 : 0);
+  const parados = new Set(semAcesso(us, Date.now(), 30).map(x => x.uid));
+  const SIT_U = { ativos: ['Ativos', u => u.papel !== 'bloqueado'], bloq: ['Bloqueados', u => u.papel === 'bloqueado'], parados: ['Sem entrar há 30 dias', u => parados.has(u.uid) && !!msU(u.ultimoAcesso)], nunca: ['Nunca entraram', u => u.papel !== 'bloqueado' && !msU(u.ultimoAcesso)] };
+  const fSit = SIT_U[UI.uSit] ? SIT_U[UI.uSit][1] : () => true;
+  const achados = (qU.trim() ? us.filter(u => casa(semAcento(`${u.nome || ''} ${u.login || ''}`), qU)) : us).filter(fSit);
+  const ultTxt = u => { const t = msU(u.ultimoAcesso); return t ? `Último acesso ${new Date(t).toLocaleDateString('pt-BR')}` : 'Nunca entrou'; };
   const limU = matchMedia('(max-width:860px)').matches && !qU.trim() ? UI.more || 10 : achados.length; // celular: 10 por vez
   if (!UI.nuAcesso) UI.nuAcesso = { acesso: { operacao: 'lider' }, escopos: ['patio'], fichas: true };
   return `<div class="mini"><div><b class="num">${ativos}</b><span>Ativos</span></div><div><b class="num">${us.length - ativos}</b><span>Bloqueados</span></div></div>
@@ -588,9 +625,9 @@ export function vUsuarios() {
    <p class="err m0" id="nuErr" role="alert" hidden></p>
   </form></div></details>
   <div class="card"><header><h2>Acessos</h2><p>Um perfil em cada módulo que a pessoa usa</p></header><details class="legdet body pb0 pt0"><summary>Como funcionam os perfis</summary><p class="small m0">Cada pessoa tem um perfil em cada módulo que usa. <b>Operação</b> e <b>Gestão</b>: líder (1 área), supervisor (quantas áreas precisar), técnico de processo (aprova e devolve os apontamentos em todas as áreas do Pátio ou da Bateria; não aponta), coordenador e gestor (todas as áreas), somente leitura; a Gestão tem também o Administrativo. <b>Segurança</b>: registra (vê só o que registrou), trata e gestor (veem e tratam tudo) ou somente leitura; o supervisor da área (Operação) também vê e trata as anomalias da área dele. <b>RH</b>: Administrativo ou somente leitura. <b>Indicadores</b>: Vê (só os números, dos escopos marcados; quem tem área de líder ou supervisor vê só a dele) ou Gestor (todas as áreas; vai editar as metas). <b>Administração</b>: completa (administrador) ou só a dos módulos da pessoa (como o gestor faz hoje). Os escopos (Pátio, Bateria e Equipamentos) dizem quais conjuntos a pessoa vê. O que cada perfil vê dentro dos módulos fica em <b>Perfis e permissões</b>.</p></details>
-  <div class="body lbar">${caixaBusca('uQ', qU, 'Buscar pelo nome do usuário')}${qU.trim() ? `<span class="small muted">${achados.length} de ${us.length}</span>` : ''}</div>
+  <div class="body lbar">${caixaBusca('uQ', qU, 'Buscar pelo nome do usuário')}<label class="sel"><span>Situação</span><select class="in" id="uSit"><option value="">Todos</option>${Object.entries(SIT_U).map(([k, [t, f]]) => `<option value="${k}" ${UI.uSit === k ? 'selected' : ''}>${t} (${us.filter(f).length})</option>`).join('')}</select></label>${qU.trim() || UI.uSit ? `<span class="small muted">${achados.length} de ${us.length}</span>` : ''}</div>
   ${qU.trim() && !achados.length ? '<p class="empty">Nenhum usuário com esse nome.</p>' : ''}<div class="tw"><table class="tcard utab"><thead><tr><th>Pessoa</th><th>Usuário</th><th>Acesso por módulo</th><th>Áreas</th><th>Abas</th><th></th></tr></thead><tbody>
-  ${achados.slice(0, limU).map(u => `<tr${u.papel === 'bloqueado' ? ' class="ubloq"' : ''}><td class="tc-t"><b>${esc(title(u.nome))}</b>${u.trocarSenha ? '<div class="small" style="color:var(--st-atr)">Ainda não criou a própria senha</div>' : ''}</td><td class="mono tc-s">${u.login ? esc(u.login) : '<span class="muted">conta Google</span>'}</td><td class="tc-full" data-l="Acesso por módulo">${selosDe(u)}</td><td data-l="Áreas">${areaTxt(u)}</td><td class="tc-full" data-l="Abas">${celulaAbas(u)}</td><td class="uacts tc-acao"><button class="btn sm" data-uacesso="${u.uid}" aria-label="Editar o acesso de ${esc(u.login || u.nome)}">${I.users} Acesso</button>${u.uid !== ME.uid ? `${u.login ? `<button class="btn sm" data-reset="${u.uid}" title="Redefinir senha">${I.key} Senha</button>` : ''}<button class="btn sm ghost danger" data-udel="${u.uid}" aria-label="Apagar o usuário ${esc(u.login || u.nome)}">Apagar</button>` : '<span class="pill neu">você</span>'}</td></tr>`).join('')}
+  ${achados.slice(0, limU).map(u => `<tr${u.papel === 'bloqueado' ? ' class="ubloq"' : ''}><td class="tc-t"><b>${esc(title(u.nome))}</b><div class="small muted">${ultTxt(u)}</div>${u.trocarSenha ? '<div class="small" style="color:var(--st-atr)">Ainda não criou a própria senha</div>' : ''}</td><td class="mono tc-s">${u.login ? esc(u.login) : '<span class="muted">conta Google</span>'}</td><td class="tc-full" data-l="Acesso por módulo">${selosDe(u)}</td><td data-l="Áreas">${areaTxt(u)}</td><td class="tc-full" data-l="Abas">${celulaAbas(u)}</td><td class="uacts tc-acao"><button class="btn sm" data-uacesso="${u.uid}" aria-label="Editar o acesso de ${esc(u.login || u.nome)}">${I.users} Acesso</button>${u.uid !== ME.uid ? `${u.login ? `<button class="btn sm" data-reset="${u.uid}" title="Redefinir senha">${I.key} Senha</button>` : ''}<button class="btn sm ghost danger" data-udel="${u.uid}" aria-label="Apagar o usuário ${esc(u.login || u.nome)}">Apagar</button>` : '<span class="pill neu">você</span>'}</td></tr>`).join('')}
   </tbody></table></div>${achados.length > limU ? `<div class="body pt0"><button class="btn center" data-act="more" data-n="${limU + 20}">Mostrar mais ${Math.min(20, achados.length - limU)} (faltam ${achados.length - limU})</button></div>` : ''}</div>`;
 }
 // Editar o acesso de uma pessoa (mesmo formulário do novo usuário, mais o bloqueio).
@@ -603,7 +640,10 @@ export function editarAcessoSheet(uid) {
   formSheet('Acesso de ' + title(u.nome), u.login ? `<span class="mono">${esc(u.login)}</span>` : 'conta Google', html, 'Salvar acesso', async () => {
     const patch = validarAcesso(lerAcesso('ea'), uid);
     await DB.setUsuario(uid, patch);
-    DB.log(`Acesso de ${u.login || u.nome}: ${patch.papel === 'bloqueado' ? 'bloqueado · ' : ''}${textoAcesso(patch.acesso)}`, 'administracao');
+    // Histórico de permissões: guarda o antes e o depois (Administração › Registro de alterações › Acessos e permissões).
+    const antes = `${u.papel === 'bloqueado' ? 'bloqueado · ' : ''}${textoAcesso(r.acesso)}${(r.escopos || []).length ? ' · escopos ' + r.escopos.join(', ') : ''}`;
+    const depois = `${patch.papel === 'bloqueado' ? 'bloqueado · ' : ''}${textoAcesso(patch.acesso)}${(patch.escopos || []).length ? ' · escopos ' + patch.escopos.join(', ') : ''}`;
+    DB.log(`Acesso de ${u.login || u.nome}: ${antes === depois ? depois + ' (sem mudança no perfil)' : `antes: ${antes} → agora: ${depois}`}`, 'administracao');
     toast('Acesso atualizado');
   });
 }
@@ -656,7 +696,15 @@ export function rascunhoPerm() {
   return UI.perm;
 }
 const permR = (R, mod, p, id) => { const x = R[chavePerm(mod, p)]; if (x && typeof x[id] === 'boolean') return x[id]; const it = ITENS.find(i => i.id === id); return !(it && (it.off || []).includes(p)); };
-export function vPerfis() {
+// Níveis de cada perfil do módulo aberto (contas/permissoes.js › NIVEIS): quem consulta, aponta, edita, aprova e administra.
+function cartaoNiveis() {
+  const mod = GRUPOS_ABAS.some(g => g.mod === UI.permMod) ? UI.permMod : 'operacao';
+  const perfis = [...PERFIS_MOD[mod], ['admin', 'Administrador']];
+  return `<div class="card"><header><h2>O que cada perfil pode fazer · ${esc(MODULO_ACESSO[mod].nome)}</h2><p>Consulta (só vê) · Aponta (registra) · Edita (corrige e cadastra) · Aprova (valida o que outros registraram) · Administra (configura)</p></header>
+    <div class="tw"><table class="tcard niv-tab"><thead><tr><th>Perfil</th>${NIVEIS.map(([, n]) => `<th class="c">${n}</th>`).join('')}<th class="c">Pessoas</th></tr></thead><tbody>${perfis.map(([p, n]) => { const l = niveisDoPerfil(mod, p); const qt = (DB.cache.usuarios || []).filter(u => u.papel !== 'bloqueado' && perfilDe(u, mod) === p).length; return `<tr><td class="tc-t"><b>${esc(n)}</b></td>${NIVEIS.map(([k, nk]) => `<td class="c" data-l="${nk}">${l.includes(k) ? '✓' : '<span class="muted">—</span>'}</td>`).join('')}<td class="c" data-l="Pessoas">${qt}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+export const vPerfis = () => vPerfisTabela() + cartaoNiveis();
+function vPerfisTabela() {
   const R = rascunhoPerm(); const cfg = permCfg();
   const mod = GRUPOS_ABAS.some(g => g.mod === UI.permMod) ? UI.permMod : 'operacao';
   const mudouEm = m => PERFIS_MOD[m].some(([p]) => abasDoModulo(m).some(v => configuravel(m, p, v) && permR(R, m, p, v.id) !== doPerfil(m, p, v, cfg)) || ITENS.some(it => it.mod === m && itemDoPapel(p, it) && permR(R, m, p, it.id) !== itemPerfil(m, p, it, cfg)));
@@ -882,3 +930,5 @@ acoes.importar = async (t, d) => {
   } catch (err) { toast('Erro ao importar: ' + err.message); }
   UI.busy = false; render();
 };
+// Usuários e acessos › Situação (ativos, bloqueados, sem entrar há 30 dias, nunca entraram).
+document.addEventListener('change', e => { if (e.target.id === 'uSit') { UI.uSit = e.target.value; UI.more = 0; render(); } });

@@ -609,7 +609,10 @@ export async function usoLer(meses) {
   const ex = { a: { apontar: 412, esdia: 260, prog: 133, aprovar: 98, painel: 61, oms: 40, sganom: 35, afreq: 22, ivisao: 18, cfgeral: 9 }, p: { apontar: 18, esdia: 14, prog: 6, aprovar: 5, painel: 7, oms: 4, sganom: 6, afreq: 2, ivisao: 5, cfgeral: 1 } };
   return Object.fromEntries(meses.map((m, i) => [m, i ? { a: Object.fromEntries(Object.entries(ex.a).map(([k, n]) => [k, Math.round(n * 0.8)])), p: ex.p } : ex]));
 }
-export async function historicoLer(n = 500) { const ms = modsHistorico(me); return cache.log.filter(x => ehAdminU(me) || ms.includes(x.mod)).slice(0, n).map(x => ({ ...x, at: x.at instanceof Date ? x.at : new Date(x.at) })); }
+export async function historicoLer(n = 500, p = {}) {
+  const ms = modsHistorico(me); const dia = d => { const x = d instanceof Date ? d : new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  return cache.log.filter(x => (ehAdminU(me) || ms.includes(x.mod)) && (!p.de || dia(x.at) >= p.de) && (!p.ate || dia(x.at) <= p.ate)).slice(0, n).map(x => ({ ...x, at: x.at instanceof Date ? x.at : new Date(x.at) }));
+}
 // LGPD: quem abriu a ficha de quem (no ?demo fica só na memória). Igual ao data.js: uma linha por usuário, pessoa, ficha e dia.
 const acessosMock = new Map();
 export function acessoFicha(mat, pessoa, ficha) {

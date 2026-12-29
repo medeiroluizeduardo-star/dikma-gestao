@@ -46,6 +46,9 @@ const medPainel = () => medOk() && !(medLeitor() && editaAdm(ME));
 const medConf = () => medOk() && (!medLeitor() || editaAdm(ME));
 const medGrade = () => medOk() && !medLeitor();
 export const VIEWS = [
+  // Central de avisos (telas/central.js, 29/12/2026): o que precisa da ação da pessoa em todos os módulos dela (pendências,
+  // aprovações, prazos e vencimentos). O administrador usa a Central de pendências da Administração (a mesma conta, com tudo).
+  { id: 'notif', nome: 'Central de avisos', ic: 'sino', grp: 'Conta', mod: 'all', livre: true, tela: 'CT', req: () => !(isAdmin() && UI.modulo === 'administracao') },
   { id: 'avisos', nome: 'Avisos no celular', ic: 'celular', grp: 'Conta', mod: 'all', fora: true, livre: true, sup: true },
   // Histórico de alterações do gestor de cada módulo (só o do módulo dele); o administrador usa o da Administração (cfhist).
   { id: 'historico', nome: 'Registro de alterações', ic: 'relogio', grp: 'Conta', mod: 'all', fora: true, livre: true, req: () => veHistorico(ME) && !isAdmin() },
@@ -163,6 +166,8 @@ export const VIEWS = [
   // Conferência, Consumo do banco, Erros, Uso das abas e Limpeza abrem por botões no topo do Painel do sistema; Gerador de meses, no topo do Plano padrão.
   // Fotos (regras e arquivo), Fichas (tipos e importar) e Acessos (usuários e perfis) ocupam um lugar só no menu, com seletor no topo.
   { id: 'cfgeral', nome: 'Painel do sistema', ic: 'grade', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1, req: () => isAdmin(), tela: 'CF' },
+  // Central de pendências (telas/central.js): tudo o que pede ação nos módulos, com responsável, atraso e prioridade.
+  { id: 'cfpend', nome: 'Central de pendências', ic: 'alvo', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.05, req: () => isAdmin(), tela: 'CT' },
   { id: 'cfsaude', nome: 'Saúde do sistema', ic: 'ok', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.1, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
   { id: 'cfconf', nome: 'Conferência do cadastro', ic: 'lupa', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.2, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
   { id: 'cfuso', nome: 'Consumo do banco de dados', ic: 'medidor', grp: 'Sistema e auditoria', mod: 'administracao', ord: 1.4, req: () => isAdmin(), tela: 'CF', fora: true, pai: 'cfgeral' },
