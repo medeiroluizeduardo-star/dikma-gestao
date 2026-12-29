@@ -97,7 +97,7 @@ export function pendAnomalias({ anom, hoje }) {
   const venc = ab.filter(a => a.trat && a.trat.prazo && a.trat.prazo < hoje);
   const por = new Map(); for (const a of venc) { const r = (a.trat && a.trat.resp) || 'Sem responsável'; if (!por.has(r)) por.set(r, []); por.get(r).push(a); }
   for (const [r, l] of por) { const prazo = menor(l.map(a => a.trat.prazo)); out.push({ id: `anom-v|${r}`, mod: 'seguranca', tipo: 'anomalia', titulo: 'Anomalias com o prazo de tratamento vencido', det: plural(l.length, 'anomalia'), n: l.length, desde: prazo, prazo, atraso: diasEntre(prazo, hoje), prio: 'alta', resp: r, set: null, ir: 'sganom' }); }
-  const dia = a => { const d = new Date(+a.em || 0); return isNaN(d) || !+a.em ? '' : d.toISOString().slice(0, 10); };
+  const dia = a => { const d = new Date(+a.em || 0); return isNaN(+d) || !+a.em ? '' : d.toISOString().slice(0, 10); };
   const sem = ab.filter(a => a.status === 'aberta' && !(a.trat && a.trat.prazo) && dia(a) && diasEntre(dia(a), hoje) > 2);
   if (sem.length) { const desde = menor(sem.map(dia)); const atraso = diasEntre(desde, hoje) - 2; out.push({ id: 'anom-s', mod: 'seguranca', tipo: 'anomalia', titulo: 'Anomalias sem tratamento definido', det: plural(sem.length, 'anomalia') + ' abertas há mais de 2 dias', n: sem.length, desde, prazo: add(desde, 2), atraso, prio: prioPorAtraso(atraso), resp: 'SESMT (trata)', set: null, ir: 'sganom' }); }
   return out;
