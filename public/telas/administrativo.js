@@ -24,6 +24,7 @@ import { gruposPelaFicha, folhaPelaFicha, SEM_FICHA } from '../contas/folha-fich
 import { repetidosNaFolha } from '../contas/duplicados.js';
 import { situacaoDoDia, contagemDia, CONTA_DECL as CONTA, NOMES_COM_DECL, NOME_DECL, ehDeclaracao, AUSENCIA, presente as presenteSit } from '../contas/situacao.js';
 import { dBR as fmtD } from '../contas/formato.js';
+import { textoMudanca, comHistorico } from '../contas/ferias-plano.js';
 import { criarFolhaPonto } from './folha-ponto.js';
 
 // As abas deste módulo (nome, grupo e subtítulo) ficam declaradas em navegacao.js.
@@ -665,6 +666,10 @@ export function criarAdministrativo(X) {
     const ops = opcoesPessoa();
     const v = (k, d = '') => esc(f && f[k] != null ? f[k] : d);
     const pes = f || pessoa;
+    // Situação: novas ficam pendentes de aprovação; as antigas sem situação contam como aprovadas.
+    const stAtual = f ? (f.st || 'aprovada') : 'pendente';
+    const hist = (f && Array.isArray(f.hist)) ? f.hist : [];
+    const histTxt = hist.length ? `<details class="legdet"><summary>Histórico das alterações (${hist.length})</summary><ul class="fp-hist">${hist.slice().reverse().map(h => `<li><b>${esc(dBR(String(h.em || '').slice(0, 10)))}</b> ${esc(h.t || '')}${h.por ? ` <span class="muted">· ${esc(title(h.por))}</span>` : ''}</li>`).join('')}</ul></details>` : '';
     formSheet(f ? 'Férias de ' + title(f.nome) : 'Novas férias', f ? esc(f.setor || '') : pessoa ? `${esc(title(pessoa.nome))}${pessoa.mat ? ' · matrícula ' + esc(pessoa.mat) : ''}` : 'Escolha a pessoa e as datas', `
       ${pes ? '' : `<label class="sel"><span>Nome</span><input class="in" id="afNome" list="afLista" autocomplete="off" required></label><datalist id="afLista">${ops.map(o => `<option value="${esc(o.nome)}">${o.mat ? 'Matrícula ' + esc(o.mat) : ''}</option>`).join('')}</datalist>`}
       <div class="g2eq"><label class="sel"><span>Setor</span><input class="in" id="afSetor" value="${v('setor', (pessoa && pessoa.setor) || (U.conj === 'bateria' ? 'BATERIA' : U.conj === 'sinter' ? 'SINTER' : 'PATIO'))}"></label><label class="sel"><span>Horário</span><input class="in" id="afHor" value="${v('horario', 'ADM')}"></label></div>
@@ -672,7 +677,10 @@ export function criarAdministrativo(X) {
       <div class="g2eq"><label class="sel"><span>Retorno</span><input class="in" type="date" id="afRet" value="${v('retorno')}"></label><label class="sel"><span>Data limite</span><input class="in" type="date" id="afLim" value="${v('limite', (pessoa && pessoa.limite) || '')}"></label></div>
       <div class="g2eq"><label class="sel"><span>Mês planejado (sem data ainda)</span><input class="in" type="month" id="afMes" value="${v('mesPlanejado', (pessoa && pessoa.mes) || '')}"></label><label class="sel"><span>Aviso de férias entregue em</span><input class="in" type="date" id="afAviso" value="${v('avisoEm')}"></label></div>
       <label class="sel"><span>Substituto / observação</span><input class="in" id="afSub" value="${v('substituto')}"></label>
+      <label class="sel"><span>Situação (quando tem data)</span><select class="in" id="afSt"><option value="pendente" ${stAtual === 'pendente' ? 'selected' : ''}>Pendente de aprovação</option><option value="aprovada" ${stAtual === 'aprovada' ? 'selected' : ''}>Aprovada</option></select></label>
+      ${f && f.apNome && stAtual === 'aprovada' ? `<p class="muted small m0">Aprovada por ${esc(title(f.apNome))}${f.apEm ? ' em ' + dBR(String(f.apEm).slice(0, 10)) : ''}.</p>` : ''}
       <p class="muted small m0" id="afCalc"></p>
+      ${histTxt}
       ${f ? '<button type="button" class="btn ghost danger sm" id="afDel">Excluir estas férias</button>' : ''}`, 'Salvar', async () => {
       const ini = $('afIni').value || null, dias = +$('afDias').value || 30;
       const termino = ini ? addDias(ini, dias - 1) : null;
@@ -681,6 +689,13 @@ export function criarAdministrativo(X) {
       const dados = { nome, mat, setor: $('afSetor').value.trim().toUpperCase(), horario: $('afHor').value.trim().toUpperCase(), inicio: ini, dias, termino, retorno: $('afRet').value || (termino ? addDias(termino, 1) : null), limite: $('afLim').value || null, substituto: $('afSub').value.trim(), mesPlanejado: ini ? ini.slice(0, 7) : $('afMes').value || null, avisoEm: ini ? $('afAviso').value || null : null };
       if (dados.avisoEm && ini && addDias(dados.avisoEm, 30) > ini) toast('Atenção: o aviso de férias deve ser entregue pelo menos 30 dias antes do início');
       if (!f) Object.assign(dados, { funcao: '', admissao: null });
+      // Situação, quem aprovou e o histórico das alterações (29/12/2026).
+      const st = ini ? ($('afSt').value === 'aprovada' ? 'aprovada' : 'pendente') : 'pendente';
+      dados.st = st;
+      const quemNome = ME() ? String(ME().nome || ME().login || '') : ''; const agora = new Date().toISOString();
+      if (st === 'aprovada' && ini && (!f || f.st === 'pendente' || f.inicio !== ini || (+f.dias || 30) !== dias)) Object.assign(dados, { apNome: quemNome, apEm: agora });
+      const mud = textoMudanca(f, dados);
+      if (mud) dados.hist = comHistorico(f && f.hist, { em: agora, por: quemNome, t: mud });
       if (dados.limite && termino && termino > dados.limite) toast('Atenção: as férias terminam depois da data limite');
       await DB.feriasSalvar(f ? f.id : null, dados); DB.log(`Frequência: férias de ${title(nome)} ${ini ? `de ${ddmm(ini)} a ${ddmm(termino)}` : 'sem data'}`, 'rh'); toast('Férias salvas'); render();
     });

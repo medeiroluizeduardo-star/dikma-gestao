@@ -3121,3 +3121,76 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 @media (max-width:640px){.mt-botoes{grid-template-columns:1fr}.mt-bt{flex-direction:row;align-items:center;min-height:0;padding:12px 14px}.mt-bt small{margin-left:auto;text-align:right}}
 .mt-recados{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
 .mt-recados li{border-left:3px solid var(--line);padding:4px 10px}
+/* RH › Férias (29/12/2026): status pendente, calendário do mês, disponibilidade e histórico da pessoa */
+.fpc-b.et-pendente,.fpc-leg i.et-pendente,.fpm-c.et-pendente{background:repeating-linear-gradient(45deg,var(--atencao) 0 3px,color-mix(in srgb,var(--atencao) 35%,#fff) 3px 6px)}
+.fpc-leg i.et-marcada{background:var(--info)}
+.fpm{display:flex;flex-direction:column;gap:2px;min-width:calc(170px + var(--nd) * 22px)}
+.fpm-l{display:grid;grid-template-columns:170px repeat(var(--nd),minmax(18px,1fr));gap:2px;align-items:center;min-height:20px}
+.fpm-n{font-size:var(--t-12);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:6px}
+.fpm-n .btn.link{display:inline;font-size:var(--t-12);font-weight:600;padding:0;min-height:0;height:auto;border:0;line-height:1.3;white-space:nowrap}
+.fpm-n small{color:var(--ink-3);font-size:var(--t-11)}
+.fpm-cab .fpm-n{font-size:var(--t-11);color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em}
+.fpm-d{display:flex;flex-direction:column;align-items:center;font-size:var(--t-10);color:var(--ink-2);line-height:1.1}
+.fpm-d small{color:var(--ink-3);font-size:9px}
+.fpm-d.fds{color:var(--ink-3)}.fpm-d.hoje b{color:var(--marca)}
+.fpm-c{display:block;height:16px;border:0;border-radius:2px;padding:0;background:#f6f7f9}
+.fpm-c.fds{background:#eceef2}
+.fpm-c.hoje{box-shadow:inset 0 0 0 1px var(--marca)}
+button.fpm-c{cursor:pointer}
+.fpm-c.et-marcada{background:var(--info)}.fpm-c.et-avisada{background:var(--ok)}.fpm-c.et-gozo{background:var(--atencao)}.fpm-c.et-gozada,.fpc-b.et-gozada,.fpc-leg i.et-gozada{background:color-mix(in srgb,var(--ink-3) 60%,#fff)}
+.fpm-tot{border-top:1px solid var(--line);padding-top:3px;margin-top:2px}
+.fpm-tot .fpm-n{font-weight:700}
+.fpm-tot .fpm-d{font-size:var(--t-11);font-weight:700;color:var(--ink-1,#111)}
+.fpm-tot .fpm-d.pico{color:var(--critico)}
+.fpm-area{margin:8px 0 2px;font-size:var(--t-12);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2)}
+.fpm-area span{font-weight:600;color:var(--ink-3)}
+.fpd{display:flex;flex-direction:column;gap:2px;min-width:calc(150px + var(--ns) * 46px)}
+.fpd-l{display:grid;grid-template-columns:150px repeat(var(--ns),minmax(40px,1fr));gap:2px;align-items:center}
+.fpd-cab span{font-size:var(--t-10);color:var(--ink-3);text-align:center}
+.fpd-n{font-size:var(--t-12);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpd-n small{color:var(--ink-3);font-weight:400}
+.fpd-c{height:24px;border:0;border-radius:3px;padding:0;font:inherit;font-size:var(--t-11);font-weight:700;cursor:pointer;color:var(--ink-1,#111)}
+.fpd-c.ok,.fpc-leg i.fpd-ok{background:color-mix(in srgb,var(--ok) 18%,#fff)}
+.fpd-c.meio,.fpc-leg i.fpd-meio{background:color-mix(in srgb,var(--atencao) 30%,#fff)}
+.fpd-c.bad,.fpc-leg i.fpd-bad{background:color-mix(in srgb,var(--critico) 22%,#fff);color:var(--critico);box-shadow:inset 0 0 0 2px var(--critico)}
+.fpd-c.vz{background:transparent;cursor:default}
+.fp-pls{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto}
+.fp-pl{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.fp-hist{margin:6px 0 0;padding-left:18px;font-size:var(--t-12);display:flex;flex-direction:column;gap:2px}
+@media (max-width:640px){.fpm{min-width:calc(110px + var(--nd) * 18px)}.fpm-l{grid-template-columns:110px repeat(var(--nd),minmax(14px,1fr))}.fpd{min-width:calc(100px + var(--ns) * 34px)}.fpd-l{grid-template-columns:100px repeat(var(--ns),minmax(30px,1fr))}}
+/* Gestão › Efetivo e escala › Calendário do mês (29/12/2026) */
+.ecal-rol{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.ecal{display:flex;flex-direction:column;gap:2px;min-width:calc(190px + var(--nd) * 26px)}
+.ecal-l{display:grid;grid-template-columns:190px repeat(var(--nd),minmax(22px,1fr));gap:2px;align-items:center;min-height:22px}
+.ecal-n{font-size:var(--t-12);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:6px}
+.ecal-n .btn.link{display:inline;font-size:var(--t-12);font-weight:600;padding:0;min-height:0;height:auto;border:0;line-height:1.3;white-space:nowrap}
+.ecal-n small{color:var(--ink-3);font-size:var(--t-11)}
+.ecal-cab .ecal-n{font-weight:700;color:var(--ink-2)}
+.ecal-d{display:flex;flex-direction:column;align-items:center;font-size:var(--t-10);color:var(--ink-2);line-height:1.1;font-variant-numeric:tabular-nums}
+.ecal-d small{color:var(--ink-3);font-size:9px}
+.ecal-d.fds{color:var(--ink-3)}.ecal-d.hoje b{color:var(--marca)}
+.ecal-d.falta{color:var(--critico);font-weight:700;background:color-mix(in srgb,var(--critico) 12%,#fff);border-radius:3px}
+.ecal-c{display:flex;align-items:center;justify-content:center;height:20px;border-radius:3px;font-size:10px;font-weight:700;color:var(--ink-1,#111);background:var(--surface-2,#f3f4f6)}
+.ecal-c.hoje{box-shadow:inset 0 0 0 2px var(--marca)}
+.ecal-c.cd,.ecal-leg i.cd{background:color-mix(in srgb,var(--info) 22%,#fff)}
+.ecal-c.cn,.ecal-leg i.cn{background:color-mix(in srgb,#3b3f8f 30%,#fff)}
+.ecal-c.ca,.ecal-leg i.ca{background:color-mix(in srgb,var(--ok) 18%,#fff)}
+.ecal-c.cf,.ecal-leg i.cf{background:var(--surface-2,#eef0f3);color:var(--ink-3)}
+.ecal-c.cfe,.ecal-leg i.cfe{background:color-mix(in srgb,#7b4bb7 30%,#fff)}
+.ecal-c.cat,.ecal-leg i.cat{background:color-mix(in srgb,var(--atencao) 35%,#fff)}
+.ecal-c.cft,.ecal-leg i.cft{background:color-mix(in srgb,var(--critico) 28%,#fff);color:var(--critico)}
+.ecal-c.ctr{background:color-mix(in srgb,var(--ink-3) 18%,#fff)}
+.ecal-c.che,.ecal-leg i.che{background:color-mix(in srgb,var(--marca) 30%,#fff)}
+.ecal-c.cds{background:transparent}
+.ecal-c.par{box-shadow:inset 0 -3px 0 var(--atencao)}
+.ecal-leg{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:8px}
+.ecal-leg i{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:16px;border-radius:3px;font-style:normal;font-size:10px;font-weight:700;margin-right:4px}
+.ecal-area{margin:10px 0 2px;font-size:var(--t-12);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2)}
+.ecal-area span,.ecal-rota span{font-weight:600;color:var(--ink-3)}
+.ecal-rota{margin:6px 0 1px;font-size:var(--t-12);font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line)}
+.ecal-tot{border-top:1px solid var(--line);padding-top:2px}
+.ecal-tot .ecal-n{font-weight:700;font-size:var(--t-11)}
+.ecal-tot .ecal-d{font-size:var(--t-11);font-weight:700;color:var(--ink-1,#111)}
+.ecal-pr{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line);font-size:var(--t-13,14px)}
+.ecal-pr span{color:var(--ink-3)}
+@media (max-width:640px){.ecal{min-width:calc(120px + var(--nd) * 22px)}.ecal-l{grid-template-columns:120px repeat(var(--nd),minmax(20px,1fr))}}

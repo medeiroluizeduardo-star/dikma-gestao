@@ -1008,12 +1008,15 @@ service cloud.firestore {
       allow update: if admEdita() && !mudados().hasAny(['conj', 'competencia']) && compOk(request.resource.data, mudados());
       allow delete: if admEdita();
     }
-    // Férias: um documento por período. nome obrigatório; datas AAAA-MM-DD; dias de 0 a 365.
+    // Férias: um documento por período. nome obrigatório; datas AAAA-MM-DD; dias de 0 a 365. st = pendente | aprovada
+    // (29/12/2026, sem st = aprovada), apNome/apEm = quem aprovou, hist = histórico das alterações (até 40 linhas).
     function feriasOk(d, ch) {
       return fTxtNum(d, ch, 'mat', 30) && fTxt(d, ch, 'nome', 150) && fTxt(d, ch, 'setor', 80) && fTxt(d, ch, 'funcao', 120) && fTxt(d, ch, 'horario', 40)
         && fDia(d, ch, 'inicio') && fDia(d, ch, 'termino') && fDia(d, ch, 'retorno') && fDia(d, ch, 'limite') && fDia(d, ch, 'admissao')
         && fNum(d, ch, 'dias', 0, 365) && fTxt(d, ch, 'substituto', 300) && fTxt(d, ch, 'obs', 500) && fTxt(d, ch, 'aba', 120)
-        && fTxt(d, ch, 'mesPlanejado', 7) && fDia(d, ch, 'avisoEm') && fSim(d, ch, 'apagado') && d.keys().size() <= 30; }
+        && fTxt(d, ch, 'mesPlanejado', 7) && fDia(d, ch, 'avisoEm') && fSim(d, ch, 'apagado')
+        && (!('st' in ch) || !('st' in d) || d.st == null || d.st in ['pendente', 'aprovada'])
+        && fTxt(d, ch, 'apNome', 150) && fTxt(d, ch, 'apEm', 40) && fLista(d, ch, 'hist', 40) && d.keys().size() <= 34; }
     match /ferias/{id} {
       allow read: if acAdm() || indAlgum();
       allow create: if admEdita() && request.resource.data.get('nome', '') is string && request.resource.data.get('nome', '').size() > 0 && feriasOk(request.resource.data, novos());
