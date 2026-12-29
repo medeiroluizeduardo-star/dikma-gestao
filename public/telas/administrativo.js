@@ -789,6 +789,13 @@ export function criarAdministrativo(X) {
     for (const x of pessoas) { if (x.mat) naFolha.add('m' + x.mat); naFolha.add('n' + normNome(x.nome)); }
     return { ...lev, pessoas, naFolha };
   }
+  // Só as pessoas que passam no filtro (equipe e colaborador do painel da Frequência).
+  function daPessoas(lev, fn) {
+    const pessoas = lev.pessoas.filter(fn); if (pessoas.length === lev.pessoas.length) return lev;
+    const naFolha = new Set();
+    for (const x of pessoas) { if (x.mat) naFolha.add('m' + x.mat); naFolha.add('n' + normNome(x.nome)); }
+    return { ...lev, pessoas, naFolha };
+  }
   // Férias só de quem está na folha do conjunto escolhido (Pátio ou Bateria).
   const feriasDoConj = (lista, lev) => (lista || []).filter(f => (f.mat && lev.naFolha.has('m' + f.mat)) || lev.naFolha.has('n' + normNome(f.nome)));
   // Fora da conta de presença: desligado, folga (da escala ou lançada) e férias — férias e folga não são ausência.
@@ -813,16 +820,23 @@ export function criarAdministrativo(X) {
     return { agora: l.filter(f => f.inicio && f.inicio <= TODAY && (f.termino || f.inicio) >= TODAY), saem: l.filter(f => f.inicio > TODAY && f.inicio <= em30).sort((a, b) => (a.inicio < b.inicio ? -1 : 1)), voltam: l.filter(f => f.retorno && f.retorno > TODAY && f.retorno <= em7) }; };
   function vPainelFreq() {
     const conj = conjOk(), comp = U.comp, datas = diasDaCompetencia(comp);
-    const lev0 = daArea(levantar(conj, datas), areasOk()); const lev = daUnidade(lev0, U.fUn);
-    if (lev.carregando && !lev.pessoas.length) return '<div class="card skel"><i></i><i></i><i></i></div>';
-    if (lev0.pessoas.length && !lev.pessoas.length) return `<div class="card"><div class="empty"><b>Ninguém da unidade ${esc(U.fUn)} na folha de ${periodoComp(comp)} (${SETS[conj].curto}).</b></div></div>`;
-    if (!lev.pessoas.length) return `<div class="card"><div class="empty"><b>A folha de ${periodoComp(comp)} (${SETS[conj].curto}) ainda não foi aberta.</b><br>Ela é aberta em RH › Frequência.</div></div>`;
+    const lev0 = daArea(levantar(conj, datas), areasOk()); const levU = daUnidade(lev0, U.fUn);
+    if (levU.carregando && !levU.pessoas.length) return '<div class="card skel"><i></i><i></i><i></i></div>';
+    if (lev0.pessoas.length && !levU.pessoas.length) return `<div class="card"><div class="empty"><b>Ninguém da unidade ${esc(U.fUn)} na folha de ${periodoComp(comp)} (${SETS[conj].curto}).</b></div></div>`;
+    if (!levU.pessoas.length) return `<div class="card"><div class="empty"><b>A folha de ${periodoComp(comp)} (${SETS[conj].curto}) ainda não foi aberta.</b><br>Ela é aberta em RH › Frequência.</div></div>`;
+    // Filtros do painel (29/12/2026): equipe (grupo da folha) e colaborador (nome ou matrícula). Valem para tudo abaixo.
+    const gruposF = [...new Set(levU.pessoas.map(x => x.grupo).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'pt-BR'));
+    if (U.fpG && !gruposF.includes(U.fpG)) U.fpG = '';
+    const qT = String(U.fpQ || '').trim(); const qMat = /^\d+$/.test(qT); const qF = qMat ? qT : normNome(qT);
+    const lev = daPessoas(levU, x => (!U.fpG || x.grupo === U.fpG) && (!qF || (qMat ? String(x.mat || '') === qF : normNome(x.nome).includes(qF))));
+    const filtrosP = `<div class="filters"><label class="sel"><span>Equipe</span><select class="in" id="aFpG"><option value="">Todas as equipes</option>${gruposF.map(g => `<option value="${esc(g)}" ${U.fpG === g ? 'selected' : ''}>${esc(title(g))}</option>`).join('')}</select></label><label class="sel grow"><span>Colaborador</span><input class="in" type="search" id="aFpQ" placeholder="Nome ou matrícula" value="${esc(U.fpQ || '')}"></label>${U.fpG || U.fpQ ? '<button type="button" class="btn" data-a="limparFp" style="align-self:flex-end">Limpar</button>' : ''}</div>`;
+    if (!lev.pessoas.length) return filtrosP + '<div class="card"><div class="empty"><b>Ninguém com esse filtro.</b></div></div>';
     const k = indicadores(lev, datas); const fe = feriasProximas(lev);
     const hojeI = k.ate.indexOf(TODAY); const hj = hojeI >= 0 ? k.dia[hojeI] : null;
     // Pontos de atenção: presença baixa no período ou por grupo, atrasos e faltas repetidos e ocorrências sem justificativa.
     const aten = atencaoPainel(atencaoFreq({ pres: k.Q ? k.pres : null, grupos: k.grupos, pessoas: lev.pessoas, nomeGrupo: g => title(g) }), { podeIr: podeAbrir });
     const kp = (l, v, sub, cor) => `<div class="kpi"><span class="lbl">${cor ? `<i class="dot" style="background:${cor}"></i>` : ''}${l}</span><span class="v num">${v}</span><span class="s">${sub}</span></div>`;
-    let h = aten + `<div class="kpis k8">
+    let h = filtrosP + aten + `<div class="kpis k8">
       ${kp('Presença no período', pc(k.pres), `${k.P} presenças de ${k.Q} dias previstos · até ${dBR(k.ate[k.ate.length - 1] || datas[0])}`, 'var(--st-real)')}
       ${kp('Presentes hoje', hj ? hj.p : '–', hj ? `de ${hj.q} escalados hoje` : 'hoje fora desta folha')}
       ${kp('Pessoas na folha', lev.pessoas.length, `${comUn(SETS[conj].curto)} · ${periodoComp(comp)}`)}
@@ -921,13 +935,14 @@ export function criarAdministrativo(X) {
 
   /* ---------- eventos ---------- */
   document.addEventListener('click', async e => {
-    const t = e.target.closest('[data-a]'); if (!t || t.closest('#layer') || UI.modulo !== 'rh') return;
+    const t = e.target.closest('[data-a]'); if (!t || t.closest('#layer') || (UI.modulo !== 'rh' && UI.view !== 'fpainel')) return; // Indicadores › Pessoas usa os mesmos botões (conjunto, competência, limpar)
     const a = t.dataset.a, v = t.dataset.v;
     if (a === 'conj') { U.conj = v; U.fArea = U.fRota = ''; render(); }
     else if (a === 'comp') { U.comp = compMais(U.comp, +v); U.fSem = null; render(); }
     else if (a === 'fsem') { U.fSem = Math.max(0, (U.fSem || 0) + (+v)); render(); }
     else if (a === 'soGrupo') { U.grp = v; render(); }
     else if (a === 'limparQ') { U.q = ''; render(); }
+    else if (a === 'limparFp') { U.fpG = U.fpQ = ''; render(); }
     else if (a === 'limparF') { U.fDia = U.fArea = U.fRota = U.fTurno = U.fCard = U.fUn = ''; render(); }
     else if (a === 'modo') { U.modo = v; U.fDia = ''; U.fSem = null; render(); }
     else if (a === 'fdia') { if (v) { U.fDia = v === TODAY ? '' : v; U.modo = 'dia'; if (v <= TODAY) U.efD = v; render(); } }
@@ -979,6 +994,10 @@ export function criarAdministrativo(X) {
     if (e.target.id === 'aQ') { U.q = e.target.value; (X.agendar || render)(); }
   });
   document.addEventListener('change', e => {
+    // Filtros do painel da Frequência (Indicadores › Pessoas): equipe e colaborador.
+    if (e.target.id === 'aFpG') { U.fpG = e.target.value; render(); return; }
+    if (e.target.id === 'aFpQ') { U.fpQ = e.target.value; render(); return; }
+    if (e.target.id === 'aUn' && UI.modulo === 'indicadores') { U.fUn = e.target.value; render(); return; }
     if (UI.modulo !== 'rh') return;
     if (e.target.id === 'aGrp') { U.grp = e.target.value; U.abertos = []; render(); }
     if (e.target.id === 'aDia') { U.fDia = e.target.value; if (U.fDia && U.fDia <= TODAY) U.efD = U.fDia; render(); }

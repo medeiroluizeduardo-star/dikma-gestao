@@ -1,7 +1,7 @@
 // Indicadores › Pontos de atenção (public/contas/ind-atencao.js): desvios, pendências e pontos críticos achados sozinhos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ordenarPontos, piorandoSeguido, listaCurta, atencaoContrato, atencaoAtividades, atencaoEquip, atencaoQZ, atencaoOMs, atencaoSeg, atencaoFreq } from '../public/contas/ind-atencao.js';
+import { ordenarPontos, piorandoSeguido, listaCurta, atencaoContrato, atencaoAtividades, atencaoEquip, atencaoQZ, atencaoOMs, atencaoSeg, atencaoFreq, atencaoFichas, atencaoEqAnal } from '../public/contas/ind-atencao.js';
 import { atencao } from '../public/ui/padrao.js';
 
 test('críticos primeiro, depois atenção e informação', () => {
@@ -58,4 +58,13 @@ test('o quadro: linha verde sem pontos, botão só para aba que a pessoa abre, r
   assert.match(h, /A &lt;b&gt;/, 'texto escapado');
   assert.match(h, /data-go="x"/); assert.doesNotMatch(h, /data-go="y"/);
   assert.match(h, /Mais 2/);
+});
+test('Fichas de acompanhamento e Análises de equipamentos', () => {
+  const f = atencaoFichas({ velhas: 2, aguard: 5, recusas: 1, integInc: 3, urgentes: 1, disc: 2 });
+  assert.deepEqual(f.map(x => x.s), ['critico', 'critico', 'atencao', 'atencao', 'info']);
+  assert.equal(atencaoFichas({ aguard: 4 })[0].t, '4 fichas aguardando assinatura');
+  const k = (disp, efet, mttr) => ({ aloc: 5, parEq: 1, disp, efet, mttr });
+  const a = atencaoEqAnal({ rows: [{ m: '1', k: k(0.8, 0.9, 1) }, { m: '2', k: k(0.85, 0.85, 2) }, { m: '3', k: k(0.8, 0.8, 3) }, { m: '4', k: k(0.75, 0.75, 4) }], M: { disp: 0.9 }, nAlertas: 2 });
+  assert.deepEqual(a.map(x => x.t), ['Disponibilidade abaixo da meta em 4 dos últimos 4 meses', '2 lançamentos com problema de consistência', 'Disponibilidade caindo há 2 meses seguidos', 'Efetividade caindo há 2 meses seguidos', 'Tempo médio de reparo (MTTR) subindo há 2 meses seguidos']);
+  assert.deepEqual(atencaoEqAnal({}), []);
 });

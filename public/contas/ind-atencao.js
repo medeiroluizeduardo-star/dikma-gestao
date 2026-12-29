@@ -142,3 +142,35 @@ export function atencaoFreq({ pres = null, grupos = [], pessoas = [], nomeGrupo 
   if (semJ) out.push({ s: 'atencao', t: `${pl(semJ, 'ocorrência sem justificativa', 'ocorrências sem justificativa')}`, d: 'Justificar em RH › Frequência', go: 'afreq' });
   return ordenarPontos(out);
 }
+
+/* ---------- Fichas de acompanhamento ---------- */
+// velhas: aguardando assinatura há mais de 7 dias · aguard: todas aguardando · recusas: no período · integInc: ativos com
+// integração incompleta · urgentes: alertas com prazo de até 3 dias (fim da experiência, integração) · disc: advertências e suspensões
+export function atencaoFichas({ velhas = 0, aguard = 0, recusas = 0, integInc = 0, urgentes = 0, disc = 0 } = {}) {
+  const out = [];
+  if (urgentes) out.push({ s: 'critico', t: `${pl(urgentes, 'alerta com prazo', 'alertas com prazo')} de até 3 dias`, d: 'Fim da experiência ou integração vencendo · veja "Alertas"' });
+  if (velhas) out.push({ s: 'critico', t: `${pl(velhas, 'ficha aguardando assinatura', 'fichas aguardando assinatura')} há mais de 7 dias`, d: `${aguard} aguardando no total`, go: 'gcolab' });
+  else if (aguard) out.push({ s: 'atencao', t: `${pl(aguard, 'ficha aguardando assinatura', 'fichas aguardando assinatura')}`, d: 'Nenhuma há mais de 7 dias', go: 'gcolab' });
+  if (recusas) out.push({ s: 'atencao', t: `${pl(recusas, 'recusa de assinatura', 'recusas de assinatura')} no período`, d: 'Registrar testemunhas na ficha', go: 'gcolab' });
+  if (integInc) out.push({ s: 'atencao', t: `${pl(integInc, 'ativo com integração incompleta', 'ativos com integração incompleta')}`, d: 'Folha 1 da ficha', go: 'gcolab' });
+  if (disc) out.push({ s: 'info', t: `${pl(disc, 'advertência ou suspensão', 'advertências e suspensões')} no período`, d: '' });
+  return ordenarPontos(out);
+}
+
+/* ---------- Análises de equipamentos (evolução mês a mês) ---------- */
+// rows: [{ m, k }] do mais antigo ao mais novo · M: metas · nAlertas: lançamentos com problema de consistência
+export function atencaoEqAnal({ rows = [], M = {}, nAlertas = 0 } = {}) {
+  const out = [];
+  if (nAlertas) out.push({ s: nAlertas >= 10 ? 'critico' : 'atencao', t: `${pl(nAlertas, 'lançamento com problema', 'lançamentos com problema')} de consistência`, d: 'Corrija na lista "Alertas para corrigir"; eles distorcem os números', go: 'elanc' });
+  const comAloc = rows.filter(r => r.k && r.k.aloc);
+  const serie = f => comAloc.map(r => f(r.k));
+  if (piorandoSeguido(serie(k => k.disp), 1)) out.push({ s: 'atencao', t: 'Disponibilidade caindo há 2 meses seguidos', d: serie(k => k.disp).slice(-3).map(v => n1(v * 100) + '%').join(' → ') });
+  if (piorandoSeguido(serie(k => k.efet), 1)) out.push({ s: 'atencao', t: 'Efetividade caindo há 2 meses seguidos', d: serie(k => k.efet).slice(-3).map(v => n1(v * 100) + '%').join(' → ') });
+  if (piorandoSeguido(serie(k => (k.parEq ? k.mttr : null)), -1)) out.push({ s: 'atencao', t: 'Tempo médio de reparo (MTTR) subindo há 2 meses seguidos', d: '' });
+  const ult = comAloc[comAloc.length - 1];
+  if (ult && fin(M.disp)) {
+    const fora = comAloc.slice(-6).filter(r => r.k.disp < M.disp).length;
+    if (fora >= 3) out.push({ s: 'critico', t: `Disponibilidade abaixo da meta em ${fora} dos últimos ${Math.min(6, comAloc.length)} meses`, d: `Meta ≥ ${n1(M.disp * 100)}%` });
+  }
+  return ordenarPontos(out);
+}

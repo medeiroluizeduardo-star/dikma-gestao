@@ -11,8 +11,8 @@ import { criarCalc, fimMes, ITENS_5S, ITENS_SEG, conformidade, STATUS_HE, horasD
 import { situacaoDoDia, textoOperacao, feriadosOperacao } from '../contas/situacao.js';
 import { abre } from '../ui/dobra.js';
 import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
-import { carregando, atencao } from '../ui/padrao.js';
-import { atencaoEquip } from '../contas/ind-atencao.js';
+import { carregando, atencao, indicadores, variacao } from '../ui/padrao.js';
+import { atencaoEquip, atencaoEqAnal } from '../contas/ind-atencao.js';
 import { podeAbrir } from '../nucleo/navegacao.js';
 import { relatorioEquip } from '../contas/eq-relatorio.js';
 import { dBR } from '../contas/formato.js';
@@ -646,8 +646,23 @@ export function criarEquip(X) {
     const rows = meses.map(m => ({ m, k: C.mes(m, lanc, par, insp, E().aval[m] || {}, TODAY).k }));
     const al = C.alertas(lanc, par, TODAY);
     const porTipo = {}; al.forEach(a => { const kk = a.aba + '|' + a.tipo; porTipo[kk] = (porTipo[kk] || 0) + 1; });
-    let h = `<div class="card"><header><h2>Evolução mensal</h2><p>Só aparecem os meses com lançamentos</p><span class="r"><button class="btn" data-e="recarregar">Atualizar</button></span></header><div class="tw"><table><thead><tr><th>Mês</th><th class="r">Alocações</th><th class="r">H. operadas</th><th class="r">Falhas equip.</th><th class="r">H. paradas</th><th class="r">Disponib.</th><th class="r">MTTR</th><th class="r">MTBF</th><th class="r">Efetividade</th><th class="r">H. extras</th><th class="r">Paradas</th></tr></thead><tbody>
-      ${rows.map(({ m, k }) => `<tr><td><b>${mesNome(m)}</b></td><td class="r num">${k.aloc}</td><td class="r num">${h1(k.hoper)}</td><td class="r num">${k.parEq}</td><td class="r num">${h1(k.hParEq)}</td><td class="r num">${pc(k.disp)}</td><td class="r num">${h2(k.mttr)}</td><td class="r num">${h1(k.mtbf)}</td><td class="r num">${pc(k.efet)}</td><td class="r num">${hhmm(k.heH)}</td><td class="r num">${k.nPar}</td></tr>`).join('')}
+    // Pontos de atenção e os 4 números do último mês com lançamento, com a tendência dos meses (29/12/2026).
+    const M = E().config.metas;
+    let h = atencao(atencaoEqAnal({ rows, M, nAlertas: al.length }), { podeIr: podeAbrir });
+    const cr = rows.filter(r => r.k.aloc); const ult = cr[cr.length - 1], pen = cr[cr.length - 2];
+    if (ult) {
+      const s = f => cr.slice(-12).map(r => f(r.k)); const p1 = v => Math.round(v * 1000) / 10;
+      const sitM = (v, m, maior) => (!Number.isFinite(v) || !Number.isFinite(m) ? '' : (maior ? v >= m : v <= m) ? 'ok' : 'critico');
+      h += `<p class="muted small m0">${esc(mesNome(ult.m))}, o último mês com lançamento${pen ? `, comparado com ${esc(mesNome(pen.m))}` : ''} · a linha mostra os últimos ${Math.min(12, cr.length)} meses</p>`;
+      h += indicadores([
+        { rotulo: 'Disponibilidade física', valor: pc(ult.k.disp), meta: pc(M.disp), situacao: sitM(ult.k.disp, M.disp, true), serie: s(k => k.disp), variacao: pen ? variacao(p1(ult.k.disp), p1(pen.k.disp), { unidade: ' p.p.' }) : '' },
+        { rotulo: 'Efetividade', valor: pc(ult.k.efet), meta: pc(M.efet), situacao: sitM(ult.k.efet, M.efet, true), serie: s(k => k.efet), variacao: pen ? variacao(p1(ult.k.efet), p1(pen.k.efet), { unidade: ' p.p.' }) : '' },
+        { rotulo: 'MTTR (h)', valor: h2(ult.k.mttr), meta: h1(M.mttr), situacao: ult.k.parEq ? sitM(ult.k.mttr, M.mttr, false) : '', serie: s(k => k.mttr), variacao: pen ? variacao(Math.round(ult.k.mttr * 100) / 100, Math.round(pen.k.mttr * 100) / 100, { maiorMelhor: false, unidade: ' h' }) : '' },
+        { rotulo: 'Horas paradas (falha)', valor: h1(ult.k.hParEq), serie: s(k => k.hParEq), variacao: pen ? variacao(Math.round(ult.k.hParEq * 10) / 10, Math.round(pen.k.hParEq * 10) / 10, { maiorMelhor: false, unidade: ' h' }) : '' }
+      ]);
+    }
+    h += `<div class="card"><header><h2>Evolução mensal</h2><p>Só aparecem os meses com lançamentos</p><span class="r"><button class="btn" data-e="recarregar">Atualizar</button></span></header><div class="tw"><table><thead><tr><th>Mês</th><th class="r">Alocações</th><th class="r">H. operadas</th><th class="r">Falhas equip.</th><th class="r">H. paradas</th><th class="r">Disponib.</th><th class="r">MTTR</th><th class="r">MTBF</th><th class="r">Efetividade</th><th class="r">H. extras</th><th class="r">Paradas</th></tr></thead><tbody>
+      ${rows.map(({ m, k }) => `<tr><td><b>${mesNome(m)}</b></td><td class="r num">${k.aloc}</td><td class="r num">${h1(k.hoper)}</td><td class="r num">${k.parEq}</td><td class="r num">${h1(k.hParEq)}</td><td class="r num"${k.aloc && k.disp < M.disp ? ' style="color:var(--critico)"' : ''}>${pc(k.disp)}</td><td class="r num">${h2(k.mttr)}</td><td class="r num">${h1(k.mtbf)}</td><td class="r num">${pc(k.efet)}</td><td class="r num">${hhmm(k.heH)}</td><td class="r num">${k.nPar}</td></tr>`).join('')}
       </tbody></table></div></div>
       <div class="grid2"><div class="card"><header><h2>Consistência dos lançamentos</h2><p>${al.length} ${al.length === 1 ? 'alerta' : 'alertas'}</p></header><div class="body">${Object.keys(porTipo).length ? `<div class="plist">${Object.entries(porTipo).sort((a, b) => b[1] - a[1]).map(([kk, n]) => `<div class="pitem"><div class="minw"><div class="t">${esc(kk.split('|')[1])}</div><div class="l">${esc(kk.split('|')[0])}</div></div><span class="pill warn num">${n}</span></div>`).join('')}</div>` : '<div class="empty ok">Nenhum alerta. Lançamentos consistentes.</div>'}</div></div>
       <div class="card"><header><h2>Alertas para corrigir</h2><p>Os 25 mais recentes</p></header><div class="body">${al.length ? `<div class="plist">${al.sort((a, b) => (a.ref.data < b.ref.data ? 1 : -1)).slice(0, 25).map(a => `<div class="pitem"><div class="minw"><div class="t">${esc(a.tipo)}</div><div class="l">${a.aba} · ${dBR(a.ref.data)} · <span class="mono">${esc(a.ref.eq || '')}</span> · ${esc(short(a.ref.op))}</div></div><button class="btn" data-e="${a.aba === 'Paradas' ? 'editPar' : 'irDia'}" data-id="${a.ref.id}" data-dia="${a.ref.data}">Abrir</button></div>`).join('')}</div>` : '<div class="empty ok">Nada para corrigir.</div>'}</div></div></div>`;
