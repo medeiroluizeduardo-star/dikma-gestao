@@ -35,7 +35,7 @@ const TOTAL = /^(total|subtotal|soma|previsto|realizado|qtde|quantidade total|ge
 
 // Data do valor (DD/MM/AAAA, AAAA-MM-DD ou Date) → 'AAAA-MM-DD'; senão null.
 export function dataDe(v) {
-  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  if (v instanceof Date && !isNaN(v.getTime())) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
   const s = String(v == null ? '' : v).trim();
   let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/); if (m) return `${m[3]}-${m[2]}-${m[1]}`;
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
@@ -178,7 +178,7 @@ export function painelAuto(abas) {
     });
     if (ds.length) {
       const dias = [...new Set(ds)];
-      const porMes = dias.length > 45 || (new Date(dias[dias.length - 1]) - new Date(dias[0])) / 864e5 > 62; const chave = d => (porMes ? d.slice(0, 7) : d);
+      const porMes = dias.length > 45 || (Date.parse(dias[dias.length - 1]) - Date.parse(dias[0])) / 864e5 > 62; const chave = d => (porMes ? d.slice(0, 7) : d);
       const m = new Map();
       dados.forEach(l => { const d = dataDe(l[datas[0].c]); if (!d) return; const k = chave(d); if (!m.has(k)) m.set(k, { n: 0, s: 0 }); const y = m.get(k); y.n++; if (soma && ehNum(l[soma.c])) y.s += l[soma.c]; });
       const ks = [...m.keys()].sort();
