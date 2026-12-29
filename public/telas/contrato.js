@@ -11,10 +11,10 @@ import { fontesSit, colabsDoSet, sitDoSet, escala, regimeDe } from '../calc/pres
 import { horasHE } from './horas-justificativas.js';
 import { etiqueta, tabela, vazio, carregando, recolhido, variacao, atencao } from '../ui/padrao.js';
 import { atencaoContrato, ordenarPontos } from '../contas/ind-atencao.js';
-import { situacaoModulos, atencaoModulos, relatorioGerencial } from '../contas/situacao-modulos.js';
+import { situacaoModulos, atencaoModulos, relatorioGerencial, PARTES_REL } from '../contas/situacao-modulos.js';
 import { painelTreinos, conjDe } from '../contas/treinos.js';
 import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
-import { DB, esc } from '../nucleo/base.js';
+import { DB, esc, $ } from '../nucleo/base.js';
 import { ME, UI, isAdmin, podeItem, setsDe, temEquipEm, perfil, DATAV, salvarUI, seguirConjunto } from '../nucleo/estado.js';
 import { viewsDoModulo, podeAbrir } from '../nucleo/navegacao.js';
 import { modulo } from '../nucleo/modulos.js';
@@ -213,20 +213,50 @@ function situacaoHtml(blocos, ym) {
     ${b.itens.length ? `<ul>${b.itens.map(i => `<li class="${esc(i.s || 'neutro')}"><span class="sm-rot">${esc(i.rot)}</span><b class="${i.fmt === 'txt' ? 'sm-txt' : ''}">${fmtItem(i)}</b>${i.det ? `<small>${esc(i.det)}</small>` : ''}</li>`).join('')}</ul>` : `<p class="muted small m0">${esc(b.nota || 'Sem números no mês.')}</p>`}</article>`;
   return `<section class="sm-mods" aria-label="Situação dos módulos"><h2 class="sm-tit">Situação dos módulos <small>${esc(nomeMes(ym))} · "em aberto", "vencidos" e "atrasadas" contam hoje</small></h2><div class="sm-grade">${blocos.map(card).join('')}</div></section>`;
 }
-// Relatório gerencial: "Imprimir" e "Exportar para o Excel" da Visão geral (ui/indicadores-acoes.js) saem neste modelo.
-function relatorioVisao() {
+// Relatório gerencial: "Relatório gerencial" e "Exportar para o Excel" da Visão geral (ui/indicadores-acoes.js) abrem a
+// janela abaixo: período (de um mês a outro, até 12), conjunto (Coqueria, Pátio ou Bateria) e as partes que entram.
+// Os números e os pontos de atenção são do último mês do período; a evolução mostra todos os meses dele.
+let ultRel = null;
+function relatorioVisao(o = {}) {
   const cs = conjs(); if (!cs.length && !temEq()) return null;
-  const v = vista(); const ym = U().mes;
+  const v = o.vista && (o.vista === 'coq' || cs.includes(o.vista)) ? o.vista : vista();
+  const ym = o.ate || U().mes; const de = o.de && o.de <= ym ? o.de : ym;
   const atual = indicadoresMes(ym, v, true);
   if (cs.length && atual.falta && ym <= MES_HOJE && !Object.values(atual.por).some(Boolean)) return null;
-  const meses = mesesAte(ym, 6);
+  const meses = []; for (let m = mesMais(ym, -Math.max(5, Math.min(11, mesesEntre(de, ym)))); m <= ym; m = mesMais(m, 1)) meses.push(m);
+  // Meses do período ainda não carregados nem guardados no histórico: começam a ler (o relatório sai com "—" neles e avisa).
+  const faltam = meses.filter(m => m >= de && m < ym && !Object.values(indicadoresMes(m, v, false).por).some(Boolean));
+  faltam.forEach(m => indicadoresMes(m, v, true));
   const serie = Object.fromEntries(IND_CONTRATO.map(i => [i.k, []]));
   for (const m of meses) { const r = m === ym ? atual : indicadoresMes(m, v, false); for (const i of IND_CONTRATO) serie[i.k].push({ ym: m, v: r.vals[i.k] }); }
   const blocos = blocosDaVista(ym, v);
-  const pontos = ordenarPontos([...atencaoContrato({ vals: atual.vals, series: Object.fromEntries(IND_CONTRATO.map(i => [i.k, serie[i.k].map(p => p.v)])), cfg: cfg(), passado: ym < MES_HOJE, editaMetas: editaMetas() }), ...atencaoModulos(blocos)]);
-  return relatorioGerencial({ ym, vista: nomeVista(v), vals: atual.vals, serie, cfg: cfg(), detalhe: i => detalhe(i, atual, ym), pontos, blocos, agora: agoraTxt(), hoje: TODAY });
+  const ult6 = serie => Object.fromEntries(IND_CONTRATO.map(i => [i.k, serie[i.k].slice(-6).map(p => p.v)]));
+  const pontos = ordenarPontos([...atencaoContrato({ vals: atual.vals, series: ult6(serie), cfg: cfg(), passado: ym < MES_HOJE, editaMetas: editaMetas() }), ...atencaoModulos(blocos)]);
+  const rel = relatorioGerencial({ ym, de, partes: o.partes, vista: nomeVista(v), vals: atual.vals, serie, cfg: cfg(), detalhe: i => detalhe(i, atual, ym), pontos, blocos, agora: agoraTxt(), hoje: TODAY });
+  if (faltam.length) rel.meta.push(`Sem números ainda: ${faltam.map(nomeMes).join(', ')} (carregando; gere de novo em instantes)`);
+  return rel;
 }
-registrarRelatorio('ivisao', relatorioVisao);
+const mesesEntre = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+function formRelatorio() {
+  const u = U(); const cs = conjs(); const p = ultRel || { de: u.mes, ate: u.mes, vista: vista(), partes: PARTES_REL.map(x => x[0]) };
+  const ops = []; for (let i = 0; i < 13; i++) ops.push(mesMais(MES_HOJE, -i));
+  const sel = (id, val) => `<select class="in" id="${id}">${ops.map(m => `<option value="${m}" ${m === val ? 'selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select>`;
+  const vistas = cs.length > 1 ? [['coq', 'Coqueria (Pátio + Bateria)'], ...cs.map(k => [k, SETS[k].nome])] : [];
+  return `<div class="grid2"><label class="sel"><span>De</span>${sel('igDe', p.de)}</label><label class="sel"><span>Até</span>${sel('igAte', p.ate)}</label></div>
+    ${vistas.length ? `<label class="sel"><span>Conjunto</span><select class="in" id="igVista">${vistas.map(([k, t]) => `<option value="${k}" ${k === p.vista ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
+    <fieldset class="ig-partes"><legend>O que entra no relatório</legend>${PARTES_REL.map(([k, t]) => `<label class="chk"><input type="checkbox" name="igParte" value="${k}" ${p.partes.includes(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</fieldset>
+    <p class="muted small m0">Os números e os pontos de atenção são do último mês do período; a evolução mostra todos os meses (até 12).</p>`;
+}
+function lerRelatorio() {
+  const de = $('igDe').value, ate = $('igAte').value;
+  if (de > ate) throw new Error('O mês "De" precisa ser antes do "Até".');
+  if (mesesEntre(de, ate) > 11) throw new Error('Escolha no máximo 12 meses.');
+  const partes = [...document.querySelectorAll('[name="igParte"]:checked')].map(x => x.value);
+  if (!partes.length) throw new Error('Marque pelo menos uma parte do relatório.');
+  ultRel = { de, ate, vista: $('igVista') ? $('igVista').value : vista(), partes };
+  return ultRel;
+}
+registrarRelatorio('ivisao', relatorioVisao, { form: { frase: 'Escolha o período, o conjunto e o que entra', html: formRelatorio, ler: lerRelatorio } });
 acoes.icOms = () => { for (const k of conjsDaVista(vista())) if (DB.omsWatch) DB.omsWatch(k); render(); };
 
 function vVisao() {

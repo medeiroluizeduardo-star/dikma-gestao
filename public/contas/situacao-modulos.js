@@ -124,35 +124,39 @@ const unidade = i => (i.u === '%' ? 'pct1' : 'num');
 const r1 = v => (fin(v) ? Math.round(Number(v) * 10) / 10 : null);
 // o = { ym, vista (nome: 'Coqueria (Pátio + Bateria)'), vals (indicadores do mês), serie: { k: [{ ym, v }] } (6 meses, o último = ym),
 //       cfg (metas), detalhe(i) (texto de onde veio), pontos (Visão geral + módulos), blocos (situacaoModulos), agora, hoje }
+// partes: quais quadros entram ('ind', 'aten', 'mod', 'tend'; padrão: todos) · de: 1º mês do período (a evolução vai de 'de' a ym).
+export const PARTES_REL = [['ind', 'Indicadores do contrato'], ['aten', 'Pontos de atenção'], ['mod', 'Situação dos módulos'], ['tend', 'Evolução mês a mês']];
 export function relatorioGerencial(o) {
   const { ym, vista = '', vals = {}, serie = {}, cfg = {}, detalhe = () => '', pontos = [], blocos = [], agora = '', hoje = '' } = o;
+  const partes = new Set(o.partes && o.partes.length ? o.partes : PARTES_REL.map(x => x[0])); const de = o.de && o.de < ym ? o.de : ym;
   const ant = mesMais(ym, -1);
   const valAnt = k => { const s = serie[k] || []; const x = s.find(p => p.ym === ant); return x ? x.v : null; };
-  const kpis = IND_CONTRATO.map(i => {
+  const kpis = !partes.has('ind') ? [] : IND_CONTRATO.map(i => {
     const v = r1(vals[i.k]); const ok = naMeta(cfg, i.k, v); const st = SIT_KPI[String(ok)];
     return { rot: i.nome, v, fmt: unidade(i), meta: textoMeta(cfg, i.k), sit: st ? st[0] : '', sitTxt: st ? st[1] : '', ant: r1(valAnt(i.k)), det: detalhe(i) };
   });
   const comValor = kpis.filter(k => k.v != null), dentro = comValor.filter(k => k.sit === 'ok').length;
   const tabs = [];
   // Os 8 indicadores (no papel; no Excel já estão no painel).
-  tabs.push({ id: 'ind', titulo: 'Indicadores do contrato', sub: comValor.length ? `${dentro} de ${comValor.length} dentro da meta em ${nomeMesSM(ym)}` : `Sem números em ${nomeMesSM(ym)} ainda`, excel: false,
+  if (partes.has('ind')) tabs.push({ id: 'ind', titulo: 'Indicadores do contrato', sub: comValor.length ? `${dentro} de ${comValor.length} dentro da meta em ${nomeMesSM(ym)}` : `Sem números em ${nomeMesSM(ym)} ainda`, excel: false,
     cols: [{ t: 'Indicador' }, { t: 'Valor', fmt: 'txt' }, { t: 'Meta' }, { t: 'Situação' }, { t: 'Mês anterior', fmt: 'txt' }],
     linhas: kpis.map((k, j) => { const i = IND_CONTRATO[j]; const f = x => (x == null ? '—' : `${x.toLocaleString('pt-BR')}${i.u === '%' ? '%' : i.u === 'h' ? ' h' : ''}`); return [k.rot, f(k.v), k.meta, k.sitTxt || 'Sem dado', f(k.ant)]; }) });
-  tabs.push({ id: 'aten', titulo: 'Pontos de atenção', sub: pontos.length ? `${pontos.filter(p => p.s === 'critico').length} críticos · ${pontos.filter(p => p.s === 'atencao').length} de atenção` : 'Nada fora do esperado no mês',
+  if (partes.has('aten')) tabs.push({ id: 'aten', titulo: 'Pontos de atenção', sub: pontos.length ? `${pontos.filter(p => p.s === 'critico').length} críticos · ${pontos.filter(p => p.s === 'atencao').length} de atenção` : 'Nada fora do esperado no mês',
     cols: [{ t: 'Nível' }, { t: 'O que aconteceu' }, { t: 'Detalhe' }], linhas: pontos.map(p => [NIVEL[p.s] || '', p.t, p.d || '']), vazio: 'Nada fora do esperado no mês.' });
   const linhasMod = blocos.flatMap(b => (b.itens.length ? b.itens.map(i => [b.titulo, i.rot, i.fmt === 'pct' && fin(i.v) ? `${i.v}%` : i.v == null ? '—' : String(i.v), i.det || '']) : [[b.titulo, '—', '—', b.nota || '']]));
-  tabs.push({ id: 'mod', titulo: 'Situação dos módulos', sub: `Números de ${nomeMesSM(ym)}; "em aberto", "vencidos" e "atrasadas" contam a situação de hoje`,
+  if (partes.has('mod')) tabs.push({ id: 'mod', titulo: 'Situação dos módulos', sub: `Números de ${nomeMesSM(ym)}; "em aberto", "vencidos" e "atrasadas" contam a situação de hoje`,
     cols: [{ t: 'Módulo' }, { t: 'Indicador' }, { t: 'Valor', fmt: 'txt' }, { t: 'Detalhe' }], linhas: linhasMod, vazio: 'Sem acesso aos outros módulos.' });
-  const meses = (serie[IND_CONTRATO[0].k] || []).map(p => p.ym);
-  if (meses.length) {
-    tabs.push({ id: 'tend', titulo: 'Evolução dos últimos meses', sub: 'Mês a mês, para ver a tendência',
+  const meses = [...new Set(Object.values(serie).flatMap(l => (l || []).map(p => p.ym)))].sort().filter(m => m >= de && m <= ym);
+  if (partes.has('tend') && meses.length) {
+    tabs.push({ id: 'tend', titulo: de < ym ? `Evolução de ${nomeMesSM(de)} a ${nomeMesSM(ym)}` : 'Evolução dos últimos meses', sub: 'Mês a mês, para ver a tendência',
       cols: [{ t: 'Indicador' }, { t: 'Meta' }, ...meses.map(m => ({ t: `${MESES[+m.slice(5, 7) - 1].slice(0, 3)}/${m.slice(2, 4)}`, fmt: 'num' }))],
       linhas: IND_CONTRATO.map(i => [i.nome, textoMeta(cfg, i.k), ...meses.map(m => { const x = (serie[i.k] || []).find(p => p.ym === m); return x ? r1(x.v) : null; })]) });
   }
+  const per = de < ym ? `${nomeMesSM(de)} a ${nomeMesSM(ym)}` : nomeMesSM(ym);
   return {
-    titulo: `Relatório gerencial · ${nomeMesSM(ym)}`, papel: `RELATÓRIO GERENCIAL · ${nomeMesSM(ym).toUpperCase()}`,
-    arquivo: [vista.replace(/\s*\(.*\)/, ''), ym],
-    meta: [`Vista: ${vista}`, `Competência: ${nomeMesSM(ym)}${ym === hoje.slice(0, 7) ? ' (até hoje)' : ''}`, `Gerado em: ${agora}`],
+    titulo: `Relatório gerencial · ${per}`, papel: `RELATÓRIO GERENCIAL · ${per.toUpperCase()}`,
+    arquivo: [vista.replace(/\s*\(.*\)/, ''), de < ym ? `${de} a ${ym}` : ym],
+    meta: [`Vista: ${vista}`, `Período: ${per}${ym === hoje.slice(0, 7) ? ' (até hoje)' : ''}`, ...(de < ym && partes.has('ind') ? [`Números e atenção de ${nomeMesSM(ym)}`] : []), `Gerado em: ${agora}`],
     rotAnt: 'Mês anterior', kpis, tabelas: tabs, graficos: []
   };
 }

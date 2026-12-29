@@ -3140,3 +3140,7 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 @media (max-width:640px){.mt-botoes{grid-template-columns:1fr}.mt-bt{flex-direction:row;align-items:center;min-height:0;padding:12px 14px}.mt-bt small{margin-left:auto;text-align:right}}
 .mt-recados{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
 .mt-recados li{border-left:3px solid var(--line);padding:4px 10px}
+.ig-partes{border:1px solid var(--line-2);border-radius:8px;padding:var(--s2) var(--s3);margin:0;display:grid;gap:var(--s1)}
+.ig-partes legend{font-size:var(--t-12);color:var(--ink-3);padding:0 4px}
+.ig-partes .chk{display:flex;gap:8px;align-items:center}
+.ig-partes .chk input{width:18px;height:18px;accent-color:var(--accent)}

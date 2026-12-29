@@ -54,3 +54,13 @@ test('Relatório gerencial: papel e Excel com os 8 indicadores, atenção e mód
   const arq = arquivosXlsx(rel);
   assert.ok(Object.keys(arq).some(n => /sheet/.test(n)));
 });
+
+test('Relatório personalizado: período de vários meses e só as partes escolhidas', () => {
+  const serie = { efic: [{ ym: '2026-09', v: 80 }, { ym: '2026-10', v: 90 }, { ym: '2026-11', v: 92 }, { ym, v: 85 }] };
+  const rel = relatorioGerencial({ ym, de: '2026-10', partes: ['tend', 'aten'], vista: 'Pátio de Carvão', vals: { efic: 85 }, serie, cfg: {}, pontos: [], blocos: [], agora: 'x', hoje });
+  assert.equal(rel.kpis.length, 0, 'sem Indicadores do contrato, sem números do topo');
+  assert.deepEqual(rel.tabelas.map(t => t.id), ['aten', 'tend']);
+  const t = rel.tabelas.find(x => x.id === 'tend');
+  assert.equal(t.cols.length, 2 + 3, 'outubro a dezembro');
+  assert.match(rel.titulo, /Outubro\/2026 a Dezembro\/2026/);
+});

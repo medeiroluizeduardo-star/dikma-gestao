@@ -10,7 +10,7 @@ import { mensagem, abaLiberada } from '../contas/manutencao.js';
 import { acoes } from '../nucleo/acoes.js';
 import { I, MOD_IC } from './icones.js';
 import { atrasadasAll, aprovador, areasAprov, listaAprov } from '../calc/atividades.js';
-import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO } from '../nucleo/navegacao.js';
+import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO, podeAbrir } from '../nucleo/navegacao.js';
 import { senhaField, sheet, formSheet, toast } from './janelas.js';
 import { botaoAjuda } from './ajuda.js';
 import { vPainel, vAprovar, vEtiquetas, vProg, vPend, vImprimir } from '../telas/atividades.js';
@@ -338,9 +338,20 @@ export function filtroSheet() {
   const f = L.querySelector('select'); if (f) f.focus();
 }
 // Busca rápida (lupa no topo, Ctrl+K ou /): pessoa, equipamento, rota ou tela, e leva direto para lá.
+// Abas abertas por último neste aparelho (29/12/2026): aparecem primeiro no Buscar, para voltar a elas em um toque.
+const RECENTES = 'dikma-recentes';
+const recentes = () => { try { const l = JSON.parse(localStorage.getItem(RECENTES) || '[]'); return Array.isArray(l) ? l.filter(x => x && typeof x.id === 'string') : []; } catch (e) { return []; } };
+function lembrarAba(id) {
+  const v = aba(id); if (!v.id || v.mod === 'all' || !ME) return;
+  try { localStorage.setItem(RECENTES, JSON.stringify([{ id: v.id }, ...recentes().filter(x => x.id !== v.id)].slice(0, 6))); } catch (e) { /* sem armazenamento */ }
+}
 function indiceBusca() {
-  const out = [];
-  for (const v of viewsDoModulo()) out.push({ t: v.nome, d: `Tela · ${MODS[UI.modulo].nome}`, k: 'tela', ir: () => { UI.view = v.id; } });
+  const out = []; const ja = new Set();
+  // Telas: as do módulo aberto e as dos outros módulos da pessoa (abre direto, trocando de módulo); as recentes primeiro.
+  const tela = (v, rec) => { if (ja.has(v.id)) return; ja.add(v.id); out.push({ t: v.nome, d: `${rec ? 'Aberta há pouco' : 'Tela'} · ${MODS[v.mod] ? MODS[v.mod].nome : MODS[UI.modulo].nome}`, k: 'tela', rec, ir: () => { if (v.mod !== 'all' && v.mod !== UI.modulo) UI.modulo = v.mod; UI.view = v.id; } }); };
+  for (const r of recentes()) { const v = aba(r.id); if (v.id && r.id !== UI.view && podeAbrir(r.id)) tela(v, true); }
+  for (const v of viewsDoModulo()) tela(v, false);
+  for (const v of VIEWS) if (v.mod !== 'all' && v.mod !== UI.modulo && podeAbrir(v.id)) tela(v, false);
   for (const m of modsMenu()) if (!mesmoItem(m, UI.modulo)) out.push({ t: MODS[m].nome, d: `Módulo · ${subMod(m)}`, k: 'tela', ir: () => { trocarModulo(m); } });
   if (UI.modulo === 'rh') { // RH: pessoas das folhas de frequência e das férias
     const vistos = new Set(); const A = DB.cache.adm || {};
@@ -564,6 +575,7 @@ function afterRender() {
 // e a tela nova é desenhada no quadro seguinte. Assim o celular não parece travado enquanto monta a tela.
 let trocaRaf = 0;
 export function trocarTela(id = UI.view) {
+  lembrarAba(id);
   const pai = abaMarcada(id); // Folha do líder e Etiquetas marcam a Programação; Indicadores, o item do menu
   document.querySelectorAll('#nav [data-go], #tabbar [data-go]').forEach(b => { if (b.dataset.go === id || b.dataset.go === pai) b.setAttribute('aria-current', 'page'); else if (b.dataset.go !== '__more') b.removeAttribute('aria-current'); });
   M.moverIndicador();
