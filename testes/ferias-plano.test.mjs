@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { indiceFeriasPessoa } from '../public/contas/ferias.js';
-import { etapaFerias, prazoAviso, turmaCurta, noMes, picoNoMes, quadroDoMes, conflitosDoMes, pendenciasFerias, planoDoAno, pessoaDoPeriodo, mesSugerido, somarMeses, fimDoMes } from '../public/contas/ferias-plano.js';
+import { textoMudanca, comHistorico, disponibilidade, HIST_MAX, etapaFerias, prazoAviso, turmaCurta, noMes, picoNoMes, quadroDoMes, conflitosDoMes, pendenciasFerias, planoDoAno, pessoaDoPeriodo, mesSugerido, somarMeses, fimDoMes } from '../public/contas/ferias-plano.js';
 
 const HOJE = '2026-11-25';
 const cadastro = [
@@ -134,4 +134,36 @@ test('Plano do ano em calendário: períodos da janela e concentração por sema
   // Mesma pessoa com dois períodos no mês conta uma vez.
   const dois = P.periodosDaJanela({ ferias: [{ id: 'a', mat: '9', nome: 'Ana', inicio: '2027-03-01', dias: 10 }, { id: 'b', mat: '9', nome: 'Ana', inicio: '2027-03-20', dias: 10 }], ini: '2027-03-01', fim: '2027-03-31', achar: () => null, grupoDe: () => g.A, hoje: '2026-12-01' });
   assert.equal(P.mesesDoPlano(dois, '2027-03', 1, 2)[0].total, 1);
+});
+
+test('status: pendente de aprovação, aprovada e realizada (29/12/2026)', () => {
+  assert.equal(etapaFerias({ ...ferias[0], st: 'pendente' }, HOJE).k, 'pendente');
+  assert.equal(etapaFerias({ ...ferias[0], st: 'aprovada' }, HOJE).t, 'Aprovada');
+  assert.equal(etapaFerias(ferias[0], HOJE).t, 'Aprovada', 'sem status (antigas) conta como aprovada');
+  assert.equal(etapaFerias({ ...ferias[0], st: 'pendente' }, '2026-12-15').k, 'gozo', 'em gozo vale mais que o status');
+  assert.equal(etapaFerias(ferias[4], HOJE).t, 'Realizada');
+  const P = pendenciasFerias({ ...base, ferias: ferias.map(f => (f.id === 'a' ? { ...f, st: 'pendente' } : f)) });
+  assert.ok(P.some(x => x.tipo === 'aprovar' && x.f.id === 'a'));
+});
+
+test('histórico: o que mudou em cada salvamento', () => {
+  assert.match(textoMudanca(null, { inicio: '2027-01-10', dias: 30, st: 'pendente' }), /Programou 10\/01\/2027 a 08\/02\/2027 · pendente/);
+  assert.match(textoMudanca({ inicio: '2027-01-10', dias: 30 }, { inicio: '2027-02-01', dias: 30, st: 'aprovada' }), /Reprogramou de 10\/01\/2027 a 08\/02\/2027 para 01\/02\/2027 a 02\/03\/2027/);
+  assert.equal(textoMudanca({ inicio: '2027-01-10', dias: 30, st: 'pendente' }, { inicio: '2027-01-10', dias: 30, st: 'aprovada' }), 'Aprovou');
+  assert.equal(textoMudanca({ inicio: '2027-01-10', dias: 30 }, { inicio: '2027-01-10', dias: 30, st: 'aprovada' }), '', 'nada mudou');
+  let h = []; for (let i = 0; i < HIST_MAX + 5; i++) h = comHistorico(h, { em: 'x', por: 'RH', t: 'linha ' + i });
+  assert.equal(h.length, HIST_MAX); assert.equal(h[h.length - 1].t, 'linha ' + (HIST_MAX + 4));
+});
+
+test('disponibilidade: turma × semana, pico de férias e alertas', () => {
+  const g = { area: 'REC', areaNome: 'Recebimento', turma: 'C' };
+  const pessoas = [1, 2, 3, 4, 5].map(i => ({ chave: String(i), g }));
+  const x = (k, ini, fim) => ({ chave: k, g, ini, fim, f: { nome: k, inicio: ini }, etapa: { k: 'marcada' } });
+  const r = disponibilidade({ pessoas, periodos: [x('1', '2027-01-04', '2027-01-20'), x('2', '2027-01-06', '2027-01-08'), x('3', '2027-01-07', '2027-01-07')], ini0: '2027-01-04', nSem: 3, max: 2, minPct: 80 });
+  assert.equal(r.linhas.length, 1);
+  const [s1, s2, s3] = r.linhas[0].cel;
+  assert.equal(s1.quadro, 5); assert.equal(s1.pico, 3); assert.equal(s1.disp, 2); assert.equal(s1.pct, 40);
+  assert.ok(s1.acimaMax && s1.baixo);
+  assert.equal(s2.pico, 1); assert.equal(s2.pct, 80); assert.ok(!s2.baixo && !s2.acimaMax);
+  assert.equal(s3.pico, 1, 'a pessoa 1 vai até 20/01'); assert.equal(r.linhas[0].alertas, 1);
 });

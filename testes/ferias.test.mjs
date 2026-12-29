@@ -22,7 +22,7 @@ test('liga os períodos pela matrícula e, sem ela, pelo nome sem acento', () =>
 
 test('situação e resumo de cada pessoa', () => {
   assert.equal(situacaoPeriodo(ferias[0], HOJE).t, 'Em férias');
-  assert.equal(situacaoPeriodo(ferias[1], HOJE).t, 'Gozada');
+  assert.equal(situacaoPeriodo(ferias[1], HOJE).t, 'Realizada');
   assert.equal(situacaoPeriodo(ferias[2], HOJE).t, 'Sem data');
   assert.equal(situacaoPeriodo(ferias[3], HOJE).t, 'Começa em 37 dias');
   const r = resumoFeriasPessoa(de(cadastro[0]), HOJE);

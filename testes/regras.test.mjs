@@ -836,6 +836,11 @@ test('acesso Administrativo: lê e grava folha e férias; lê pessoas e presenç
   await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { nome: 'OUTRA', inicio: null }));
   await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { nome: 'OUTRA', inicio: '2026-12-01', avisoEm: '2026-10-30', mesPlanejado: '2026-12' }, { merge: true }));
   await assertFails(setDoc(doc(d, 'ferias', 'f2'), { avisoEm: '30/10/2026' }, { merge: true }));
+  // status, quem aprovou e histórico das alterações (29/12/2026)
+  await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { st: 'pendente', hist: [{ em: '2026-12-29', por: 'RH', t: 'Programou' }] }, { merge: true }));
+  await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { st: 'aprovada', apNome: 'RH', apEm: '2026-12-29T10:00:00Z' }, { merge: true }));
+  await assertFails(setDoc(doc(d, 'ferias', 'f2'), { st: 'qualquer' }, { merge: true }));
+  await assertFails(setDoc(doc(d, 'ferias', 'f2'), { hist: 'texto' }, { merge: true }));
   await assertSucceeds(setDoc(doc(d, 'adm', 'feriasAtivas'), { itens: [] }));
   await assertSucceeds(setDoc(doc(d, 'adm', 'feriasRegras'), { maxTurma: 3 }));
   await assertSucceeds(getDoc(doc(d, 'colaboradores', 'RECEBIMENTO')));
