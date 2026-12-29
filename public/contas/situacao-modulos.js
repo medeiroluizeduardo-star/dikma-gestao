@@ -22,6 +22,7 @@ const doConj = (l, ks, todos) => (l || []).filter(r => (r.conj ? ks.includes(r.c
 
 /* ---------- cada bloco: { id, titulo, go, itens: [{ rot, v, fmt, s, det }], nota, carregar } ---------- */
 // seg: { inter, anom, cartao } já carregados (null = sem acesso ou carregando).
+/** @param {any} seg @param {any} [o] */
 export function blocoSeguranca(seg, { ym, hoje, conjs = [], todos = true } = {}) {
   if (!seg) return null;
   const p = painelSeg({ inter: doConj(seg.inter, conjs, todos), anom: doConj(seg.anom, conjs, todos), cartao: doConj(seg.cartao, conjs, todos), mes: ym, hoje });
@@ -54,6 +55,7 @@ export function blocoTreinos(treinos) {
 }
 
 // oms: lista das OMs do escopo (null = ainda não carregadas: o bloco oferece "Carregar").
+/** @param {any} oms @param {any} [o] */
 export function blocoOms(oms, { ym, hoje, cfg = null } = {}) {
   if (!oms) return { id: 'oms', titulo: 'Solicitações de OM', go: 'ompainel', itens: [], carregar: true, nota: 'As OMs ainda não foram abertas neste aparelho. Toque em Carregar para incluir.' };
   const n = numerosOms(oms, ym, hoje, cfg);
@@ -72,6 +74,7 @@ export function blocoOms(oms, { ym, hoje, cfg = null } = {}) {
 
 // med: { [AAAA-MM]: { st } } das medições que o aparelho já leu (Medição › Painel e fechamento) · ym: mês da tela.
 // Mostra o mês anterior (o que já devia estar fechado) e o mês da tela.
+/** @param {any} med @param {any} [o] */
 export function blocoMedicao(med, { ym, hoje } = {}) {
   if (!med) return null;
   const mesHoje = hoje.slice(0, 7); const ant = ym < mesHoje ? ym : mesMais(mesHoje, -1);
@@ -82,6 +85,7 @@ export function blocoMedicao(med, { ym, hoje } = {}) {
 }
 
 // Todos os blocos de uma vez (os que a pessoa não tem acesso chegam como null e ficam de fora).
+/** @param {any} [o] */
 export function situacaoModulos({ seg = null, treinos = null, oms, omsCfg = null, med = null, ym, hoje, conjs = [], todos = true, verSeg = true, verOms = true, verMed = true } = {}) {
   return [
     verSeg ? blocoSeguranca(seg, { ym, hoje, conjs, todos }) : null,
@@ -126,6 +130,7 @@ const r1 = v => (fin(v) ? Math.round(Number(v) * 10) / 10 : null);
 //       cfg (metas), detalhe(i) (texto de onde veio), pontos (Visão geral + módulos), blocos (situacaoModulos), agora, hoje }
 // partes: quais quadros entram ('ind', 'aten', 'mod', 'tend'; padrão: todos) · de: 1º mês do período (a evolução vai de 'de' a ym).
 export const PARTES_REL = [['ind', 'Indicadores do contrato'], ['aten', 'Pontos de atenção'], ['mod', 'Situação dos módulos'], ['tend', 'Evolução mês a mês']];
+/** @param {any} o */
 export function relatorioGerencial(o) {
   const { ym, vista = '', vals = {}, serie = {}, cfg = {}, detalhe = () => '', pontos = [], blocos = [], agora = '', hoje = '' } = o;
   const partes = new Set(o.partes && o.partes.length ? o.partes : PARTES_REL.map(x => x[0])); const de = o.de && o.de < ym ? o.de : ym;
