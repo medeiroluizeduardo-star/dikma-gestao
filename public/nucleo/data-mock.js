@@ -5,6 +5,7 @@ import { legadoDoAcesso, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, 
 import { prepararImportacao, juntarFolha } from '../contas/planilhas-adm.js';
 import { codLider, matsPorNome, matDaPessoa, pontoParaMedicao } from '../contas/ponto.js';
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
+import { comHistorico } from '../contas/aprovacao.js';
 import { veRegSeg, fotosDoReg } from '../contas/segcalc.js';
 import { idBusca as idBuscaCS, chaveBusca as chaveBuscaCS, sha256Hex } from '../contas/cartao-seg.js';
 import { TIPOS_INSP, notaInsp } from '../contas/inspecoes.js';
@@ -523,7 +524,7 @@ export async function setMov(key, val, k = cur) { const m = key.split('|')[1].sl
 export async function setSitExtra(campo, key, val, k = cur) { const m = key.split('|')[1].slice(0, 7); const x = (S[k].sitExtra[m] ||= { cob: {}, he: {} }); const o = (x[campo] ||= {}); if (val) o[key] = val; else delete o[key]; changed(); }
 export async function setAprov(docId, area, mes, itens) {
   const em = new Date().toISOString(); const a = (S[cur].aprov[docId] ||= {});
-  for (const [k, x] of Object.entries(itens)) a[k] = { ...x, por: me.uid, nome: me.nome, em };
+  for (const [k, x] of Object.entries(itens)) a[k] = comHistorico({ ...x, por: me.uid, nome: me.nome, em }, a[k]);
   changed();
 }
 export async function setValFotos(docId, area, mes, chaves, desfazer = false, extra = null) {

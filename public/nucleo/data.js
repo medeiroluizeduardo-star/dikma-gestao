@@ -98,6 +98,7 @@ import { temSeg } from '../contas/segcalc.js';
 import { mapaFeriados, aplicarNaSemana } from '../contas/feriados.js';
 import { idEf, novoEf, travaEf, destravaEf } from '../contas/efetivo-dia.js';
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
+import { comHistorico } from '../contas/aprovacao.js';
 import { novoSeg, startSeg, pararSeg } from './data-seg.js';
 import { novoSes, startSes, pararSes } from './data-ses.js';
 
@@ -675,7 +676,8 @@ export function setForaProg(docId, pid, k, str, info) {
 // Aprovar ou devolver apontamentos (supervisor, coordenador, gestor, administrador). itens: { 'pid|dia': { s, c, mot? } }
 export function setAprov(docId, area, mes, itens) {
   const v = {}; const em = new Date().toISOString();
-  for (const [k, x] of Object.entries(itens)) v[k] = { ...x, por: me.uid, nome: me.nome || me.login || '', em };
+  const ant = st0().aprov[docId] || {};
+  for (const [k, x] of Object.entries(itens)) v[k] = comHistorico({ ...x, por: me.uid, nome: me.nome || me.login || '', em }, ant[k]);
   st0().aprov[docId] = { ...(st0().aprov[docId] || {}), ...v };
   return track(setDoc(doc(db, C('aprov'), docId), { area, mes, v }, { merge: true }));
 }

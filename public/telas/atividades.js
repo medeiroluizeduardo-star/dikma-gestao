@@ -9,14 +9,14 @@ import { DB, TODAY, framed, esc, pct, title, fmtAt, n0, $ } from '../nucleo/base
 import { ME, PL, COLABS, SK, AREAS, UI, tipos, isAdmin, myAreas, myArea, areaScope, canEdit, selMinhaArea } from '../nucleo/estado.js';
 import { acoes } from '../nucleo/acoes.js';
 import { I } from '../ui/icones.js';
-import { docsFor, diasDe, st, stats, rotasDa, atrasadasAll, localChange, aprovador, areasAprov, areasVerAprov, aprovDe, listaAprov, gravarApont, aprovar, devolver, CHIP, ST_NOME } from '../calc/atividades.js';
+import { docsFor, diasDe, st, stats, rotasDa, atrasadasAll, localChange, aprovador, acompanha, areasAprov, areasVerAprov, aprovDe, valFotosDe, listaAprov, gravarApont, aprovar, devolver, CHIP, ST_NOME } from '../calc/atividades.js';
 import { curto } from '../calc/presenca.js';
 import { sheet, formSheet, toast } from '../ui/janelas.js';
 import { render, isMobile } from '../ui/shell.js';
 import { cardAusencias, cardBalanco } from './efetivo.js';
-import { fotosSemana, indicadorFotos, cfgF } from './fotos.js';
+import { fotosSemana, indicadorFotos, cfgF, verFotosCel } from './fotos.js';
 import { fotosDaCel } from '../contas/fotos.js';
-import { agruparAprov } from '../contas/aprovacao.js';
+import { agruparAprov, historicoAprov } from '../contas/aprovacao.js';
 import { abre, filtrosRecolhidos } from '../ui/dobra.js';
 import { comModulo } from '../nucleo/modulos.js';
 import { modsHistorico } from '../contas/acessos.js';
@@ -41,7 +41,7 @@ export function vPainel() {
   {
     const as = area === 'TODAS' ? AREAS : [area]; const ids = new Set(docs.map(d => d.id)); // só o período que o Painel mostra
     const pa = listaAprov(as).filter(x => ids.has(x.doc.id)).length, dv = listaAprov(as, 'dev').filter(x => ids.has(x.doc.id)).length;
-    if (pa || dv) h += `<div class="aprovbar"><span>${I.aprov}<span>${pa ? `<b class="num">${pa}</b> apontamento${pa > 1 ? 's' : ''} aguardando aprovação` : ''}${pa && dv ? ' · ' : ''}${dv ? `<b class="num">${dv}</b> devolvido${dv > 1 ? 's' : ''} ao líder para corrigir` : ''}<small>${UI.escopo === 'semana' ? 'Nesta semana' : 'Neste mês'} · já contam nos números abaixo.</small></span></span>${pa && aprovador() ? '<button class="btn pri sm" data-go="aprovar">Aprovar</button>' : dv && canEdit(as[0]) ? '<button class="btn sm" data-go="apontar">Abrir o Apontar</button>' : ''}</div>`;
+    if (pa || dv) h += `<div class="aprovbar"><span>${I.aprov}<span>${pa ? `<b class="num">${pa}</b> apontamento${pa > 1 ? 's' : ''} aguardando aprovação` : ''}${pa && dv ? ' · ' : ''}${dv ? `<b class="num">${dv}</b> reprovado${dv > 1 ? 's' : ''} (com o líder para corrigir)` : ''}<small>${UI.escopo === 'semana' ? 'Nesta semana' : 'Neste mês'} · já contam nos números abaixo.</small></span></span>${pa && aprovador() ? '<button class="btn pri sm" data-go="apontar" data-apper="aprov">Aprovar</button>' : dv && canEdit(as[0]) ? '<button class="btn sm" data-go="apontar" data-apper="aprov">Ver as reprovadas</button>' : ''}</div>`;
   }
   h += `<div class="kpis">
    <div class="kpi hero"><span class="lbl">Eficiência até hoje</span><span class="v num">${ef}%${difEf}</span><span class="s num">${n0(s.Rhoje)} realizadas de ${n0(s.progHoje)} programadas até ${ddmm(TODAY)}</span><div class="meter"><i style="width:${ef}%"></i></div></div>
@@ -117,22 +117,47 @@ function logHtml(n) {
 /* ---------------- APROVAÇÃO ---------------- */
 const NOME_AP = { R: 'Realizada', N: 'Não realizada', E: 'Extra' };
 const TOM_AP = { R: 'ok', N: 'bad', E: 'ext' };
+// Hora gravada em UTC (ISO) mostrada no horário de Brasília: "29/12 08:15".
+const quandoAp = em => { const d = em ? new Date(em) : null; return d && !isNaN(d.getTime()) ? d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : ''; };
+const diaAp = dt => `${DAYS[(new Date(dt + 'T12:00:00').getDay() + 6) % 7]} ${ddmm(dt)}`;
+const ABAS_APR = [['pend', 'Pendentes'], ['dev', 'Reprovadas'], ['ok', 'Aprovadas'], ['hist', 'Histórico']];
+// Quantos apontamentos esperam a pessoa (selo da aba Apontar e do botão Aprovação): quem aprova vê o que é dele aprovar;
+// o líder vê as reprovadas que ele precisa corrigir.
+export function seloAprov() {
+  if (aprovador()) return { n: listaAprov(areasAprov()).length, txt: 'aguardando aprovação' };
+  const l = areasVerAprov(); if (!l.length || acompanha('operacao')) return { n: 0, txt: '' };
+  return { n: listaAprov(l, 'dev').length, txt: 'reprovadas para corrigir' };
+}
+// Apontar › Aprovação: os apontamentos e a validação num lugar só. Pendentes, reprovadas, aprovadas e o histórico das
+// decisões. O líder aponta, junta as fotos e acompanha; aprovar e reprovar é só de quem tem o perfil (supervisor da área,
+// técnico de processo, administrador). As regras do banco (firestore.rules › aprova) recusam a gravação de qualquer outro.
 export function vAprovar() {
   const minhas = areasVerAprov(); const podeA = a => areasAprov().includes(a);
-  if (!minhas.length) return '<div class="card"><div class="empty">Seu perfil não acompanha a aprovação.</div></div>';
+  if (!minhas.length) return '<div class="card"><div class="empty">Seu perfil não acompanha a aprovação dos apontamentos.</div></div>';
+  const lider = !aprovador() && !acompanha('operacao');
   const area = minhas.includes(UI.aprArea) ? UI.aprArea : 'TODAS';
+  const sel = area === 'TODAS' ? minhas : [area];
   const todas = listaAprov(minhas);
-  const xs = area === 'TODAS' ? todas : todas.filter(x => x.doc.area === area);
-  const dev = listaAprov(area === 'TODAS' ? minhas : [area], 'dev');
-  // Um número só: quem aprova vê o que é dele aprovar (o mesmo do selo no menu e do botão); quem só acompanha vê o que espera o supervisor.
-  const meus = xs.filter(x => podeA(x.doc.area)); const pode = meus.length > 0 || (area === 'TODAS' ? minhas.some(podeA) : podeA(area));
+  const xs = listaAprov(sel); const dev = listaAprov(sel, 'dev'); const ok = listaAprov(sel, 'ok');
+  const meus = xs.filter(x => podeA(x.doc.area)); const pode = sel.some(podeA);
   const fila = pode ? meus : xs; const outros = xs.length - meus.length;
   // prazo de aprovação: o que o líder apontou num dia deve ser aprovado até o fim do dia seguinte
   const PRAZO_APROV = 1; const limite = add(TODAY, -PRAZO_APROV); const foraPrazo = fila.filter(x => x.dt < limite).length;
+  const aba = ABAS_APR.some(([v]) => v === UI.aprAba) ? UI.aprAba : lider && dev.length ? 'dev' : 'pend';
   let h = minhas.length > 1 ? `<div class="rchips linha" role="group" aria-label="Área"><button class="rchip" data-aprarea="TODAS" aria-pressed="${area === 'TODAS'}">Todas as áreas</button>${minhas.map(a => { const n = todas.filter(x => x.doc.area === a).length; return `<button class="rchip" data-aprarea="${a}" aria-pressed="${a === area}">${AREA_S[a]}<span class="c num">${n || '✓'}</span></button>`; }).join('')}</div>` : '';
-  h += `<div class="mini"><div><b class="num" style="color:${fila.length ? 'var(--st-atr)' : 'inherit'}">${fila.length}</b><span>${pode ? 'Para você aprovar' : 'Aguardando aprovação'}</span></div><div><b class="num" style="color:${foraPrazo ? 'var(--st-nreal)' : 'inherit'}">${foraPrazo}</b><span>Fora do prazo (mais de 1 dia)</span></div><div><b class="num">${dev.length}</b><span>Devolvidas ao líder</span></div></div>
-  <div class="row-between"><p class="muted small m0">${pode ? 'O que o líder aponta já conta nos números, com o selo “aguardando”. Aprove o dia inteiro, uma rota, ou abra a rota para conferir e devolver um item.' : 'Quem aprova ou devolve é o supervisor da área, o técnico de processo ou o administrador. Aqui você acompanha o que está esperando.'}${pode && outros ? ` Mais <b class="num">${outros}</b> aguardam o supervisor de ${area === 'TODAS' ? 'outras áreas' : 'a área'} (você só acompanha).` : ''}</p>${pode && meus.length > 1 ? (UI.confirm === 'aprvTudo' ? `<span class="confirm">Aprovar os ${meus.length}? <button class="btn pri sm" data-act="aprvTudo">Confirmar</button><button class="btn sm" data-act="cancel">Cancelar</button></span>` : `<button class="btn pri sm" data-act="askAprvTudo">${I.ok} Aprovar tudo</button>`) : ''}</div>`;
-  if (!xs.length) return h + '<div class="card"><div class="empty ok">Nada aguardando aprovação. Tudo o que os líderes apontaram já foi conferido.</div></div>' + devolvidas(dev);
+  h += `<div class="mini"><div><b class="num" style="color:${fila.length ? 'var(--st-atr)' : 'inherit'}">${fila.length}</b><span>${pode ? 'Para você aprovar' : 'Aguardando aprovação'}</span></div><div><b class="num" style="color:${foraPrazo ? 'var(--st-nreal)' : 'inherit'}">${foraPrazo}</b><span>Fora do prazo (mais de 1 dia)</span></div><div><b class="num" style="color:${dev.length ? 'var(--st-nreal)' : 'inherit'}">${dev.length}</b><span>Reprovadas (com o líder)</span></div><div><b class="num" style="color:${ok.length ? 'var(--st-real)' : 'inherit'}">${ok.length}</b><span>Aprovadas no mês</span></div></div>`;
+  const n = { pend: fila.length, dev: dev.length, ok: ok.length, hist: 0 };
+  h += `<div class="seg aprabas" role="tablist" aria-label="Situação dos apontamentos">${ABAS_APR.map(([v, t]) => `<button type="button" role="tab" data-act="aprAba" data-k="${v}" aria-selected="${v === aba}">${t}${n[v] ? ` <span class="num">${n[v]}</span>` : ''}</button>`).join('')}</div>`;
+  const quem = lider
+    ? 'Você aponta, junta as fotos e acompanha aqui. Quem aprova ou reprova é o supervisor da área, o técnico de processo ou o administrador. Reprovada volta para você corrigir no Apontar.'
+    : pode ? 'O que o líder aponta já conta nos números, com o selo “aguardando”. Confira as fotos e a justificativa, aprove o dia, a rota ou um item, ou reprove com o motivo.'
+    : 'Quem aprova ou reprova é o supervisor da área, o técnico de processo ou o administrador. Aqui você acompanha.';
+  h += `<p class="muted small m0">${quem}${pode && outros && aba === 'pend' ? ` Mais <b class="num">${outros}</b> aguardam o supervisor de ${area === 'TODAS' ? 'outras áreas' : 'a área'} (você só acompanha).` : ''}</p>`;
+  if (aba === 'dev') return h + listaReprovadas(dev, minhas.length > 1, lider);
+  if (aba === 'ok') return h + listaAprovadas(ok, minhas.length > 1, podeA);
+  if (aba === 'hist') return h + historicoAp(sel, minhas.length > 1);
+  if (pode && meus.length > 1) h += `<div class="row-between"><span></span>${UI.confirm === 'aprvTudo' ? `<span class="confirm">Aprovar os ${meus.length}? <button class="btn pri sm" data-act="aprvTudo">Confirmar</button><button class="btn sm" data-act="cancel">Cancelar</button></span>` : `<button class="btn pri sm" data-act="askAprvTudo">${I.ok} Aprovar tudo</button>`}</div>`;
+  if (!xs.length) return h + '<div class="card"><div class="empty ok">Nada aguardando aprovação. Tudo o que os líderes apontaram já foi conferido.</div></div>';
   // Lista por dia (mais antigo primeiro, o fora do prazo fica no topo) e, dentro do dia, uma linha por rota, fechada.
   const dias = agruparAprov(xs.map(x => ({ dt: x.dt, area: x.doc.area, rota: x.p.rota, c: x.doc.d[x.i][x.k], x })));
   const nDias = UI.aprDias || 14; const abertas = UI.aprTodas || [];
@@ -142,19 +167,29 @@ export function vAprovar() {
     const meusDia = d.rotas.filter(r => podeA(r.area)).reduce((s, r) => s + r.n, 0);
     const aberto = diasAbertos.includes(d.dt);
     const atraso = d.dt < limite ? Math.round((pd(TODAY) - pd(d.dt)) / 864e5) : 0;
-    h += `<div class="card aprov"><header><h2>${DAYS[(new Date(d.dt + 'T12:00:00').getDay() + 6) % 7]} ${ddmm(d.dt)}</h2><p>${d.n} aguardando · ${d.rotas.length} rota${d.rotas.length > 1 ? 's' : ''}${atraso ? ` · <span class="pill bad">fora do prazo · há ${atraso} dia${atraso > 1 ? 's' : ''}</span>` : ''}</p><span class="r"><button class="btn sm" data-act="aprDia" data-k="${d.dt}" aria-expanded="${aberto}">${aberto ? 'Fechar' : 'Ver rotas'}</button>${meusDia ? `<button class="btn sm" data-act="aprvDia" data-k="${d.dt}">${I.ok} Aprovar o dia${meusDia < d.n ? ` (${meusDia})` : ''}</button>` : ''}</span></header>`;
+    h += `<div class="card aprov"><header><h2>${diaAp(d.dt)}</h2><p>${d.n} aguardando · ${d.rotas.length} rota${d.rotas.length > 1 ? 's' : ''}${atraso ? ` · <span class="pill bad">fora do prazo · há ${atraso} dia${atraso > 1 ? 's' : ''}</span>` : ''}</p><span class="r"><button class="btn sm" data-act="aprDia" data-k="${d.dt}" aria-expanded="${aberto}">${aberto ? 'Fechar' : 'Ver rotas'}</button>${meusDia ? `<button class="btn sm" data-act="aprvDia" data-k="${d.dt}">${I.ok} Aprovar o dia${meusDia < d.n ? ` (${meusDia})` : ''}</button>` : ''}</span></header>`;
     if (!aberto) { h += '</div>'; continue; }
     h += '<div class="body"><div class="plist">';
     for (const r of d.rotas) {
       const aberta = abertas.includes(r.key);
       const det = [r.R && `${r.R} realizada${r.R > 1 ? 's' : ''}`, r.N && `<span class="nreal">${r.N} não realizada${r.N > 1 ? 's' : ''}</span>`, r.E && `${r.E} extra${r.E > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
-      h += `<div class="pitem arota"><div class="minw"><div class="t">${esc(r.rota)}</div><div class="l">${minhas.length > 1 ? AREA_S[r.area] + ' · ' : ''}${det}</div></div><div class="bt"><button class="btn sm" data-act="aprTodas" data-k="${esc(r.key)}" aria-expanded="${aberta}">${aberta ? 'Fechar' : 'Ver'}</button>${podeA(r.area) ? `<button class="btn sm" data-act="aprvGrupo" data-k="${esc(r.key)}">${I.ok} Aprovar</button>` : ''}</div></div>`;
-      if (aberta) h += r.itens.map(({ x }) => { const c = x.doc.d[x.i][x.k]; const m = x.doc.m[x.p.id + '|' + x.k]; const ref = `${esc(x.doc.id)}|${x.i}|${x.k}`; return `<div class="pitem aitem"><div class="minw"><div class="t">${esc(x.p.ativ)}</div><div class="l">${esc(x.p.local)} · <span class="mono">${x.p.id}</span> · <span class="pill ${TOM_AP[c]}">${NOME_AP[c]}</span></div>${m ? `<div class="l just">Justificativa: ${esc(m)}</div>` : ''}${fpAprov(x)}</div>${podeA(x.doc.area) ? `<div class="bt"><button class="ok-btn sm" data-act="aprv" data-k="${ref}" aria-label="Aprovar" title="Aprovar">✓</button><button class="no-btn sm dev-btn" data-act="devl" data-k="${ref}" aria-label="Devolver ao líder" title="Devolver ao líder">↩</button></div>` : ''}</div>`; }).join('');
+      const nf = r.itens.reduce((s, { x }) => s + (fotosDaCel(x.doc, x.p.id, x.k) ? 1 : 0), 0);
+      h += `<div class="pitem arota"><div class="minw"><div class="t">${esc(r.rota)}</div><div class="l">${minhas.length > 1 ? AREA_S[r.area] + ' · ' : ''}${det}${nf ? ` · ${I.cam} ${nf} com foto` : ''}</div></div><div class="bt"><button class="btn sm" data-act="aprTodas" data-k="${esc(r.key)}" aria-expanded="${aberta}">${aberta ? 'Fechar' : 'Conferir'}</button>${podeA(r.area) ? `<button class="btn sm" data-act="aprvGrupo" data-k="${esc(r.key)}">${I.ok} Aprovar</button>` : ''}</div></div>`;
+      if (aberta) h += r.itens.map(({ x }) => itemAp(x, podeA(x.doc.area) ? ['aprv', 'devl'] : [])).join('');
     }
     h += '</div></div></div>';
   }
   if (dias.length > nDias) h += `<div class="row-between"><p class="muted small m0">Mostrando os ${nDias} dias mais antigos de ${dias.length}.</p><button class="btn sm" data-act="aprMaisDias">Mostrar mais dias</button></div>`;
-  return h + devolvidas(dev);
+  return h;
+}
+// Uma atividade apontada com tudo o que é preciso para decidir: local, código, situação, justificativa, fora da
+// programação, fotos (com a validação do técnico) e a última decisão. bts = botões de quem pode decidir.
+function itemAp(x, bts, extra = '') {
+  const c = x.doc.d[x.i][x.k]; const m = x.doc.m[x.p.id + '|' + x.k]; const ref = `${esc(x.doc.id)}|${x.i}|${x.k}`;
+  const nf = fotosDaCel(x.doc, x.p.id, x.k); const vf = valFotosDe(x.doc, x.p.id, x.k);
+  const fotos = nf ? `<button type="button" class="btn sm ghost" data-act="aprFotos" data-k="${ref}">${I.cam} Ver ${nf} foto${nf > 1 ? 's' : ''}</button>${vf ? (vf.s === 'R' ? '<span class="pill bad">fotos não validadas</span>' : '<span class="pill ok">fotos validadas</span>') : ''}` : '<span class="muted small">sem foto</span>';
+  const b = bts.map(t => t === 'aprv' ? `<button class="ok-btn sm" data-act="aprv" data-k="${ref}" aria-label="Aprovar" title="Aprovar">✓</button>` : `<button class="no-btn sm dev-btn" data-act="devl" data-k="${ref}" aria-label="Reprovar e devolver ao líder" title="Reprovar">✕</button>`).join('');
+  return `<div class="pitem aitem"><div class="minw"><div class="t">${esc(x.p.ativ)}</div><div class="l">${esc(x.p.local)} · <span class="mono">${x.p.id}</span>${NOME_AP[c] ? ` · <span class="pill ${TOM_AP[c]}">${NOME_AP[c]}</span>` : ''}</div>${m ? `<div class="l just">Justificativa: ${esc(m)}</div>` : ''}${fpAprov(x)}<div class="l row-gap">${fotos}</div>${extra}</div>${b ? `<div class="bt">${b}</div>` : ''}</div>`;
 }
 // Atividade incluída fora da programação: quem aprova vê o porquê (motivo, quem pediu, o que fazer).
 function fpAprov(x) {
@@ -162,9 +197,44 @@ function fpAprov(x) {
   const t = textoFP(fp); const quem = typeof fp === 'object' && fp.nome ? title(curto(fp.nome)) : '';
   return `<div class="l fpl"><span class="pill ext">fora da programação</span>${t ? ` ${esc(t)}` : ''}${quem ? ` · incluída por ${esc(quem)}` : ''}</div>`;
 }
-function devolvidas(dev) {
-  if (!dev.length) return '';
-  return `<div class="card"><header><h2>Devolvidas ao líder</h2><p>Esperando a correção · ${dev.length}</p></header><div class="body"><div class="plist">${dev.slice(0, 12).map(x => { const a = aprovDe(x.doc, x.p.id, x.k) || {}; return `<div class="pitem"><div class="minw"><div class="t">${esc(x.p.ativ)}</div><div class="l">${esc(x.p.rota)} · ${ddmm(x.dt)} · por ${esc(title(curto(a.nome || '')))}: ${esc(a.mot || '')}</div></div></div>`; }).join('')}${dev.length > 12 ? `<p class="muted small m0">+ ${dev.length - 12}</p>` : ''}</div></div></div>`;
+const decisao = (a, txt) => (a && a.nome ? `<div class="l">${txt} por <b>${esc(title(curto(a.nome)))}</b>${a.em ? ` em ${quandoAp(a.em)}` : ''}${a.mot ? `: ${esc(a.mot)}` : ''}</div>` : '');
+// Reprovadas: voltaram para o líder corrigir no Apontar (com o motivo, quem reprovou e quando).
+function listaReprovadas(dev, varias, lider) {
+  if (!dev.length) return '<div class="card"><div class="empty ok">Nenhum apontamento reprovado esperando correção.</div></div>';
+  const lim = UI.aprDevN || 30;
+  let h = `<div class="card"><header><h2>Reprovadas</h2><p>Voltaram para o líder corrigir · ${dev.length}</p></header><div class="body"><div class="plist">`;
+  h += dev.slice(0, lim).map(x => {
+    const a = aprovDe(x.doc, x.p.id, x.k) || {}; const ref = `${esc(x.doc.id)}|${x.i}|${x.k}`;
+    const ant = NOME_AP[a.ant] ? ` · apontada como <span class="pill ${TOM_AP[a.ant]}">${NOME_AP[a.ant]}</span>` : '';
+    return `<div class="pitem aitem"><div class="minw"><div class="t">${esc(x.p.ativ)}</div><div class="l">${varias ? AREA_S[x.doc.area] + ' · ' : ''}${esc(x.p.rota)} · ${esc(x.p.local)} · ${diaAp(x.dt)}${ant}</div>${decisao(a, '<span class="pill bad">Reprovada</span>')}</div>${canEdit(x.doc.area) ? `<div class="bt"><button class="btn sm${lider ? ' pri' : ''}" data-act="aprCorrigir" data-k="${ref}">Corrigir</button></div>` : ''}</div>`;
+  }).join('');
+  if (dev.length > lim) h += `<div class="row-between"><p class="muted small m0">Mostrando ${lim} de ${dev.length}.</p><button class="btn sm" data-act="aprMais" data-k="aprDevN">Mostrar mais</button></div>`;
+  return h + '</div></div></div>';
+}
+// Aprovadas no mês (a mais recente primeiro), com quem aprovou e quando; quem aprova ainda pode reprovar.
+function listaAprovadas(ok, varias, podeA) {
+  if (!ok.length) return '<div class="card"><div class="empty">Nenhum apontamento aprovado neste mês ainda.</div></div>';
+  const lim = UI.aprOkN || 40; let h = ''; let dia = '';
+  for (const x of ok.slice(0, lim)) {
+    if (x.dt !== dia) { if (dia) h += '</div></div></div>'; dia = x.dt; const nd = ok.filter(y => y.dt === dia).length; h += `<div class="card"><header><h2>${diaAp(dia)}</h2><p>${nd} aprovada${nd > 1 ? 's' : ''}</p></header><div class="body"><div class="plist">`; }
+    const a = aprovDe(x.doc, x.p.id, x.k) || {};
+    h += itemAp({ ...x, p: { ...x.p, local: `${varias ? AREA_S[x.doc.area] + ' · ' : ''}${x.p.rota} · ${x.p.local}` } }, podeA(x.doc.area) ? ['devl'] : [], decisao({ ...a, mot: '' }, '<span class="pill ok">Aprovada</span>'));
+  }
+  h += '</div></div></div>';
+  if (ok.length > lim) h += `<div class="row-between"><p class="muted small m0">Mostrando ${lim} de ${ok.length}.</p><button class="btn sm" data-act="aprMais" data-k="aprOkN">Mostrar mais</button></div>`;
+  return h;
+}
+// Histórico das decisões do mês: aprovações, reprovações e validação das fotos, com quem decidiu e quando.
+const HIST_TIPO = { A: ['ok', 'Aprovada'], D: ['bad', 'Reprovada'], VF: ['ok', 'Fotos validadas'], VR: ['bad', 'Fotos não validadas'] };
+function historicoAp(areas, varias) {
+  const l = historicoAprov(DB.cache.semanas, DB.cache.aprov, DB.cache.vfotos, areas).filter(x => PL.has(x.pid));
+  const nota = '<p class="muted small m0">Cada decisão fica registrada com o nome de quem decidiu e a hora (Brasília). Quem apontou e quando está no Registro de alterações da Operação.</p>';
+  if (!l.length) return nota + '<div class="card"><div class="empty">Nenhuma decisão registrada neste mês.</div></div>';
+  const lim = UI.aprHistN || 60;
+  let h = nota + '<div class="card"><div class="body"><div class="plist">';
+  h += l.slice(0, lim).map(x => { const p = PL.get(x.pid); const [tom, txt] = HIST_TIPO[x.tipo]; return `<div class="pitem"><div class="minw"><div class="t">${esc(p.ativ)}</div><div class="l">${varias ? AREA_S[x.doc.area] + ' · ' : ''}${esc(p.rota)} · ${esc(p.local)} · ${diaAp(x.dt)}${NOME_AP[x.c] ? ` · ${NOME_AP[x.c]}` : ''}</div><div class="l"><span class="pill ${tom}">${txt}</span> por <b>${esc(title(curto(x.nome)))}</b> em ${quandoAp(x.em)}${x.mot ? `: ${esc(x.mot)}` : ''}</div></div></div>`; }).join('');
+  if (l.length > lim) h += `<div class="row-between"><p class="muted small m0">Mostrando ${lim} de ${l.length}.</p><button class="btn sm" data-act="aprMais" data-k="aprHistN">Mostrar mais</button></div>`;
+  return h + '</div></div></div>';
 }
 function achaAprov(ref) {
   const [id, i, k] = [ref.slice(0, ref.lastIndexOf('|', ref.lastIndexOf('|') - 1)), ...ref.split('|').slice(-2).map(Number)];
@@ -174,11 +244,11 @@ function achaAprov(ref) {
 const MOTIVOS_DEV = ['Não foi feita', 'Foi feita em outro dia', 'Justificativa não confere', 'Atividade errada'];
 function pedirDevolucao(x) {
   const c = x.doc.d[x.i][x.k];
-  sheet('Devolver ao líder', `${esc(x.p.ativ)} · ${esc(x.p.rota)} · ${ddmm(x.dt)} · apontada como <b>${NOME_AP[c] || c}</b>`, [...MOTIVOS_DEV.map(t => ({ t })), { t: 'Outro motivo…', d: 'Escrever o motivo', outro: true, larga: true }], o => {
-    if (!o.outro) { devolver(x, o.t); toast('Devolvida ao líder'); render(); return; }
-    formSheet('Motivo da devolução', esc(x.p.ativ), '<label class="sel"><span>Motivo</span><input class="in" id="devMot" maxlength="120" autocomplete="off"></label>', 'Devolver', async () => {
+  sheet('Reprovar o apontamento', `${esc(x.p.ativ)} · ${esc(x.p.rota)} · ${ddmm(x.dt)} · apontada como <b>${NOME_AP[c] || c}</b>. Volta para o líder corrigir. Escolha o motivo:`, [...MOTIVOS_DEV.map(t => ({ t })), { t: 'Outro motivo…', d: 'Escrever o motivo', outro: true, larga: true }], o => {
+    if (!o.outro) { devolver(x, o.t); toast('Reprovada · voltou para o líder corrigir'); render(); return; }
+    formSheet('Motivo da reprovação', esc(x.p.ativ), '<label class="sel"><span>Motivo</span><input class="in" id="devMot" maxlength="120" autocomplete="off"></label>', 'Reprovar', async () => {
       const m = ($('devMot').value || '').trim(); if (!m) throw new Error('Escreva o motivo.');
-      devolver(x, m); toast('Devolvida ao líder'); render();
+      devolver(x, m); toast('Reprovada · voltou para o líder corrigir'); render();
     });
   });
 }
@@ -379,6 +449,11 @@ acoes.limparProg = (t, d) => { UI.q = ''; UI.soPend = false; UI.rota = 'TODAS'; 
 acoes.progTodas = (t, d) => { const area = areaProg(); const ks = new Set(); for (const doc of docsFor({ ini: UI.ini, area })) doc.ids.forEach(id => { const p = PL.get(id); if (p) ks.add(doc.area + '|' + p.rota); }); UI.progAbertas = (UI.progAbertas || []).length ? [] : [...ks]; render(); };
 acoes.aprv = (t, d) => { const x = achaAprov(d.k); if (x && areasAprov().includes(x.doc.area)) { aprovar([x]); toast('Aprovada'); render(); } };
 acoes.devl = (t, d) => { const x = achaAprov(d.k); if (x && areasAprov().includes(x.doc.area)) pedirDevolucao(x); };
+acoes.aprAba = (t, d) => { UI.aprAba = d.k; UI.confirm = null; render(); };
+acoes.aprMais = (t, d) => { const pad = { aprDevN: 30, aprOkN: 40, aprHistN: 60 }[d.k]; if (pad) { UI[d.k] = (UI[d.k] || pad) + pad; render(); } };
+acoes.aprFotos = (t, d) => { const x = achaAprov(d.k); if (x) verFotosCel(x.doc, x.i, x.k); };
+// Reprovada → o líder corrige: abre o Apontar no dia, na rota e no local da atividade.
+acoes.aprCorrigir = (t, d) => { const x = achaAprov(d.k); if (!x || !canEdit(x.doc.area)) return; UI.ini = x.doc.ini; UI.mes = x.doc.mes || UI.mes; UI.apPer = 'dia'; UI.apArea = x.doc.area; UI.aRota = x.p.rota; UI.aRotaPor = { ...(UI.aRotaPor || {}), [x.doc.area]: x.p.rota }; UI.dia = x.k; UI.apLocal = String(x.p.local || '').trim() || 'Sem local'; UI.apRasc = null; UI.confirm = null; render(); scrollTo(0, 0); };
 acoes.aprvGrupo = (t, d) => { const [dt, a, r] = d.k.split('|'); const xs = listaAprov(areasAprov().filter(z => z === a)).filter(x => x.dt === dt && x.p.rota === r); aprovar(xs); toast(`${xs.length} aprovada${xs.length > 1 ? 's' : ''}`); render(); };
 // Aprovar o dia: tudo o que espera aprovação naquele dia, nas áreas que a pessoa aprova (respeita o filtro de área).
 const areasDoFiltro = () => { const m = areasAprov(); return m.includes(UI.aprArea) ? [UI.aprArea] : m; };

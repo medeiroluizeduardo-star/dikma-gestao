@@ -1135,6 +1135,9 @@ table.freq tfoot td,table.freq tfoot th{background:var(--surface)}
 .seg.lpseg button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px}
 .seg.lpseg svg{width:15px;height:15px}
 .seg.lpseg .badge{background:var(--st-atr);color:#fff;font-size:var(--t-11);font-weight:700;border-radius:10px;padding:0 7px;line-height:18px}
+.seg.aprabas{grid-template-columns:repeat(4,minmax(0,1fr))}.seg.aprabas button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 6px}.seg.aprabas .num{font-weight:700;color:var(--st-atr)}
+@media (max-width:600px){.seg.aprabas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.apper .badge{background:var(--st-atr);color:#fff;font-size:var(--t-11);font-weight:700;border-radius:10px;padding:0 6px;line-height:16px;margin-left:2px}
 @media (max-width:860px){.seg.lpseg{width:100%;grid-template-columns:1fr 1fr}.seg.lpseg button{justify-content:center;padding:8px 6px;font-size:var(--t-12)}}
 table.freq tr.grp-row .gcount{float:none;margin-left:14px}
 #layer .opt .sit{display:inline-grid;place-items:center;flex:none;padding:0}
