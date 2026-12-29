@@ -1,7 +1,7 @@
 // Eventos da página: cliques (data-*), envio de formulários, mudança de campos, teclado, Voltar e avisos de saída.
 // Botões com data-act chamam a ação registrada em acoes (nucleo/acoes.js); cada tela registra as suas.
 import { planoNaProgramacao } from '../telas/plano-prog.js';
-import { AREA_S, AUSENCIA, add, ddmm, today } from '../contas/cal.js';
+import { AREA_S, AUSENCIA, SETS, add, ddmm, today } from '../contas/cal.js';
 import { pedirJus } from '../ui/presenca.js';
 import { letra, periodosDe } from '../contas/escala.js';
 import { DEMO, DB, TODAY, CUR_WEEK, CUR_MONTH, esc, title, $ } from './base.js';
@@ -61,6 +61,14 @@ acoes.ajuda = (t, d) => { const v = VIEWS.find(x => x.id === d.aba); abrirAjuda(
 acoes.more = (t, d) => { UI.more = +d.n; render(); };
 acoes.cancel = (t, d) => { UI.confirm = null; render(); };
 acoes.print = (t, d) => { window.print(); };
+// 29/12/2026 (pedido do Eduardo): toda impressão leva, no cabeçalho, quando foi impressa, o conjunto e quem imprimiu.
+// Os alertas do topo (Apuração de frequência, OMs, manutenção) nunca vão para o papel (estilo.css › @media print).
+window.addEventListener('beforeprint', () => {
+  const top = document.getElementById('top'); if (!top) return;
+  const a = new Date(); const p = n => String(n).padStart(2, '0');
+  const local = (SETS[SK] && SETS[SK].local) || '';
+  top.dataset.imp = `Impresso em ${p(a.getDate())}/${p(a.getMonth() + 1)}/${a.getFullYear()} às ${p(a.getHours())}:${p(a.getMinutes())}${local ? ' · ' + local : ''}${ME && ME.nome ? ' · por ' + ME.nome : ''}`;
+});
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,[data-area]'); if (!t || t.closest('#layer')) return;
   const d = t.dataset;

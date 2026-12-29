@@ -142,13 +142,13 @@ for (const ativa of [false, true]) for (const f of fichas) { if (!f || !f.nome |
 const escalaFicha = (c, dt) => escalaDaFicha((c.mat && fichaM.get(String(c.mat))) || fichaN.get(fichaK(c.nome)) || null, dt, ESC.regimes);
 const sitEscala = get => (c, dt) => { const s = situacaoDoDia(c, dt, { lancado: (x, d) => get(x.id + '|' + d), desligadoEm, admitidoEm, ferias, escala: ESC, turmaFicha, escalaFicha, turnoDesde: hoje }); return s.por === 'padrao' ? undefined : s.v; };
 for (const k of Object.keys(sets)) { const S = sets[k]; S.sitDe = sitEscala(key => S.sit[key]); S.fator = cs => fatorRota(cs, ESC.regimes); }
-// Folha de ponto (contas/ponto.js): as diferenças do ponto do Senior dos últimos dias × Escala do dia que o líder confere
-// (pontoLider/{conjunto}, gravado pelo RH na importação) e se já foram respondidas (situacao.pt). Só para os avisos do
-// líder (manhã) e do RH (tarde); o aviso leva só números. Dia de área já validada pelo RH fica de fora.
+// Folha de ponto (contas/ponto.js): as diferenças do ponto do Senior dos últimos dias × Escala do dia que o RH valida
+// (pontoLider/{conjunto}, gravado pelo RH na importação) e se já foram validadas (situacao.pt[..].rh). Só para o aviso do
+// RH (tarde); o aviso leva só números. Dia de área já validada pelo RH fica de fora.
 { const { difsLider } = await import('./lib/ponto.mjs'); const hP = new Date().getHours();
   for (const k of Object.keys(sets)) {
     const S = sets[k]; S.pontoDifs = [];
-    if (hP < 11 || hP >= 19) continue; // só nas horas dos avisos (líder 11h, RH 15h), para poupar leituras
+    if (hP < 15 || hP >= 19) continue; // só na hora do aviso do RH (15h), para poupar leituras
     const pl = (await db.doc(`pontoLider/${k}`).get()).data();
     if (!pl || !pl.d || !pl.gerado || pl.gerado < add(hoje, -2)) continue;
     const C = n => SETS[k].pre + n; const sit = { ...S.sit }, pt = {};
@@ -159,7 +159,7 @@ for (const k of Object.keys(sets)) { const S = sets[k]; S.sitDe = sitEscala(key 
     const sitDe = sitEscala(key => sit[key]);
     const pessoas = S.colabs.map(c => (c.mat ? c : { ...c, mat: (fichaN.get(fichaK(c.nome)) || {}).mat || '' }));
     S.pontoDifs = difsLider(pessoas, pl, { sitDe: (c, dt) => ({ v: sitDe(c, dt) || 'P', auto: true }), pode: (c, dt) => !S.ef[`${dt}_${c.area}`] || S.ef[`${dt}_${c.area}`].st !== 'validado', resposta: ch => pt[ch] || null, hoje })
-      .map(x => ({ area: x.c.area, dt: x.dt, resp: !!x.resp }));
+      .map(x => ({ area: x.c.area, dt: x.dt, resp: !!x.resp, val: !!(x.resp && x.resp.rh) }));
   } }
 // Cota do banco (aviso 16): soma do que os aparelhos já mandaram hoje para leituras/{hoje}. 1 leitura por rodada, e só se
 // algum administrador tem aviso ligado neste aparelho.

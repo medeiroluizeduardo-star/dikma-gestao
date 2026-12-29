@@ -439,21 +439,16 @@ test('Reconhecimento: supervisor da área recebe destaques indicados; coordenado
   assert.equal(rc('2026-11-18', 10, [], env).length, 0, 'uma vez por dia');
 });
 
-test('folha de ponto: líder às 11h recebe as diferenças da área sem resposta; RH às 15h as que faltam responder', () => {
+test('folha de ponto: só o RH às 15h recebe as diferenças que faltam validar (líder não recebe mais)', () => {
   const S = setPatio();
   S.colabs = [{ id: 'C1', area: 'RECEBIMENTO', nome: 'FULANO DA SILVA' }, { id: 'C3', area: 'PREPARAÇÃO', nome: 'BELTRANO LIMA' }];
-  S.pontoDifs = [{ area: 'RECEBIMENTO', dt: '2026-10-13', resp: false }, { area: 'RECEBIMENTO', dt: '2026-10-12', resp: true }, { area: 'PREPARAÇÃO', dt: '2026-10-13', resp: false }];
+  S.pontoDifs = [{ area: 'RECEBIMENTO', dt: '2026-10-13', resp: false }, { area: 'RECEBIMENTO', dt: '2026-10-12', resp: true, val: true }, { area: 'PREPARAÇÃO', dt: '2026-10-13', resp: true }];
   const r = h => planejar({ usuarios, avisos, paradas: [], ocorr: [], sets: { patio: S }, enviados: {}, agora: new Date(`${HOJE}T${h}:10:00`), hoje: HOJE });
-  assert.equal(r(10).msgs.filter(x => x.tag === 'ponto').length, 0, 'antes das 11h não avisa');
-  const m = r(11).msgs.filter(x => x.tag === 'ponto');
-  const rec = m.filter(x => x.uid === 'liderRec');
-  assert.equal(rec.length, 1); assert.equal(rec[0].titulo, '1 diferença do ponto para conferir'); assert.match(rec[0].url, /v=esdia/);
-  assert.ok(!/FULANO|Fulano/.test(rec[0].titulo + rec[0].corpo), 'sem nomes');
-  assert.equal(m.filter(x => x.uid === 'admin').length, 0, 'RH só à tarde');
-  const t = r(15).msgs.filter(x => x.tag === 'ponto' && x.uid === 'admin');
-  assert.equal(t.length, 1); assert.equal(t[0].titulo, '2 diferenças do ponto sem resposta dos líderes'); assert.equal(t[0].url, '/?m=rh&v=aponto');
-  const ja = planejar({ usuarios, avisos, paradas: [], ocorr: [], sets: { patio: S }, enviados: { [`ptl|liderRec|${HOJE}`]: HOJE }, agora: new Date(`${HOJE}T12:10:00`), hoje: HOJE });
-  assert.equal(ja.msgs.filter(x => x.tag === 'ponto' && x.uid === 'liderRec').length, 0, 'uma vez por dia');
+  assert.equal(r(11).msgs.filter(x => x.tag === 'ponto').length, 0, 'líder não recebe mais (29/12/2026) e o RH só à tarde');
+  const t = r(15).msgs.filter(x => x.tag === 'ponto');
+  assert.deepEqual(t.map(x => x.uid), ['admin'], 'só o RH/administrador');
+  assert.equal(t[0].titulo, '2 diferenças do ponto para validar', 'conta as que o RH ainda não validou'); assert.equal(t[0].url, '/?m=rh&v=aponto');
+  assert.ok(!/FULANO|Fulano/.test(t[0].titulo + t[0].corpo), 'sem nomes');
   S.pontoDifs = [];
   assert.equal(r(15).msgs.filter(x => x.tag === 'ponto').length, 0, 'sem diferença, sem aviso');
 });
