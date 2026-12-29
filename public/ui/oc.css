@@ -287,6 +287,7 @@ table.tcard td.tc-t b{font-family:var(--f-body)}
 .ptav-st{display:inline-block;margin-left:6px;padding:0 7px;border-radius:var(--r-s);font:600 11px/18px var(--f-body);vertical-align:middle}
 .ptav-st.critico{background:var(--critico-f);color:var(--critico)}.ptav-st.atencao{background:var(--atencao-f);color:var(--atencao)}.ptav-st.info{background:var(--info-f);color:var(--info)}
 .ptav-nomes{font-size:13px;margin:4px 0 0}
+.ptav.ptav-curto{border-left-color:var(--atencao)}.ptav-curto .omav-tx small{display:block;margin-top:2px}
 
 /* ============================================================================================================
    Contraste nos dois temas (18/12/2026, pedido do Eduardo: "números brancos dentro de cartões brancos").
