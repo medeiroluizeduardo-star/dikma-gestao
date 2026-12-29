@@ -387,7 +387,8 @@ export function criarGestao(X) {
       <div class="row2"><label class="sel"><span>Turma / turno (ficha)</span><input class="in" id="ncTur" value="${esc(c.turma || '')}"></label><div class="sel"><span>Líder imediato</span>${campoBusca('ncLid', nomeLider(c.lider), () => opcoesLider(F), { livre: true, maiusculas: true, vazio: 'sem líder', placeholder: 'Escolha da lista ou digite' })}</div></div>
       <label class="sel"><span>Demissão</span><input class="in" type="date" id="ncDem" value="${c.dem || ''}"></label>
       <label class="sel"><span>Motivo do desligamento (se tiver demissão)</span><select class="in" id="ncDemMot"><option value="">—</option>${MOTIVOS_DEM.map(m => `<option ${c.demMot === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-      <label class="switch"><input type="checkbox" id="ncAnt" ${c.intAnt ? 'checked' : ''}><span>Integração feita antes do sistema ("Anterior")</span></label>`, 'Salvar', async () => {
+      <label class="switch"><input type="checkbox" id="ncAnt" ${c.intAnt ? 'checked' : ''}><span>Integração feita antes do sistema ("Anterior")</span></label>
+      ${mat ? '<label class="sel"><span>Motivo da alteração (opcional, fica na linha do tempo)</span><input class="in" id="ncJust" maxlength="300" autocomplete="off" placeholder="Ex.: promoção, mudança de turno a pedido do supervisor"></label>' : ''}`, 'Salvar', async () => {
       const n = { ...c, mat: $('ncMat').value.trim().replace(/\.0$/, ''), nome: $('ncNome').value.trim().toUpperCase().replace(/\s+/g, ' '), funcao: $('ncFun').value.trim().toUpperCase(), turma: $('ncTur').value.trim().toUpperCase(), lider: nomeLider($('ncLid').value), adm: $('ncAdm').value || null, dem: $('ncDem').value || null, demMot: $('ncDem').value ? $('ncDemMot').value : '', intAnt: $('ncAnt').checked, area: $('ncArea').value, setor: $('ncSetor').value.trim(), subsetor: $('ncSub').value.trim(), matArc: $('ncArc').value.trim().toUpperCase(), un: $('ncUn').value };
       if (!n.matArc) delete n.matArc;
       if (!n.un) delete n.un;
@@ -412,7 +413,7 @@ export function criarGestao(X) {
       if (mat && ehAreaAtiv(o.area) && antReg && antReg !== o.regime) ex.push({ c: 'regime', de: antReg, para: o.regime });
       const opAnt = L.op ? `${L.op.escala || 'ADM'}${L.op.turma ? ' ' + L.op.turma : ''}` : '', opNovo = (o.op || o.area === AREA_OP) ? `${o.escala}${o.escala === '4x4' && o.turma ? ' ' + o.turma : ''}` : '';
       if (mat && opAnt !== opNovo) ex.push({ c: 'escala', de: opAnt, para: opNovo });
-      const hop = { ori: F ? 'RH › Colaboradores' : 'Gestão › Efetivo', extra: ex.length ? { [n.mat]: ex } : null };
+      const hop = { ori: F ? 'RH › Colaboradores' : 'Gestão › Efetivo', extra: ex.length ? { [n.mat]: ex } : null, just: ($('ncJust') && $('ncJust').value.trim()) || '' };
       if (F) F.salvar(n, o.area, hop); else DB.gSalvarColabs(itens, hop);
       PES.sincronizar(mat ? c : null, n, o);
       const mud = [];

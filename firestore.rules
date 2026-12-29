@@ -1285,7 +1285,8 @@ service cloud.firestore {
       allow read: if todasFichas() || acAdm();
       allow delete: if admin();
       allow create: if (admMod('gestao') || admEdita())
-        && request.resource.data.keys().hasOnly(['at', 'uid', 'nome', 'mat', 'pessoa', 'ori', 'mud'])
+        && request.resource.data.keys().hasOnly(['at', 'uid', 'nome', 'mat', 'pessoa', 'ori', 'mud', 'just'])
+        && (!('just' in request.resource.data) || (request.resource.data.just is string && request.resource.data.just.size() <= 300))
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.at == request.time
         && request.resource.data.nome == perfil().get('nome', '')

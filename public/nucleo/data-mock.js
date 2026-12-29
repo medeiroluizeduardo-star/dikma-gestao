@@ -10,7 +10,7 @@ import { idBusca as idBuscaCS, chaveBusca as chaveBuscaCS, sha256Hex } from '../
 import { TIPOS_INSP, notaInsp } from '../contas/inspecoes.js';
 import { veU as veSesU, CHECK_PADRAO, conformidade, origemDe, novaAcao, listaItens, PERGUNTAS_DCP } from '../contas/sesmt.js';
 import { aplicarCampos } from '../contas/limpeza.js';
-import { mudancasFichas } from '../contas/colab-rh.js';
+import { mudancasFichas, mudancasFerias, mudancasDP } from '../contas/colab-rh.js';
 import { mapaFeriados, aplicarNaSemana } from '../contas/feriados.js';
 import { incrementosFt, cfgFotos, metaFoto, refCel } from '../contas/fotos.js';
 import { shaDe } from '../ui/fotos.js';
@@ -623,7 +623,7 @@ export async function acessosFichaDe(mat) { return [...acessosMock.values()].fil
 const dpMock = new Map([['1001', { id: '1001', mat: '1001', cpf: '52998224725', end: 'Rua Exemplo, 100 - Centro', tel: '27 90000-0000', rotaOn: 'ROTA 01' }]]);
 export async function dpLer(mat) { const d = dpMock.get(String(mat)); return d ? { ...d } : null; }
 export async function dpLerTodos() { return [...dpMock.values()].map(d => ({ ...d })); }
-export function dpSalvar(mat, d) { dpMock.set(String(mat), { id: String(mat), mat: String(mat), cpf: d.cpf || null, end: d.end || null, tel: d.tel || null, rotaOn: d.rotaOn || null }); return Promise.resolve(); }
+export function dpSalvar(mat, d, antes) { if (antes !== undefined) fichaHistMock(null, null, 'RH › Dados pessoais', null, '', [{ mat: String(mat), pessoa: '', mud: mudancasDP(antes, d) }]); dpMock.set(String(mat), { id: String(mat), mat: String(mat), cpf: d.cpf || null, end: d.end || null, tel: d.tel || null, rotaOn: d.rotaOn || null }); return Promise.resolve(); }
 export async function dpImportar(itens, arc) {
   for (const x of itens) dpSalvar(x.mat, x.dados);
   if (arc && arc.length) { const m = new Map(arc.map(a => [String(a.mat), a.para])); cache.g.colabs = (cache.g.colabs || []).map(c => (m.has(String(c.mat)) ? { ...c, matArc: m.get(String(c.mat)) } : c)); gch(); }
@@ -862,10 +862,10 @@ async function seniorExemplo() {
 export async function gImportarOcorrencias(lista) { cache.g.ocorr = [...cache.g.ocorr, ...lista.map(o => ({ assinadoEm: null, testemunha: '', ...o, id: gid(), metodo: o.status === 'pendente' ? null : 'importado', assinaturaId: null }))]; gch(); }
 // Histórico das fichas (linha do tempo): o mesmo cálculo do banco (contas/colab-rh.js › mudancasFichas), em memória.
 const fhMock = [];
-function fichaHistMock(antes, depois, ori, extra) {
-  const l = mudancasFichas(antes, depois);
+function fichaHistMock(antes, depois, ori, extra, just, pronta) {
+  const l = pronta || mudancasFichas(antes, depois);
   for (const [m, mud] of Object.entries(extra || {})) { if (!mud || !mud.length) continue; const x = l.find(y => y.mat === String(m)); if (x) x.mud = [...x.mud, ...mud.filter(a => !x.mud.some(b => b.c === a.c))]; else l.push({ mat: String(m), pessoa: '', mud }); }
-  for (const x of l) fhMock.push({ id: 'fh' + fhMock.length, at: new Date(), uid: me ? me.uid : '', nome: me ? me.nome : '', mat: x.mat, pessoa: x.pessoa, ori: ori || '', mud: x.mud });
+  for (const x of l) if (x.mat && x.mud.length) fhMock.push({ id: 'fh' + fhMock.length, at: new Date(), uid: me ? me.uid : '', nome: me ? me.nome : '', mat: String(x.mat), pessoa: x.pessoa, ori: ori || '', mud: x.mud, ...(just ? { just } : {}) });
 }
 // Exemplos para o ?demo: a 1ª ficha aberta ganha algumas alterações antigas (troca de função, de líder e de rota).
 function fhExemplos(mat) {
@@ -879,10 +879,10 @@ export async function fichaHistDe(mat) {
   fhExemplos(String(mat)); // a 1ª ficha aberta na demonstração ganha os exemplos
   return fhMock.filter(x => x.mat === String(mat)).sort((a, b) => b.at - a.at);
 }
-export async function gSalvarColabs(itens, op = {}) { fichaHistMock(op.antes || cache.g.colabs, itens, op.ori || 'Gestão › Efetivo', op.extra); cache.g.colabs = itens; gch(); }
-export async function rhSalvarFicha(n, _a, op = {}) { const l = (cache.g.colabs || []).slice(); const o = l.find(c => String(c.mat) === String(n.mat)); fichaHistMock(o ? [o] : [], [n], op.ori || 'RH › Colaboradores', op.extra); const i = l.findIndex(c => String(c.mat) === String(n.mat)); if (i >= 0) l[i] = n; else l.push(n); cache.g.colabs = l.sort((x, y) => String(x.nome).localeCompare(String(y.nome))); gch(); }
+export async function gSalvarColabs(itens, op = {}) { fichaHistMock(op.antes || cache.g.colabs, itens, op.ori || 'Gestão › Efetivo', op.extra, op.just); cache.g.colabs = itens; gch(); }
+export async function rhSalvarFicha(n, _a, op = {}) { const l = (cache.g.colabs || []).slice(); const o = l.find(c => String(c.mat) === String(n.mat)); fichaHistMock(o ? [o] : [], [n], op.ori || 'RH › Colaboradores', op.extra, op.just); const i = l.findIndex(c => String(c.mat) === String(n.mat)); if (i >= 0) l[i] = n; else l.push(n); cache.g.colabs = l.sort((x, y) => String(x.nome).localeCompare(String(y.nome))); gch(); }
 // RH › Colaboradores (RH · Administrativo, formulário completo): na demonstração tudo já está na memória.
-export async function rhSalvarVarias(itens, op = {}) { const m = new Map(itens.map(c => [String(c.mat), c])); const an = (cache.g.colabs || []).filter(c => m.has(String(c.mat))); fichaHistMock(an, an.map(c => m.get(String(c.mat))), op.ori || 'RH › Colaboradores', op.extra); cache.g.colabs = (cache.g.colabs || []).map(c => m.get(String(c.mat)) || c); gch(); }
+export async function rhSalvarVarias(itens, op = {}) { const m = new Map(itens.map(c => [String(c.mat), c])); const an = (cache.g.colabs || []).filter(c => m.has(String(c.mat))); fichaHistMock(an, an.map(c => m.get(String(c.mat))), op.ori || 'RH › Colaboradores', op.extra, op.just); cache.g.colabs = (cache.g.colabs || []).map(c => m.get(String(c.mat)) || c); gch(); }
 export async function rhExcluirFicha(mat) { const o = (cache.g.colabs || []).find(c => String(c.mat) === String(mat)); if (o) fichaHistMock([o], [], 'RH › Colaboradores'); cache.g.colabs = (cache.g.colabs || []).filter(c => String(c.mat) !== String(mat)); gch(); }
 export const rhCompletoPronto = () => !!cache.adm.rhLoaded;
 export async function gSalvarConfig(patch) { cache.g.config = { ...cache.g.config, ...patch }; gch(); }
@@ -974,7 +974,7 @@ export async function admSetJus(conj, comp, p, data, val) {
 export async function admSalvarComp(conj, comp, dados) { cache.adm.comps[conj + '|' + comp] = { ...(cache.adm.comps[conj + '|' + comp] || {}), ...dados, conj, competencia: comp }; admCh(); }
 export async function admSalvarGrupos(conj, comp, grupos) { cache.adm.comps[conj + '|' + comp].grupos = grupos; admCh(); }
 export async function feriasRegrasSalvar(r) { cache.adm.regras = { ...(cache.adm.regras || {}), ...r }; admCh(); }
-export async function feriasSalvar(id, dados) { const nid = id || 'fe' + Date.now().toString(36); const i = cache.adm.ferias.findIndex(f => f.id === nid); if (i >= 0) cache.adm.ferias[i] = { ...cache.adm.ferias[i], ...dados }; else cache.adm.ferias.push({ id: nid, ...dados }); cache.adm.ferias = [...cache.adm.ferias]; admCh(); return nid; }
+export async function feriasSalvar(id, dados) { const nid = id || 'fe' + Date.now().toString(36); const i = cache.adm.ferias.findIndex(f => f.id === nid); { const a = i >= 0 ? cache.adm.ferias[i] : null, d = { ...(a || {}), ...dados }; fichaHistMock(null, null, 'Férias', null, '', [{ mat: d.mat, pessoa: d.nome, mud: mudancasFerias(a, d) }]); } if (i >= 0) cache.adm.ferias[i] = { ...cache.adm.ferias[i], ...dados }; else cache.adm.ferias.push({ id: nid, ...dados }); cache.adm.ferias = [...cache.adm.ferias]; admCh(); return nid; }
 // Treinamentos de exemplo (Segurança): pessoas fictícias, com validades espalhadas em volta de hoje.
 cache.treinos = []; cache.tLoaded = false;
 function treinosExemplo() {
@@ -1006,7 +1006,7 @@ export async function treinosImportar(itens) {
   changed();
 }
 export function treinosCarregar() { treinosExemplo(); }
-export function feriasExcluir(id) { cache.adm.ferias = cache.adm.ferias.filter(f => f.id !== id); admCh(); }
+export function feriasExcluir(id) { const a = cache.adm.ferias.find(f => f.id === id); if (a) fichaHistMock(null, null, 'Férias', null, '', [{ mat: a.mat, pessoa: a.nome, mud: mudancasFerias(a, null) }]); cache.adm.ferias = cache.adm.ferias.filter(f => f.id !== id); admCh(); }
 export async function admImportar({ comps, presenca, ferias, substituirFerias }) {
   for (const { un, ...c } of comps) { const id = c.conj + '|' + c.competencia; cache.adm.comps[id] = un ? juntarFolha(cache.adm.comps[id] || null, c, un, cache.adm.rh || []) : c; }
   let n = 0;

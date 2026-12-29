@@ -9,7 +9,7 @@ Decidido pelo Eduardo em 22/11/2026.
 
 ## Histórico das fichas (linha do tempo)
 - Desde 29/12/2026 cada gravação do cadastro (RH › Colaboradores, Gestão › Efetivo, Líderes, Funções, importações, Folha de ponto) guarda o que mudou, o valor de antes, quem mudou, quando e de onde (coleção `fichahist`). Aparece na aba **Linha do tempo** da ficha.
-- Só dados do cadastro (função, área, rota, líder, turma, datas...); os dados pessoais (CPF, endereço, telefone) não entram.
+- Dados do cadastro (função, área, rota, líder, turma, datas...) e das férias, com valor de antes e depois, e o motivo, se escrito. Dos dados pessoais (CPF, endereço, telefone) só fica QUAL campo mudou, nunca o valor.
 - Leem quem vê todas as fichas e o RH. Ninguém altera. Só o administrador apaga. Código: `contas/colab-rh.js` (`mudancasFichas`, `linhaDoTempo`) e `DB.fichaHistDe` em `public/nucleo/data.js`.
 
 ## Dados pessoais (CPF, endereço, telefone, rota de ônibus)

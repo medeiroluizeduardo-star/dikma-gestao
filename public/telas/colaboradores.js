@@ -245,16 +245,21 @@ function lerHistFicha(mat, de_novo = false) {
   histFicha[k] = { carregando: true, l: (histFicha[k] && histFicha[k].l) || [] };
   DB.fichaHistDe(k).then(l => { histFicha[k] = { l }; render(); }, e => { histFicha[k] = { l: [], erro: (e && e.code) || 'erro' }; render(); });
 }
-const FILTROS_LT = [['tudo', 'Tudo'], ['alt', 'Alterações'], ['funcao', 'Função'], ['lot', 'Área e rota'], ['lider', 'Líder e turma'], ['ferias', 'Férias']];
+const FILTROS_LT = [['tudo', 'Tudo'], ['alt', 'Alterações'], ['funcao', 'Função'], ['lot', 'Área e rota'], ['lider', 'Líder, turno e escala'], ['ferias', 'Férias'], ['afast', 'Afastamentos']];
 const passaLT = (x, f) => f === 'tudo' || (f === 'alt' ? x.tipo === 'alt'
   : f === 'funcao' ? x.tipo === 'adm' || /função/i.test(x.t)
     : f === 'lot' ? /área|rota/i.test(x.t)
       : f === 'lider' ? x.tipo === 'turma' || /líder|turma|escala/i.test(x.t)
-        : f === 'ferias' ? x.tipo === 'ferias' : true);
+        : f === 'ferias' ? x.tipo === 'ferias' || /férias/i.test(x.t)
+          : f === 'afast' ? x.tipo === 'afast' || x.tipo === 'dem' : true);
 function vLinhaTempo(c) {
   lerHistFicha(c.mat);
   const H = histFicha[String(c.mat)] || { l: [] };
-  const ev = linhaDoTempo(c, ferPronto() ? feriasDe(c) : [], TODAY, H.l);
+  // afastamentos (atestados) e ficha de acompanhamento, quando a pessoa pode ver (os mesmos dados das outras abas)
+  let ats = [];
+  if (veAtest()) { if (DB.atWatch) DB.atWatch(true); const b = DB.cache.atest; if (b && b.loaded) ats = atestadosDaPessoa(Object.values(b.d || {}), c.mat, c.nome); }
+  const oc = ((DB.cache.g && DB.cache.g.ocorr) || []).filter(o => String(o.mat) === String(c.mat));
+  const ev = linhaDoTempo(c, ferPronto() ? feriasDe(c) : [], TODAY, H.l, { atestados: ats, ocorr: oc });
   const f = FILTROS_LT.some(([k]) => k === C.lt) ? C.lt : 'tudo';
   const vis = ev.filter(x => passaLT(x, f));
   const nAlt = ev.filter(x => x.tipo === 'alt').length;
@@ -263,7 +268,7 @@ function vLinhaTempo(c) {
     + `${x.por || x.ori ? `<div class="muted small">${[x.por ? 'por ' + esc(title(x.por)) : '', x.ori ? esc(x.ori) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div></li>`;
   const topo = `<div class="co-tempo-topo">${abas(FILTROS_LT, f, 'co-lt', 'Filtrar a linha do tempo')}<span class="muted small">${ev.length} evento${ev.length === 1 ? '' : 's'}${nAlt ? ` · ${nAlt} alteraç${nAlt === 1 ? 'ão' : 'ões'} do cadastro` : ''}</span></div>`;
   const pe = `${H.carregando ? '<p class="muted small m0">Carregando as alterações…</p>' : ''}${H.erro ? '<p class="muted small m0">Não foi possível ler as alterações do cadastro agora.</p>' : ''}${ferPronto() ? '' : '<p class="muted small m0">Carregando as férias…</p>'}`
-    + '<p class="muted small m0">As alterações do cadastro (função, área, rota, líder, turma e demais dados) ficam registradas a partir de 29/12/2026, com quem mudou e o valor de antes.</p>';
+    + '<p class="muted small m0">Montada sozinha pelo sistema. As alterações do cadastro, das férias e dos dados pessoais ficam registradas a partir de 29/12/2026, com quem mudou, quando, o valor de antes e o motivo (se escrito). Nada é apagado quando a ficha muda.</p>';
   if (!ev.length) return `${vazio('Nada registrado ainda', 'A admissão, as alterações do cadastro, as trocas de turma, as férias e o desligamento aparecem aqui.')}${pe}`;
   return `${topo}${vis.length ? `<ol class="co-tempo">${vis.map(item).join('')}</ol>` : vazio('Nenhum evento deste tipo')}${pe}`;
 }

@@ -59,8 +59,26 @@ export const CAMPOS_HIST = {
   nome: 'Nome', funcao: 'Função', area: 'Área de atuação', rota: 'Rota', regime: 'Regime', escala: 'Escala (Equipamentos)', turmaOp: 'Turma 4x4 (Equipamentos)',
   turma: 'Turma / turno', lider: 'Líder imediato', setor: 'Área (RH)', subsetor: 'Setor (RH)', un: 'Unidade', matArc: 'Matrícula Arcelor', matPonto: 'Matrícula do ponto',
   adm: 'Admissão', dem: 'Demissão', demMot: 'Motivo do desligamento', intAnt: 'Integração anterior ao sistema',
+  // férias (ferias/{id}): prefixo f_
+  f_inicio: 'Início das férias', f_dias: 'Dias de férias', f_termino: 'Término das férias', f_retorno: 'Retorno das férias', f_limite: 'Data limite das férias',
+  f_mesPlanejado: 'Mês planejado das férias', f_avisoEm: 'Aviso de férias entregue em', f_substituto: 'Substituto / observação das férias', f_horario: 'Horário (férias)',
+  // dados pessoais (dpessoais): prefixo dp_, só o nome do campo (o valor não vai para o histórico, LGPD)
+  dp_cpf: 'CPF', dp_tel: 'Telefone', dp_end: 'Endereço', dp_rotaOn: 'Rota de ônibus',
 };
+const CAMPOS_FER = ['inicio', 'dias', 'termino', 'retorno', 'limite', 'mesPlanejado', 'avisoEm', 'substituto', 'horario'];
+/** Férias: o que mudou num período (antes = null: novo; depois = null: excluído). Campos com prefixo f_. */
+export function mudancasFerias(antes, depois) {
+  if (antes && !depois) return [{ c: '_ferias', de: [antes.inicio, antes.termino].filter(Boolean).join(' a '), para: 'excluídas' }];
+  const out = antes ? [] : [NOVO];
+  for (const k of CAMPOS_FER) { const de = txtHist(antes && antes[k]), para = txtHist(depois && depois[k]); if (de !== para) out.push({ c: 'f_' + k, de, para }); }
+  return out.length === 1 && !antes ? [] : out;
+}
+/** Dados pessoais: só QUAIS campos mudaram (de/para vazios: o valor não fica no histórico). */
+export function mudancasDP(antes, depois) {
+  return ['cpf', 'tel', 'end', 'rotaOn'].filter(k => txtHist(antes && antes[k]) !== txtHist(depois && depois[k])).map(k => ({ c: 'dp_' + k, de: '', para: '' }));
+}
 const IGNORA_HIST = new Set(['mat', 'escHist', 'atualizadoPor', 'atualizadoEm']);
+const NOVO = { c: '_novo', de: '', para: 'cadastro' };   // marca de registro novo (cadastro ou férias), fica fora do texto
 const txtHist = v => (v === true ? 'Sim' : v === false ? 'Não' : v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)).slice(0, 200);
 /** O que mudou entre duas versões da ficha: [{ c, de, para }] (c = campo). antes = null: cadastro novo. */
 export function mudancasFicha(antes, depois) {
@@ -79,7 +97,7 @@ export function mudancasFichas(antes, depois) {
   for (const c of depois || []) {
     const k = String(c.mat); vistos.add(k); const o = m.get(k);
     const mud = mudancasFicha(o || null, c);
-    if (mud.length) out.push({ mat: k, pessoa: c.nome || (o && o.nome) || '', mud, novo: !o });
+    if (mud.length) out.push({ mat: k, pessoa: c.nome || (o && o.nome) || '', mud: o ? mud : [NOVO, ...mud].slice(0, 40), novo: !o });
   }
   for (const [k, o] of m) if (!vistos.has(k)) out.push({ mat: k, pessoa: o.nome || '', mud: [{ c: '_ficha', de: 'cadastrada', para: 'excluída' }], saiu: true });
   return out;
@@ -88,6 +106,8 @@ const dBRc = s => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8, 10)}/${s.slice(
 /** Um campo mudado em texto: "Função: EXECUTANTE → LÍDER". */
 export function textoMudanca(x) {
   if (x.c === '_ficha') return `Ficha ${x.para}`;
+  if (x.c === '_ferias') return `Férias excluídas${x.de ? ' (' + x.de.split(' a ').map(dBRc).join(' a ') + ')' : ''}`;
+  if (x.c.startsWith('dp_')) return `${CAMPOS_HIST[x.c] || x.c} alterado`;
   const r = CAMPOS_HIST[x.c] || x.c;
   const v = s => (s ? dBRc(s) : '—');
   return `${r}: ${v(x.de)} → ${v(x.para)}`;
@@ -96,7 +116,10 @@ export function textoMudanca(x) {
 function tituloHist(h) {
   const cs = new Set((h.mud || []).map(x => x.c));
   if (cs.has('_ficha')) return 'Ficha excluída';
-  if (h.novo) return 'Cadastro no sistema';
+  if (cs.has('_ferias')) return 'Férias excluídas';
+  if ([...cs].some(c => c.startsWith('f_'))) return cs.has('_novo') ? 'Férias programadas' : 'Férias reprogramadas';
+  if ([...cs].every(c => c.startsWith('dp_'))) return 'Dados pessoais alterados';
+  if (h.novo || cs.has('_novo')) return 'Cadastro no sistema';
   if (cs.has('dem') && (h.mud.find(x => x.c === 'dem') || {}).para) return 'Desligamento registrado';
   if (cs.has('funcao')) return 'Mudança de função';
   if (cs.has('area') || cs.has('rota')) return 'Mudança de área ou rota';
@@ -111,19 +134,36 @@ const horaHist = at => { const d = at instanceof Date ? at : new Date(at || 0); 
 // ferias = períodos da pessoa (contas/ferias.js); escHist = [{ ate, turma }] (o que valia antes de cada troca);
 // hist = alterações gravadas (fichahist: { at (Date ou ms), nome, ori, mud }).
 // tipo: adm | exp | turma | ferias | dem | alt (para o filtro da tela).
-export function linhaDoTempo(c, ferias = [], hoje = '', hist = []) {
+// outros = { atestados: [...] (contas/atestados.js › atestadosDaPessoa), ocorr: [...] (ocorrências da ficha de acompanhamento) }
+export function linhaDoTempo(c, ferias = [], hoje = '', hist = [], outros = {}) {
   const ev = [];
   if (c.adm) ev.push({ data: c.adm, t: 'Admissão', d: [c.funcao, c.setor].filter(Boolean).join(' · '), tipo: 'adm' });
   const ex = c.adm ? { fim1: somar(c.adm, 44), fim2: somar(c.adm, 89) } : null;
   if (ex && (!c.dem || c.dem > ex.fim2) && (!hoje || ex.fim2 <= hoje)) ev.push({ data: ex.fim2, t: 'Fim da experiência', d: '90 dias', tipo: 'exp' });
   const h = (c.escHist || []).filter(x => x && x.ate).sort((a, b) => (a.ate < b.ate ? -1 : 1));
   h.forEach((x, i) => { const depois = h[i + 1] ? h[i + 1].turma : c.turma; ev.push({ data: somar(x.ate, 1), t: 'Troca de turma', d: `${x.turma || 'sem turma'} → ${depois || 'sem turma'}`, tipo: 'turma', vale: true }); });
-  for (const f of ferias) if (f.inicio && !f.apagado && (!hoje || f.inicio <= hoje)) ev.push({ data: f.inicio, t: 'Férias', d: `${f.dias || ''} dias${f.retorno ? ', volta ' + f.retorno.slice(8, 10) + '/' + f.retorno.slice(5, 7) : ''}`, tipo: 'ferias' });
+  for (const f of ferias) if (f.inicio && !f.apagado && (!hoje || f.inicio <= hoje)) {
+    ev.push({ data: f.inicio, t: 'Saída de férias', d: `${f.dias || ''} dias${f.retorno ? ', volta ' + f.retorno.slice(8, 10) + '/' + f.retorno.slice(5, 7) : ''}`, tipo: 'ferias' });
+    if (f.retorno && (!hoje || f.retorno <= hoje)) ev.push({ data: f.retorno, t: 'Retorno das férias', d: '', tipo: 'ferias' });
+  }
+  // afastamentos e retornos: atestados e afastamentos conferidos ou a conferir (recusados e declarações de horas ficam fora)
+  for (const a of outros.atestados || []) {
+    if (!a || !a.ini || a.st === 'recusado' || /declara/i.test(a.tipo || '') || (hoje && a.ini > hoje)) continue;
+    const n = a.dias || 1, af = /afast|inss|licen/i.test(a.tipo || '') || n >= 15;
+    ev.push({ data: a.ini, t: af ? 'Afastamento' : 'Atestado', d: [a.tipo, `${n} dia${n > 1 ? 's' : ''}`].filter(Boolean).join(' · '), tipo: 'afast' });
+    const volta = a.fim ? somar(a.fim, 1) : '';
+    if (af && volta && (!hoje || volta <= hoje)) ev.push({ data: volta, t: 'Retorno do afastamento', d: a.tipo || '', tipo: 'afast' });
+  }
+  // registros da ficha de acompanhamento (integrações, advertências, treinamentos...)
+  for (const o of outros.ocorr || []) {
+    if (!o || !o.data) continue;
+    ev.push({ data: o.data, t: 'Ficha de acompanhamento', d: [o.tipo, o.status === 'assinada' ? 'assinada' : o.status === 'recusada' ? 'recusou assinar' : 'aguardando assinatura'].filter(Boolean).join(' · '), tipo: 'acomp' });
+  }
   if (c.dem) ev.push({ data: c.dem, t: 'Desligamento', d: c.demMot || '', tipo: 'dem' });
   for (const x of hist || []) {
     const mud = (x.mud || []).filter(m => m && m.c); if (!mud.length) continue;
     const data = diaHist(x.at); if (!data) continue;
-    ev.push({ data, hora: horaHist(x.at), ms: +new Date(x.at), t: tituloHist({ ...x, mud }), d: '', itens: mud.map(textoMudanca), por: x.nome || '', ori: x.ori || '', tipo: 'alt' });
+    ev.push({ data, hora: horaHist(x.at), ms: +new Date(x.at), t: tituloHist({ ...x, mud }), d: x.just ? 'Motivo: ' + x.just : '', itens: mud.filter(m => m.c !== '_novo').map(textoMudanca), por: x.nome || '', ori: x.ori || '', tipo: 'alt' });
   }
   // a troca de turma gravada no histórico (com quem mudou) substitui a mesma troca vinda da ficha (escHist)
   const fora = new Set();

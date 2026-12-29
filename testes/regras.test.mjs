@@ -593,7 +593,8 @@ test('histórico: cada um registra só em nome próprio (nome do cadastro, hora 
 test('Histórico das fichas (fichahist): grava quem grava as fichas, em nome próprio; ninguém altera; leem as fichas e o RH; só o administrador apaga', async () => {
   const h = (uid, x = {}) => ({ at: serverTimestamp(), uid, nome: (USUARIOS[uid] && USUARIOS[uid].nome) || uid, mat: '3844', pessoa: 'FULANO', ori: 'RH › Colaboradores', mud: [{ c: 'funcao', de: 'AJUDANTE', para: 'EXECUTANTE' }], ...x });
   await assertSucceeds(setDoc(doc(db('admin'), 'fichahist', 'f1'), h('admin')));
-  await assertSucceeds(setDoc(doc(db('rhSo'), 'fichahist', 'f2'), h('rhSo')));
+  await assertSucceeds(setDoc(doc(db('rhSo'), 'fichahist', 'f2'), h('rhSo', { just: 'promoção' })));
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f4'), h('rhSo', { just: 'x'.repeat(301) })), 'motivo longo demais');
   await assertFails(setDoc(doc(db('liderRec'), 'fichahist', 'f3'), h('liderRec')), 'líder não grava fichas');
   await assertFails(setDoc(doc(db('rhLeitorNovo'), 'fichahist', 'f3'), h('rhLeitorNovo')), 'RH só leitura');
   await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('admin')), 'em nome de outra pessoa');
