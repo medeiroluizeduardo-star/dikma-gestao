@@ -571,7 +571,7 @@ export function vEsDia() {
   <details class="legdet body pb0 pt0"><summary>Legenda das siglas</summary><div class="legend sitleg"><span><span class="sit P">${I.ok}</span> Presente</span><span><span class="sit F auto">F</span> Folga pela escala</span><span><span class="sit FT cobm">FT<i class="cobi">⇄</i></span> Com substituto</span><span><span class="sit P">${I.ok}${marcaPer('D')}</span> Turno diurno</span><span><span class="sit P">${I.ok}${marcaPer('N')}</span> Turno noturno (conta no dia em que começa)</span><span><span class="sit HE">HE<sup>D</sup></span> Hora extra (D Dikma · A ArcelorMittal)</span>${SITS.filter(s => s[0] !== 'P').map(s => `<span><span class="sit ${s[0]}">${s[0]}</span> ${s[1]}</span>`).join('')}<span><span class="sit FT semjus">FT</span> Sem justificativa: toque para justificar</span></div></details>
   <div class="tw"><table class="efd efdia1"><thead><tr><th>Colaborador</th>${mob ? '' : '<th>Função</th>'}<th>Situação</th></tr></thead><tbody>
   ${cs.length ? linhas : `<tr><td colspan="${nCol}" class="empty">${fil && !q.trim() ? (fil === 'aus' ? 'Ninguém faltou ou atrasou neste dia.' : 'Nenhuma falta ou atraso sem justificativa neste dia.') : q.trim() ? 'Ninguém encontrado com essa busca.' : 'Nenhum colaborador nesta rota.'}</td></tr>`}
-  </tbody>${cs.length ? `<tfoot><tr><th colspan="${nCol - 1}">Presentes</th><td class="num"><b class="${ctDia.presentes < ctDia.escalados ? 'menos' : ctDia.escalados ? 'cheio' : ''}">${ctDia.presentes}</b><span class="muted">/${ctDia.escalados}</span></td></tr></tfoot>` : ''}</table></div></div>${barraVarios(cs, dia)}${so ? '' : cardFte(area, dia) + cardEf(area, dia)}${mob || so ? barraEf(area, dia, kDia, ctDia) : ''}`;
+  </tbody>${cs.length ? `<tfoot><tr><th colspan="${nCol - 1}">Presentes</th><td class="num"><b class="${ctDia.presentes < ctDia.escalados ? 'menos' : ctDia.escalados ? 'cheio' : ''}">${ctDia.presentes}</b><span class="muted">/${ctDia.escalados}</span></td></tr></tfoot>` : ''}</table></div></div>${barraVarios(cs, dia)}${so ? '' : cardFte(area, dia) + cardEf(area, dia, mob)}${mob || so ? barraEf(area, dia, kDia, ctDia) : ''}`;
 }
 // FTE: quem trabalhou de fato em cada dia da semana, em duas linhas (todos os presentes; só a operação, sem técnicos,
 // coordenação e supervisão). Hora extra fica fora do FTE (aparece à parte). Só supervisor, coordenador, gestor e admin veem.
@@ -703,7 +703,8 @@ function linhaEf(area, dia) {
 }
 // Uma área: o botão laranja (ação principal da tela); várias áreas: um botão comum por área.
 const rotEnv = doc => (doc && ['devolvido', 'aberto'].includes(doc.st) ? 'Enviar de novo' : 'Enviar efetivo');
-function cardEf(area, dia) {
+// Um só laranja na tela: com a barra do dia (celular) ou várias áreas, o botão do cartão fica comum.
+function cardEf(area, dia, temBarra = false) {
   if (dia > TODAY) return '';
   const as = areasEf(area); if (!as.length) return '';
   const linhas = as.map(a => {
@@ -714,7 +715,7 @@ function cardEf(area, dia) {
       : doc && doc.st === 'validado' ? `Validado por ${esc(val ? val.nome : doc.nome)}${val ? ' em ' + horaEf(val.em) : ''}. Para mudar, peça ao RH para reabrir o dia.`
       : doc && doc.st === 'aberto' ? `Reaberto por ${esc(doc.nome)}. Ajuste e envie de novo.`
       : env ? `Enviado por ${esc(env.nome)} em ${horaEf(env.em)}. Ainda dá para corrigir e reenviar até o RH validar.` : q.lanca ? 'Confira a presença acima e envie para o RH.' : 'Ainda não enviado pelo líder da área.';
-    const bts = [podeEf('enviado', doc, q) ? (doc && doc.st === 'enviado' ? `<button type="button" class="btn sm" data-act="efEnviar" data-ef="${esc(a)}">Reenviar</button>` : (as.length === 1 ? botaoAcao(rotEnv(doc), `data-act="efEnviar" data-ef="${esc(a)}"`) : `<button type="button" class="btn sm pri" data-act="efEnviar" data-ef="${esc(a)}">${rotEnv(doc)}</button>`)) : '',
+    const bts = [podeEf('enviado', doc, q) ? (doc && doc.st === 'enviado' ? `<button type="button" class="btn sm" data-act="efEnviar" data-ef="${esc(a)}">Reenviar</button>` : (as.length === 1 && !temBarra ? botaoAcao(rotEnv(doc), `data-act="efEnviar" data-ef="${esc(a)}"`) : `<button type="button" class="btn sm" data-act="efEnviar" data-ef="${esc(a)}">${rotEnv(doc)}</button>`)) : '',
       podeEf('aberto', doc, q) ? `<button type="button" class="btn sm" data-act="efReabrir" data-ef="${esc(a)}">Reabrir o dia</button>` : ''].join('');
     return `<div class="efenv"><div class="minw"><div class="row-gap"><b>${esc(AREA_S[a] || a)}</b>${etiqueta(e.nome, e.tom)}${ct ? `<span class="muted small">${ct.presentes} de ${ct.escalados} presentes</span>` : ''}</div><div class="muted small">${det}</div></div>${bts ? `<div class="row-gap">${bts}</div>` : ''}</div>`;
   }).join('');
