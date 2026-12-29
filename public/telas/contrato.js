@@ -10,7 +10,10 @@ import { contagemDia } from '../contas/situacao.js';
 import { fontesSit, colabsDoSet, sitDoSet, escala, regimeDe } from '../calc/presenca.js';
 import { horasHE } from './horas-justificativas.js';
 import { etiqueta, tabela, vazio, carregando, recolhido, variacao, atencao } from '../ui/padrao.js';
-import { atencaoContrato } from '../contas/ind-atencao.js';
+import { atencaoContrato, ordenarPontos } from '../contas/ind-atencao.js';
+import { situacaoModulos, atencaoModulos, relatorioGerencial } from '../contas/situacao-modulos.js';
+import { painelTreinos, conjDe } from '../contas/treinos.js';
+import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
 import { DB, esc } from '../nucleo/base.js';
 import { ME, UI, isAdmin, podeItem, setsDe, temEquipEm, perfil, DATAV, salvarUI, seguirConjunto } from '../nucleo/estado.js';
 import { viewsDoModulo, podeAbrir } from '../nucleo/navegacao.js';
@@ -169,6 +172,63 @@ function cartao(i, r, serie, ym, abas) {
     <span class="ic-det">${esc(detalhe(i, r, ym))}</span>
     ${grafico(i, serie)}</${tag}>`;
 }
+/* ---------- Situação dos módulos e Relatório gerencial (contas/situacao-modulos.js) ---------- */
+// Registros de Segurança do mês: só quando já estão em memória (o mês aberto e o anterior entram ao abrir o app).
+function segDoMes(ym) {
+  const S = DB.cache.seg; if (!S || !S.loaded) return null;
+  if (S.meses && S.meses.size && !S.meses.has(ym)) { if (DB.segWatch) DB.segWatch([ym]); return null; }
+  return S;
+}
+// Treinamentos e ASO do escopo da vista (a mesma lista do Indicadores › Segurança; leitura incremental do aparelho).
+function treinosDaVista(ks, todos) {
+  const L = (DB.treinosWatch && DB.treinosWatch(), DB.cache.treinos) || [];
+  if (!L.length) return null;
+  return painelTreinos(L.filter(t => { const c = conjDe(t); return c ? ks.includes(c) : todos; }), TODAY);
+}
+// OMs dos conjuntos da vista: null enquanto alguma não foi aberta (o bloco oferece Carregar; não lê o banco sozinho).
+function omsDaVista(ks) {
+  const l = [];
+  for (const k of ks) { const b = (DB.cache.oms || {})[k]; if (!b || !b.loaded || b.erro) return null; l.push(...Object.values(b.d || {})); }
+  return l;
+}
+// Fechamentos da Medição já lidos (a Visão geral lê os meses passados para o ICCP/ICCC).
+function medLida() {
+  const M = DB.cache.medFech || {}; const out = {};
+  for (const [m, f] of Object.entries(M)) if (f && f.loaded && !f.erro && f.d) out[m] = { st: f.d.st || 'aberto' };
+  return Object.keys(out).length ? out : null;
+}
+function blocosDaVista(ym, v) {
+  const ks = conjsDaVista(v); const todos = v === 'coq';
+  const verSeg = podeAbrir('sgpainel'), verOms = podeAbrir('ompainel'), verMed = podeAbrir('mpainel') && !!DB.medFechLer;
+  return situacaoModulos({
+    seg: verSeg ? segDoMes(ym) : null, treinos: verSeg ? treinosDaVista(ks, todos) : null,
+    oms: verOms ? omsDaVista(ks) : false, omsCfg: (DB.cache.omsCfg || {}).d || null, med: verMed ? medLida() : null,
+    ym, hoje: TODAY, conjs: ks, todos, verSeg, verOms, verMed
+  });
+}
+const fmtItem = i => (i.v == null || i.v === '' ? '—' : i.fmt === 'pct' ? `${i.v}<small>%</small>` : esc(String(i.v)));
+function situacaoHtml(blocos, ym) {
+  if (!blocos.length) return '';
+  const card = b => `<article class="sm-card"><header><h3>${esc(b.titulo)}</h3>${b.carregar ? '<button type="button" class="btn sm" data-act="icOms">Carregar</button>' : podeAbrir(b.go) ? `<button type="button" class="btn sm noprint" data-go="${esc(b.go)}" aria-label="Abrir ${esc(b.titulo)}">Abrir</button>` : ''}</header>
+    ${b.itens.length ? `<ul>${b.itens.map(i => `<li class="${esc(i.s || 'neutro')}"><span class="sm-rot">${esc(i.rot)}</span><b class="${i.fmt === 'txt' ? 'sm-txt' : ''}">${fmtItem(i)}</b>${i.det ? `<small>${esc(i.det)}</small>` : ''}</li>`).join('')}</ul>` : `<p class="muted small m0">${esc(b.nota || 'Sem números no mês.')}</p>`}</article>`;
+  return `<section class="sm-mods" aria-label="Situação dos módulos"><h2 class="sm-tit">Situação dos módulos <small>${esc(nomeMes(ym))} · "em aberto", "vencidos" e "atrasadas" contam hoje</small></h2><div class="sm-grade">${blocos.map(card).join('')}</div></section>`;
+}
+// Relatório gerencial: "Imprimir" e "Exportar para o Excel" da Visão geral (ui/indicadores-acoes.js) saem neste modelo.
+function relatorioVisao() {
+  const cs = conjs(); if (!cs.length && !temEq()) return null;
+  const v = vista(); const ym = U().mes;
+  const atual = indicadoresMes(ym, v, true);
+  if (cs.length && atual.falta && ym <= MES_HOJE && !Object.values(atual.por).some(Boolean)) return null;
+  const meses = mesesAte(ym, 6);
+  const serie = Object.fromEntries(IND_CONTRATO.map(i => [i.k, []]));
+  for (const m of meses) { const r = m === ym ? atual : indicadoresMes(m, v, false); for (const i of IND_CONTRATO) serie[i.k].push({ ym: m, v: r.vals[i.k] }); }
+  const blocos = blocosDaVista(ym, v);
+  const pontos = ordenarPontos([...atencaoContrato({ vals: atual.vals, series: Object.fromEntries(IND_CONTRATO.map(i => [i.k, serie[i.k].map(p => p.v)])), cfg: cfg(), passado: ym < MES_HOJE, editaMetas: editaMetas() }), ...atencaoModulos(blocos)]);
+  return relatorioGerencial({ ym, vista: nomeVista(v), vals: atual.vals, serie, cfg: cfg(), detalhe: i => detalhe(i, atual, ym), pontos, blocos, agora: agoraTxt(), hoje: TODAY });
+}
+registrarRelatorio('ivisao', relatorioVisao);
+acoes.icOms = () => { for (const k of conjsDaVista(vista())) if (DB.omsWatch) DB.omsWatch(k); render(); };
+
 function vVisao() {
   const cs = conjs(); const u = U();
   if (!cs.length && !temEq()) return vazio('Sem números para mostrar', 'Seu acesso aos Indicadores não tem Pátio, Bateria nem Equipamentos. Peça ao administrador.');
@@ -189,8 +249,13 @@ function vVisao() {
   let h = `<p class="ic-placar">${pl.comValor ? `<b>${pl.dentro} de ${pl.comValor}</b> indicadores dentro da meta em ${esc(nomeMes(ym))}` : `Sem números em ${esc(nomeMes(ym))} ainda`} · ${esc(nomeVista(v))}${ym === MES_HOJE ? ' · até hoje' : ''}${guardado ? ' · números guardados no histórico' : ''}</p>`;
   // No celular, os 4 primeiros aparecem e o resto fica num toque.
   // Pontos de atenção: fora da meta, perto do limite, piorando 2 meses seguidos e ICCC/ICCP sem valor.
-  h += atencao(atencaoContrato({ vals: atual.vals, series: Object.fromEntries(IND_CONTRATO.map(i => [i.k, series[i.k].map(p => p.v)])), cfg: cfg(), passado: ym < MES_HOJE, editaMetas: editaMetas() }), { podeIr: id => abas.has(id) || podeAbrir(id) });
+  // Situação dos módulos (29/12/2026): Segurança, Treinamentos e ASO, OMs e Medição do mês, com os pontos de atenção
+  // deles no mesmo quadro (contas/situacao-modulos.js; só o que já está em memória, nenhuma leitura a mais).
+  const blocos = blocosDaVista(ym, v);
+  const pontos = ordenarPontos([...atencaoContrato({ vals: atual.vals, series: Object.fromEntries(IND_CONTRATO.map(i => [i.k, series[i.k].map(p => p.v)])), cfg: cfg(), passado: ym < MES_HOJE, editaMetas: editaMetas() }), ...atencaoModulos(blocos)]);
+  h += atencao(pontos, { podeIr: id => abas.has(id) || podeAbrir(id), max: 5 });
   h += isMobile() ? `<div class="ic-grade">${cards.slice(0, 4).join('')}</div>${recolhido('Mais 4 indicadores', `<div class="ic-grade">${cards.slice(4).join('')}</div>`)}` : `<div class="ic-grade">${cards.join('')}</div>`;
+  h += situacaoHtml(blocos, ym);
   h += `<p class="muted small ic-nota">Competência pelo mês civil (1º ao último dia). Absenteísmo = faltas e atestados ÷ dias escalados (Escala do dia). Horas extras pela Escala do dia. Horas perdidas = paradas dos equipamentos. Eficiência = realizadas ÷ programadas até hoje. Queda Zero = quedas lançadas. 5S = média das inspeções dos equipamentos. ICCP e ICCC: da Medição fechada do mês (realizado ÷ previsto); antes do fechamento, o valor informado em Metas e valores.<span class="noprint"> Toque num cartão para ver o detalhe.</span></p>`;
   return h;
 }

@@ -458,7 +458,8 @@ export const podeRelFotos = () => !!ME && (isAdmin() || (['supervisor', 'coorden
 function acoesInd(v, tem) {
   if (v.mod !== 'indicadores' || v.fora) return '';
   const r = RESUMO_DE[v.id];
-  const pr = r && tem(r) ? `<button type="button" class="btn sm" data-go="${r}">${I.print} Imprimir resumo</button>` : `<button type="button" class="btn sm" data-act="indPrint">${I.print} Imprimir resumo</button>`;
+  // Visão geral: o Relatório gerencial do mês (8 indicadores, pontos de atenção, situação dos módulos e evolução; telas/contrato.js).
+  const pr = r && tem(r) ? `<button type="button" class="btn sm" data-go="${r}">${I.print} Imprimir resumo</button>` : `<button type="button" class="btn sm" data-act="indPrint">${I.print} ${v.id === 'ivisao' ? 'Relatório gerencial' : 'Imprimir resumo'}</button>`;
   // Atividades: relatório fotográfico da área (supervisor, coordenador e gestor da Operação; telas/fotos-relatorio.js)
   const rf = v.id === 'painel' && podeRelFotos() ? `<button type="button" class="btn sm" data-act="relFotosArea">${I.cam} Relatório fotográfico</button><button type="button" class="btn sm" data-act="planLimpeza">${I.planilha} Planilha de limpeza</button>` : '';
   // Queda zero: relatório fotográfico das quedas no mesmo modelo (07/12/2026)
