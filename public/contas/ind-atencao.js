@@ -28,6 +28,7 @@ export function piorandoSeguido(vals, dir) {
 /* ---------- Visão geral: os 8 indicadores do contrato ---------- */
 // vals: { k: valor do mês } · series: { k: [valores dos meses, o mais antigo primeiro, o último é o mês da tela] }
 // passado: o mês já acabou (ICCC/ICCP sem valor viram pendência) · editaMetas: quem pode informar.
+/** @param {any} [o] */
 export function atencaoContrato({ vals = {}, series = {}, cfg = {}, passado = false, editaMetas = false } = {}) {
   const out = [];
   for (const i of IND_CONTRATO) {
@@ -50,6 +51,7 @@ export function atencaoContrato({ vals = {}, series = {}, cfg = {}, passado = fa
 /* ---------- Atividades: planejado x realizado ---------- */
 // ef/efAnt: eficiência até hoje (%) no período e no anterior · meta: meta de eficiência · A: atrasadas · rotas: [{ rota, ef, A, prog }]
 // fotos: { total, semFoto } · pend: apontamentos aguardando aprovação · dev: devolvidos · causas: [[causa, n]] · naoReal: total de não realizadas
+/** @param {any} [o] */
 export function atencaoAtividades({ ef, efAnt = null, meta = 90, prog = 0, A = 0, rotas = [], fotos = null, pend = 0, dev = 0, causas = [], naoReal = 0 } = {}) {
   const out = [];
   if (!prog) return out;
@@ -72,6 +74,7 @@ export function atencaoAtividades({ ef, efAnt = null, meta = 90, prog = 0, A = 0
 /* ---------- Equipamentos ---------- */
 // k: números do mês (eqcalc.mes) · sm: semáforo (1 na meta, 2 perto, 3 fora) · M: metas · eqs: [{ id, disp, reincidente }]
 const NOME_EQ = { disp: 'Disponibilidade física', efet: 'Efetividade', aprov: 'Aproveitamento da janela', mttr: 'MTTR (tempo médio de reparo)', mtbf: 'MTBF (horas entre falhas)', semlib: 'Paradas sem liberação', parop: 'Paradas do operador', nota: 'Nota média da equipe' };
+/** @param {any} [o] */
 export function atencaoEquip({ k = {}, sm = {}, M = {}, eqs = [] } = {}) {
   const out = [];
   if (!k.aloc && !k.nPar) return out;
@@ -89,6 +92,7 @@ export function atencaoEquip({ k = {}, sm = {}, M = {}, eqs = [] } = {}) {
 
 /* ---------- Queda zero ---------- */
 // r: resumo do mês (resumoQZ) · ant: resumo do mês anterior (null se não lido) · meta: meta de quedas (0)
+/** @param {any} [o] */
 export function atencaoQZ({ r = {}, ant = null, meta = 0 } = {}) {
   const out = [];
   if (!r.n) return out;
@@ -104,6 +108,7 @@ export function atencaoQZ({ r = {}, ant = null, meta = 0 } = {}) {
 
 /* ---------- OMs ---------- */
 // a: números do mês (painelOms().atual) · pendDocs: OMs dos próximos 7 dias com documentação pendente
+/** @param {any} [o] */
 export function atencaoOMs({ a = {}, pendDocs = 0 } = {}) {
   const out = [];
   if (a.atrasadas) out.push({ s: 'critico', t: `${pl(a.atrasadas, 'OM atrasada', 'OMs atrasadas')}`, d: 'Data prevista passou sem finalizar', go: 'oms' });
@@ -116,6 +121,7 @@ export function atencaoOMs({ a = {}, pendDocs = 0 } = {}) {
 
 /* ---------- Segurança ---------- */
 // p: painelSeg() do mês
+/** @param {any} [o] */
 export function atencaoSeg({ p = {} } = {}) {
   const out = [];
   if (p.vencidas) out.push({ s: 'critico', t: `${pl(p.vencidas, 'anomalia com prazo vencido', 'anomalias com prazo vencido')}`, d: 'Tratar ou reprogramar o prazo', go: 'sganom' });
@@ -129,6 +135,7 @@ export function atencaoSeg({ p = {} } = {}) {
 
 /* ---------- Frequência ---------- */
 // pres: presença do período (0 a 1) · grupos: [{ nome, p, q }] · pessoas: [{ t: { ATR, FT, semJ } }]
+/** @param {any} [o] */
 export function atencaoFreq({ pres = null, grupos = [], pessoas = [], nomeGrupo = x => x } = {}) {
   const out = [];
   if (fin(pres) && pres > 0 && pres < 0.9) out.push({ s: 'critico', t: `Presença de ${n1(pres * 100)}% no período`, d: 'Abaixo de 90%' });
@@ -146,6 +153,7 @@ export function atencaoFreq({ pres = null, grupos = [], pessoas = [], nomeGrupo 
 /* ---------- Fichas de acompanhamento ---------- */
 // velhas: aguardando assinatura há mais de 7 dias · aguard: todas aguardando · recusas: no período · integInc: ativos com
 // integração incompleta · urgentes: alertas com prazo de até 3 dias (fim da experiência, integração) · disc: advertências e suspensões
+/** @param {any} [o] */
 export function atencaoFichas({ velhas = 0, aguard = 0, recusas = 0, integInc = 0, urgentes = 0, disc = 0 } = {}) {
   const out = [];
   if (urgentes) out.push({ s: 'critico', t: `${pl(urgentes, 'alerta com prazo', 'alertas com prazo')} de até 3 dias`, d: 'Fim da experiência ou integração vencendo · veja "Alertas"' });
@@ -159,6 +167,7 @@ export function atencaoFichas({ velhas = 0, aguard = 0, recusas = 0, integInc = 
 
 /* ---------- Análises de equipamentos (evolução mês a mês) ---------- */
 // rows: [{ m, k }] do mais antigo ao mais novo · M: metas · nAlertas: lançamentos com problema de consistência
+/** @param {any} [o] */
 export function atencaoEqAnal({ rows = [], M = {}, nAlertas = 0 } = {}) {
   const out = [];
   if (nAlertas) out.push({ s: nAlertas >= 10 ? 'critico' : 'atencao', t: `${pl(nAlertas, 'lançamento com problema', 'lançamentos com problema')} de consistência`, d: 'Corrija na lista "Alertas para corrigir"; eles distorcem os números', go: 'elanc' });
