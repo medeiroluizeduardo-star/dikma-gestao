@@ -86,7 +86,7 @@ const comunsDe = (mod, quem) => [EXP, IMP].map(([id, nome, d]) => ({ id: `${id}_
 export const ITENS = [
   { id: 'i_apontar', mod: 'operacao', nome: 'Apontar atividades', d: 'Marcar realizada ou não realizada, com justificativa', quem: ['gestor', 'coordenador', 'supervisor', 'lider'] },
   { id: 'i_foraprog', mod: 'operacao', nome: 'Incluir atividade fora da programação', d: 'Programar no dia uma atividade que não estava prevista', quem: ['coordenador', 'supervisor', 'lider'] },
-  { id: 'i_aprovar', mod: 'operacao', nome: 'Aprovar e devolver apontamentos', d: 'Na aba Aprovação e no Apontar', quem: ['supervisor', 'tecnico'] },
+  { id: 'i_aprovar', mod: 'operacao', nome: 'Aprovar e devolver apontamentos', d: 'No Apontar › Aprovação', quem: ['supervisor', 'tecnico'] },
   { id: 'i_operacao', mod: 'operacao', nome: 'Lançar e editar em Equipamentos', d: 'Alocações, paradas, equipe e inspeções', quem: ['gestor', 'coordenador', 'supervisor', 'lider'] },
   { id: 'i_efetivo', mod: 'operacao', nome: 'Lançar na Escala do dia', d: 'Faltas, atestados, coberturas, horas extras e check-in do turno', quem: ['gestor', 'coordenador', 'supervisor', 'lider'] },
   ...comunsDe('operacao', ['gestor', 'coordenador', 'supervisor', 'tecnico', 'lider', 'leitor']),
@@ -124,3 +124,21 @@ export function podeItemU(u, id, cfg, mod) {
   if (typeof ex !== 'boolean' && it.base) ex = u.abas && u.abas[it.base];
   return typeof ex === 'boolean' ? ex : itemPerfil(it.mod, papel, it, cfg);
 }
+
+// Níveis de acesso (29/12/2026): o que cada perfil pode fazer em cada módulo, do menor ao maior. Os perfis continuam os
+// mesmos (não muda nada no banco); esta tabela só deixa claro, na tela de Perfis e na lista de usuários, quem consulta,
+// aponta (registra), edita, aprova (valida) e administra. O que cada perfil vê em cada aba segue em Perfis e permissões.
+export const NIVEIS = [['consulta', 'Consulta'], ['aponta', 'Aponta'], ['edita', 'Edita'], ['aprova', 'Aprova'], ['administra', 'Administra']];
+const NIV = {
+  operacao: { lider: ['consulta', 'aponta'], supervisor: ['consulta', 'aponta', 'aprova'], tecnico: ['consulta', 'aprova'], coordenador: ['consulta', 'aponta', 'edita'], gestor: ['consulta', 'aponta', 'edita'], leitor: ['consulta'], preuso: ['aponta'] },
+  gestao: { lider: ['consulta', 'aponta'], supervisor: ['consulta', 'aponta', 'edita'], coordenador: ['consulta', 'edita', 'aprova'], gestor: ['consulta', 'edita', 'aprova'], administrativo: ['consulta', 'edita'], leitor: ['consulta'] },
+  seguranca: { registra: ['consulta', 'aponta'], trata: ['consulta', 'aponta', 'edita'], gestor: ['consulta', 'aponta', 'edita', 'aprova'], leitor: ['consulta'] },
+  rh: { administrativo: ['consulta', 'aponta', 'edita', 'aprova'], leitor: ['consulta'] },
+  indicadores: { ve: ['consulta'], gestor: ['consulta', 'edita'] },
+  medicao: { gestor: ['consulta', 'edita', 'aprova'], confere: ['consulta', 'edita'], leitor: ['consulta'] },
+  administracao: { modulo: ['consulta', 'edita', 'administra'] }
+};
+// Lista dos níveis do perfil no módulo; o administrador tem todos.
+export const niveisDoPerfil = (mod, papel) => (papel === 'admin' ? NIVEIS.map(([k]) => k) : ((NIV[mod] || {})[papel] || []));
+// Maior nível (para um selo curto): 'Administra' | 'Aprova' | ... | '' (sem acesso).
+export const nivelMaior = (mod, papel) => { const l = niveisDoPerfil(mod, papel); const n = NIVEIS.filter(([k]) => l.includes(k)).pop(); return n ? n[1] : ''; };

@@ -11,7 +11,7 @@ import * as presenca from '../public/ui/presenca.js';
 import { NOMES_CODIGO as NOMES_PLANILHA } from '../public/contas/planilhas-adm.js';
 import { criarEscala } from '../public/contas/escala.js';
 import { listaAtrasadas, efetivoRota, coberturasDoDia, resumoAtividades, resumoSemana, JANELA_ATRASADAS } from '../public/contas/hoje.js';
-import { listarAprov, contarPendentes, agruparAprov } from '../public/contas/aprovacao.js';
+import { listarAprov, contarPendentes, agruparAprov, historicoAprov, comHistorico, HIST_MAX } from '../public/contas/aprovacao.js';
 import { resumoFerias, indiceDesligados, indiceAdmissao, resumoDesligados, indiceFerias } from '../public/contas/acessos.js';
 
 // ---------- tabela única de códigos ----------
@@ -284,7 +284,7 @@ test('fotos do local: aprovação das atividades (supervisor) separada da valida
   assert.equal(aprovacaoAtividadesLocal([{ est: 'ok', a: { nome: 'Ana', em: '2026-12-07T15:20:00.000Z' } }, { est: 'pend' }]).texto, 'Aprovadas 1 de 2 (faltam 1)');
   const ok = aprovacaoAtividadesLocal([{ est: 'ok', a: { nome: 'Ana', em: '2026-12-07T15:20:00.000Z' } }, { est: 'ok', a: { nome: 'Bia', em: '2026-12-07T16:05:00.000Z' } }]);
   assert.deepEqual(ok, { tom: 'ok', texto: 'Aprovadas · Bia em 07/12 13:05' });
-  assert.equal(aprovacaoAtividadesLocal([{ est: 'ok', a: {} }, { est: 'dev', a: { nome: 'Caio', mot: 'foto errada' } }]).texto, 'Devolvida ao líder por Caio: foto errada');
+  assert.equal(aprovacaoAtividadesLocal([{ est: 'ok', a: {} }, { est: 'dev', a: { nome: 'Caio', mot: 'foto errada' } }]).texto, 'Reprovada por Caio: foto errada');
   assert.equal(validacaoFotosLocal([]), null);
   assert.deepEqual(validacaoFotosLocal([null, undefined]), { tom: 'neu', texto: 'Aguardando a validação do técnico de processo' });
   assert.equal(validacaoFotosLocal([{ nome: 'Edu', em: '2026-12-07T15:20:00.000Z' }, null]).texto, 'Validadas em parte: 1 de 2 atividades (faltam 1)');
@@ -309,4 +309,30 @@ test('declaração lançada num dia de AT aparece como DC (as contas continuam A
   assert.equal(siglaDe({ v: 'AT', decl: true }), 'DC'); assert.equal(siglaDe({ v: 'AT' }), 'AT');
   assert.equal(nomeSitDe({ v: 'AT', decl: true }), 'Declaração');
   assert.equal(CONTA_DECL[CONTA_DECL.indexOf('AT') + 1], 'DC');
+});
+
+test('aprovação unificada no Apontar: lista das aprovadas e histórico das decisões com quem decidiu', () => {
+  const doc = { id: 'A|2026-10-19', area: 'A', ini: '2026-10-19', ids: ['X', 'Y'], d: ['RP_____', 'N______'], m: { 'Y|0': 'Chuva' } };
+  const aprov = { 'A|2026-10-19': {
+    'X|0': { s: 'A', c: 'R', nome: 'Sup', em: '2026-10-20T12:00:00Z', mot: 'antigo', h: [{ s: 'D', c: 'P', ant: 'R', nome: 'Tec', em: '2026-10-19T20:00:00Z', mot: 'sem foto' }] },
+    'X|1': { s: 'D', c: 'P', ant: 'R', nome: 'Sup', em: '2026-10-21T09:00:00Z', mot: 'não foi feita' }
+  } };
+  const vf = { 'A|2026-10-19': { 'X|0': { nome: 'Tec', em: '2026-10-20T13:00:00Z' } } };
+  const l = listarAprov({ [doc.id]: doc }, aprov, ['A'], '2026-10-27');
+  assert.deepEqual(l.ok.map(x => x.pid + '|' + x.k), ['X|0']);
+  assert.deepEqual(l.dev.map(x => x.pid + '|' + x.k), ['X|1']);
+  assert.deepEqual(l.pend.map(x => x.pid + '|' + x.k), ['Y|0']);
+  const h = historicoAprov({ [doc.id]: doc }, aprov, vf, ['A']);
+  assert.deepEqual(h.map(x => x.tipo + ' ' + x.pid + '|' + x.k + ' ' + x.nome), ['D X|1 Sup', 'VF X|0 Tec', 'A X|0 Sup', 'D X|0 Tec']);
+  assert.equal(h.find(x => x.tipo === 'A').mot, '', 'motivo antigo que ficou no registro não aparece na aprovação');
+  assert.equal(h[0].c, 'R', 'reprovada mostra como o líder tinha apontado');
+  assert.equal(historicoAprov({ [doc.id]: doc }, aprov, vf, ['B']).length, 0, 'só as áreas pedidas');
+});
+
+test('histórico da aprovação: guarda as decisões anteriores, até o limite', () => {
+  assert.deepEqual(comHistorico({ s: 'A', em: '2' }, null), { s: 'A', em: '2' });
+  const r = comHistorico({ s: 'A', em: '3' }, { s: 'D', em: '2', mot: 'x', h: [{ s: 'A', em: '1' }] });
+  assert.deepEqual(r.h, [{ s: 'A', em: '1' }, { s: 'D', em: '2', mot: 'x' }]);
+  let x = null; for (let i = 0; i < 10; i++) x = comHistorico({ s: 'A', em: String(i) }, x);
+  assert.equal(x.h.length, HIST_MAX); assert.equal(x.h[HIST_MAX - 1].em, '8');
 });

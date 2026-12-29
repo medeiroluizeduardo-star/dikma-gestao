@@ -1,4 +1,5 @@
-// Dikma Gestão — checklist de pré-uso dos equipamentos (Operação › Equipamentos › Pré-uso). Contas sem tela e sem
+// Dikma Gestão — checklist de pré-uso dos equipamentos (SESMT e Segurança › Pré-uso desde 29/12/2026; antes ficava
+// em Operação › Equipamentos). Contas sem tela e sem
 // banco: as mesmas no site e nos testes (testes/preuso.test.mjs).
 //
 // Como funciona (pedido de 16/12/2026):
@@ -12,9 +13,31 @@
 //
 // Banco: preuso/{id}  { eq, tipo, modelo, op, cra, data, hora, turno, chave, horim, litros, r: { '1': 'C'|'N'|'X' },
 //   nc: { '3': 'descrição' }, st: 'ok'|'ressalva'|'reprovado', nf, minis[], fn[] (item de cada foto), por, porNome, em,
-//   visto: { por, nome, em } | null, trat: { '3': { por, nome, em, obs } }, parada: { por, nome, em, causa } | null }
+//   obs (observação geral, 29/12), visto: { por, nome, em } | null, parada: { por, nome, em, causa } | null,
+//   trat: { '3': { st: 'andamento'|'concluida', acao, resp, prazo, obs, por, nome, em, hist: [...] } }
+//   (tratativa antiga, sem st, = concluída; ver ncSituacao).
 //   preusoFoto/{id} { pid, ordem, n, dados, por, em } (a foto completa; a miniatura fica em minis[]).
 //   crachas/{código} { nome, mat, ativo, por, porNome, em }: o código é o id (quem lê o QR só consegue ler aquele).
+
+// Categorias dos itens (29/12/2026): o operador responde por grupo e a gestão vê onde o equipamento mais falha.
+// Os números dos itens continuam os do papel.
+export const CATEGORIAS = [
+  { k: 'seg', nome: 'Segurança e proteção', itens: [1, 3, 4, 6] },
+  { k: 'frei', nome: 'Freios e controle', itens: [8, 12] },
+  { k: 'sinal', nome: 'Sinais, luzes e visibilidade', itens: [9, 10, 11, 13, 14] },
+  { k: 'flu', nome: 'Fluidos e vazamentos', itens: [2, 15, 16, 17] },
+  { k: 'est', nome: 'Rodagem e estrutura', itens: [7, 19, 20, 21] },
+  { k: 'imp', nome: 'Mangueiras e implementos', itens: [5, 18, 22] }
+];
+const CAT_DO_ITEM = Object.fromEntries(CATEGORIAS.flatMap(c => c.itens.map(n => [n, c.k])));
+export const nomeCategoria = k => (CATEGORIAS.find(c => c.k === k) || {}).nome || 'Outros';
+// Itens do modelo agrupados por categoria, na ordem das categorias (grupos vazios saem).
+export function porCategoria(modelo) {
+  const its = (modelo || {}).itens || [];
+  const g = CATEGORIAS.map(c => ({ k: c.k, nome: c.nome, itens: its.filter(i => i.cat === c.k) })).filter(c => c.itens.length);
+  const sem = its.filter(i => !CAT_DO_ITEM[i.n]); if (sem.length) g.push({ k: 'out', nome: 'Outros', itens: sem });
+  return g;
+}
 
 export const MODELO_PADRAO = {
   id: 'FO-RED-001', rev: '06',
@@ -43,7 +66,7 @@ export const MODELO_PADRAO = {
     { n: 20, nome: 'Lataria', met: 'Verificar visualmente a condição', acao: 'Defeito: comunicar a manutenção' },
     { n: 21, nome: 'Horímetro, tacógrafo e hodômetro', met: 'Verificar se está funcionando', acao: 'Defeito: comunicar a manutenção' },
     { n: 22, nome: 'Enxada, concha, bico de pato e garfo', met: 'Verificar visualmente as condições', acao: 'Defeito: comunicar a manutenção' }
-  ].map(i => ({ ...i, imp: i.n <= 14 })),
+  ].map(i => ({ ...i, imp: i.n <= 14, cat: CAT_DO_ITEM[i.n] })),
   emergencia: [
     ['Problemas com a partida do equipamento', 'Não fazer chupeta, não mexer em caixas de fusíveis nem no chicote elétrico. Acionar o supervisor da operação e a equipe de manutenção.'],
     ['Problemas com a temperatura do motor ou com o nível do fluido de arrefecimento', 'Não completar a água do reservatório, mesmo com o equipamento desligado e frio. NUNCA retirar a tampa do radiador. Paralisar em local seguro, acionar o supervisor/líder e reportar à manutenção.'],
@@ -86,7 +109,7 @@ export function avaliar(r, modelo = MODELO_PADRAO) {
   return { st: imp.length ? 'reprovado' : ncs.length ? 'ressalva' : 'ok', ncs: ncs.map(i => i.n), imp: imp.map(i => i.n) };
 }
 
-// Confere o checklist antes de gravar. x = { r, nc, fn (itens com foto), chave, horim, litros, turno }.
+// Confere o checklist antes de gravar. x = { r, nc, fn (itens com foto), chave, horim, litros, turno, obs }.
 // Devolve { ok, erro, item, faltam[] }.
 export function conferirChecklist(x, modelo = MODELO_PADRAO) {
   const r = x.r || {}; const faltam = modelo.itens.filter(i => !['C', 'N', 'X'].includes(r[i.n])).map(i => i.n);
@@ -106,7 +129,8 @@ export function conferirChecklist(x, modelo = MODELO_PADRAO) {
   const semFoto = av.imp.filter(n => !comFoto.has(n));
   if (semFoto.length) return { ok: false, erro: `Item impeditivo não conforme pede foto (item ${semFoto.join(', ')}).`, faltam: semFoto };
   const rr = {}; for (const i of modelo.itens) rr[i.n] = r[i.n];
-  return { ok: true, faltam: [], item: { modelo: modelo.id, r: rr, nc, st: av.st, chave: true, turno: x.turno, horim: horim == null ? null : Math.round(horim * 10) / 10, litros: litros == null ? null : Math.round(litros * 10) / 10 } };
+  const obs = limpa(x.obs).slice(0, LIM.obs);
+  return { ok: true, faltam: [], item: { modelo: modelo.id, r: rr, nc, ...(obs ? { obs } : {}), st: av.st, chave: true, turno: x.turno, horim: horim == null ? null : Math.round(horim * 10) / 10, litros: litros == null ? null : Math.round(litros * 10) / 10 } };
 }
 
 // Momento do checklist em ms (data 'AAAA-MM-DD' + hora 'HH:MM', hora local).
@@ -122,11 +146,81 @@ export const doEquipamento = (lista, eq, agora) => { const p = recentes(lista).f
 // Situação para a consulta: ok, ressalva, reprovado ou pendente (sem checklist na jornada).
 export const situacao = p => (p ? p.st || 'ok' : 'pendente');
 
-// Anomalias abertas: itens N ainda sem tratativa (das mais novas para as mais velhas).
+// Acompanhamento das não conformidades (29/12/2026): cada item N do checklist é uma ocorrência que passa por
+// aberta → em tratamento (ação, responsável e prazo) → concluída. A tratativa antiga (sem st) conta como concluída.
+export const NC_SIT = { aberta: 'Aberta', andamento: 'Em tratamento', concluida: 'Concluída' };
+export const NC_COR = { aberta: 'critico', andamento: 'atencao', concluida: 'ok' };
+export const ncSituacao = t => (!t ? 'aberta' : t.st === 'andamento' ? 'andamento' : 'concluida');
+// Prazo sugerido: impeditivo no dia seguinte (o equipamento está parado); o resto em 7 dias.
+export const PRAZO_DIAS = { imp: 1, outro: 7 };
+const DIA = 864e5;
+const isoDia = ms => { const d = new Date(ms); const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+export function prazoSugerido(p, n, modelo = MODELO_PADRAO) {
+  const it = modelo.itens.find(i => i.n === +n); return isoDia(momento(p) + (it && it.imp ? PRAZO_DIAS.imp : PRAZO_DIAS.outro) * DIA);
+}
+// Todas as não conformidades da lista, uma linha por item N: { p, n, desc, imp, cat, sit, t, dias (aberta há),
+// prazo, atrasada }. Ordem: abertas e atrasadas primeiro, impeditivas antes, mais velhas antes.
+export function naoConformidades(lista, agora, modelo = MODELO_PADRAO) {
+  const hoje = isoDia(agora); const out = [];
+  for (const p of recentes(lista)) for (const k of Object.keys(p.nc || {})) {
+    const n = +k; const it = /** @type {any} */ (modelo.itens.find(i => i.n === n) || {}); const t = (p.trat || {})[k] || null; const sit = ncSituacao(t);
+    const prazo = (t && t.prazo) || prazoSugerido(p, n, modelo);
+    out.push({ p, n, desc: p.nc[k], imp: !!it.imp, cat: it.cat || 'out', nome: it.nome || `Item ${n}`, sit, t, prazo,
+      dias: Math.max(0, Math.floor((agora - momento(p)) / DIA)), atrasada: sit !== 'concluida' && prazo < hoje });
+  }
+  const o = { aberta: 0, andamento: 1, concluida: 2 };
+  return out.sort((a, b) => o[a.sit] - o[b.sit] || (+b.atrasada - +a.atrasada) || (+b.imp - +a.imp) || momento(a.p) - momento(b.p));
+}
+// Contagem para os números do topo.
+export function resumoNc(l) {
+  const r = { aberta: 0, andamento: 0, concluida: 0, atrasadas: 0, impAbertas: 0 };
+  for (const x of l) { r[x.sit]++; if (x.atrasada) r.atrasadas++; if (x.imp && x.sit !== 'concluida') r.impAbertas++; }
+  return r;
+}
+// Nova tratativa de um item: guarda o passo anterior em hist (o que foi feito, por quem e quando).
+// x = { st, acao, resp, prazo, obs }; quem = { por, nome, em }.
+export function novaTratativa(ant, x, quem) {
+  const st = x.st === 'concluida' ? 'concluida' : 'andamento';
+  const acao = limpa(x.acao).slice(0, LIM.obs), resp = limpa(x.resp).slice(0, 80), obs = limpa(x.obs).slice(0, LIM.obs);
+  const prazo = /^\d{4}-\d{2}-\d{2}$/.test(String(x.prazo || '')) ? x.prazo : '';
+  if (st === 'andamento' && acao.length < 3) return { ok: false, erro: 'Descreva a ação que vai ser feita.' };
+  if (st === 'andamento' && !prazo) return { ok: false, erro: 'Informe o prazo.' };
+  if (st === 'concluida' && acao.length < 3 && obs.length < 3) return { ok: false, erro: 'Diga o que foi feito para concluir.' };
+  const passo = { st, acao, resp, prazo, obs, nome: quem.nome || '', em: quem.em };
+  const hist = [...((ant && ant.hist) || (ant ? [{ st: ncSituacao(ant), acao: ant.acao || '', resp: ant.resp || '', prazo: ant.prazo || '', obs: ant.obs || '', nome: ant.nome || '', em: ant.em || 0 }] : [])), passo].slice(-20);
+  return { ok: true, t: { ...passo, por: quem.por, hist } };
+}
+// Anomalias abertas: itens N ainda não concluídos (abertos ou em tratamento), das mais novas para as mais velhas.
 export function anomaliasAbertas(lista) {
   const out = [];
-  for (const p of recentes(lista)) for (const n of Object.keys(p.nc || {})) if (!(p.trat || {})[n]) out.push({ p, n: +n, desc: p.nc[n] });
+  for (const p of recentes(lista)) for (const n of Object.keys(p.nc || {})) if (ncSituacao((p.trat || {})[n]) !== 'concluida') out.push({ p, n: +n, desc: p.nc[n] });
   return out;
+}
+// Equipamentos com irregularidades (29/12): por equipamento, no período da lista: checklists, % sem anomalia,
+// reprovados, não conformidades abertas, o item que mais falha e o último checklist. Os piores primeiro.
+export function porEquipamento(lista, frota = []) {
+  const m = new Map(); const tipo = new Map((frota || []).map(f => [f.id, f.tipo || '']));
+  for (const f of frota || []) m.set(f.id, { eq: f.id, tipo: f.tipo || '', n: 0, ok: 0, reprov: 0, ress: 0, abertas: 0, imp: 0, itens: {}, ult: null });
+  for (const p of recentes(lista)) {
+    const x = m.get(p.eq) || { eq: p.eq, tipo: p.tipo || tipo.get(p.eq) || '', n: 0, ok: 0, reprov: 0, ress: 0, abertas: 0, imp: 0, itens: {}, ult: null }; m.set(p.eq, x);
+    x.n++; if (!x.ult) x.ult = p;
+    if (p.st === 'ok') x.ok++; else if (p.st === 'reprovado') x.reprov++; else x.ress++;
+    for (const k of Object.keys(p.nc || {})) {
+      x.itens[k] = (x.itens[k] || 0) + 1;
+      if (ncSituacao((p.trat || {})[k]) !== 'concluida') { x.abertas++; if (+k <= 14) x.imp++; }
+    }
+  }
+  return [...m.values()].map(x => {
+    const top = Object.entries(x.itens).sort((a, b) => b[1] - a[1])[0];
+    const crit = x.imp > 0 || (x.ult && x.ult.st === 'reprovado') ? 'critico' : x.abertas > 0 || x.reprov > 0 ? 'atencao' : x.n ? 'ok' : 'pendente';
+    return { ...x, conf: x.n ? Math.round(x.ok / x.n * 100) : null, top: top ? { n: +top[0], vezes: top[1] } : null, crit };
+  }).sort((a, b) => ({ critico: 0, atencao: 1, ok: 2, pendente: 3 })[a.crit] - ({ critico: 0, atencao: 1, ok: 2, pendente: 3 })[b.crit] || b.abertas - a.abertas || b.reprov - a.reprov || a.eq.localeCompare(b.eq));
+}
+// Não conformidades por categoria (para ver onde a frota mais falha).
+export function ncPorCategoria(lista) {
+  const c = Object.fromEntries(CATEGORIAS.map(x => [x.k, 0]));
+  for (const p of recentes(lista)) for (const k of Object.keys(p.nc || {})) { const ck = CAT_DO_ITEM[+k]; if (ck) c[ck]++; }
+  return CATEGORIAS.map(x => ({ k: x.k, nome: x.nome, n: c[x.k] }));
 }
 // Quadro do dia: o último checklist de cada equipamento da frota no dia (data 'AAAA-MM-DD').
 export function quadroDoDia(lista, frota, data) {

@@ -9,18 +9,18 @@ import { AUTH, ME, SK, AREAS, UI, ultimoLogin, salvarUI, gravarUI, meses, isAdmi
 import { mensagem, abaLiberada } from '../contas/manutencao.js';
 import { acoes } from '../nucleo/acoes.js';
 import { I, MOD_IC } from './icones.js';
-import { atrasadasAll, aprovador, areasAprov, listaAprov } from '../calc/atividades.js';
-import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO } from '../nucleo/navegacao.js';
+import { atrasadasAll } from '../calc/atividades.js';
+import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO, podeAbrir } from '../nucleo/navegacao.js';
 import { senhaField, sheet, formSheet, toast } from './janelas.js';
 import { botaoAjuda } from './ajuda.js';
-import { vPainel, vAprovar, vEtiquetas, vProg, vPend, vImprimir } from '../telas/atividades.js';
+import { vPainel, seloAprov, vEtiquetas, vProg, vPend, vImprimir } from '../telas/atividades.js';
 import { vApontar } from '../telas/apontar.js';
 import { vMeuTurno } from '../telas/meu-turno.js';
 import { fecharSitPop, vEsDim, vEsBal, vEsDia } from '../telas/efetivo.js';
 import { vEsFun } from '../telas/efetivo-funcoes.js';
 import { vEsJus, vEsHe } from '../telas/horas-justificativas.js';
 import { problemaSenha } from '../contas/senha.js';
-import { AV, EQ, AD, GE, comModulo, modulo } from '../nucleo/modulos.js';
+import { AV, EQ, AD, GE, comModulo, modulo, seJa } from '../nucleo/modulos.js';
 import { vHistorico } from '../telas/historico.js';
 import { veHistorico, editaAdm } from '../contas/acessos.js';
 import { aguardandoEf } from '../contas/efetivo-dia.js';
@@ -154,6 +154,7 @@ function renderTela() {
   const tela = html => { renderNav(); renderTop(); pintar('view', html); afterRender(); };
   if (v === 'avisos') return tela(AV.view());
   if (v === 'historico') return tela(vHistorico());
+  if (arq === 'CT') return tela(comModulo('CT', m => (v === 'cfpend' ? m.vCentral() : m.vMinhas())));
   if (arq === 'SG') return tela(comModulo('SG', m => m.render(v)));
   if (arq === 'SE') return tela(comModulo('SE', m => m.renderView(v)));
   if (arq === 'IC') return tela(comModulo('IC', m => m.renderView(v)));
@@ -199,7 +200,7 @@ function renderTela() {
   renderNav(); renderTop();
   const needWeeks = filtrosDe(v).mes || !!aba(v).mesDados;
   if (needWeeks && !DB.cache.monthsLoaded.has(UI.mes)) { pintar('view', M.ESQUELETO); return; }
-  const fn = { painel: vPainel, prog: vProg, apontar: vApontar, meuturno: vMeuTurno, aprovar: vAprovar, pend: vPend, imprimir: vImprimir, resumo: () => modulo('RE').vResumo(), etiquetas: vEtiquetas, eshe: vEsHe, esjus: vEsJus, plano: comCF(m => m.vPlano()), gerador: comCF(m => m.vGerador()), config: comCF(m => m.vConfig()), esdia: vEsDia, esdim: vEsDim, esbal: vEsBal, esfun: vEsFun, quedazero: () => comModulo('QZ', m => m.vQuedaZero()), qpainel: () => comModulo('QZ', m => m.vQzPainel()) }[v];
+  const fn = { painel: vPainel, prog: vProg, apontar: vApontar, meuturno: vMeuTurno, pend: vPend, imprimir: vImprimir, resumo: () => modulo('RE').vResumo(), etiquetas: vEtiquetas, eshe: vEsHe, esjus: vEsJus, plano: comCF(m => m.vPlano()), gerador: comCF(m => m.vGerador()), config: comCF(m => m.vConfig()), esdia: vEsDia, esdim: vEsDim, esbal: vEsBal, esfun: vEsFun, esmcal: () => comModulo('EM', m => m.renderView('esmcal')), quedazero: () => comModulo('QZ', m => m.vQuedaZero()), qpainel: () => comModulo('QZ', m => m.vQzPainel()) }[v];
   pintar('view', fn ? fn() : '');
   afterRender();
 }
@@ -223,11 +224,12 @@ function renderNav() {
   const atr = ativOp ? atrasadasAll(myArea() || 'TODAS').length : 0;
   // selos aparecem quando a tela do módulo já chegou: fichas (Gestão) e paradas (Operação)
   const gb = ge ? (temFichas(ME) && GE ? GE.badge() : 0) : op && temEquipEm(ME, 'operacao') && EQ ? EQ.badge() : 0;
-  const apv = ativOp && aprovador() ? listaAprov(areasAprov()).length : 0;
+  // Apontar › Aprovação: quem aprova vê o que espera por ele; o líder, as reprovadas para corrigir.
+  const apv = ativOp ? seloAprov() : { n: 0 };
   // Avisos que pedem ação, por aba: o mesmo número no menu lateral, na barra de baixo e no "Mais".
   for (const k in SELOS) delete SELOS[k];
   if (atr) SELOS.pend = { n: atr, txt: 'atrasadas nos últimos 60 dias' };
-  if (apv) SELOS.aprovar = { n: apv, txt: 'aguardando aprovação' };
+  if (apv.n) SELOS.apontar = { n: apv.n, txt: apv.txt };
   if (gb) SELOS[ge ? 'gcolab' : 'elanc'] = { n: gb, txt: ge ? 'pendências com mais de 7 dias' : 'equipamentos parados' };
   // RH: efetivos enviados pelos líderes esperando validação (os meses que a Frequência já abriu)
   const efr = UI.modulo === 'rh' && editaAdm(ME) && DB.efDocs ? SET_KEYS.reduce((n, k) => n + aguardandoEf(DB.efDocs(k)).length, 0) : 0;
@@ -248,6 +250,8 @@ function renderNav() {
     const nm = atOp ? la.filter(a => a.por === ME.uid && (a.st === 'recusado' || (!a.nf && !a.fotosApagadasEm && a.st !== 'conferido'))).length : 0;
     if (nm) SELOS.esatest = { n: nm, txt: 'atestados seus recusados ou sem foto' };
   }
+  // Central de avisos (telas/central.js): quantas pendências são da pessoa, em todos os módulos (sem leitura a mais).
+  { const ct = seJa('CT'); const n = ct ? ct.minhas().length : 0; if (n) SELOS.notif = { n, txt: 'pendências com você' }; }
   const ms = modsMenu();
   const cur = MODS[UI.modulo];
   const linha = (m, atual) => `<span class="mi">${MOD_IC[m]}</span><span class="mt"><b>${MODS[m].nome}</b><small>${atual ? MODS[m].sub : subMod(m)}</small></span>`; // no botão: o conjunto aberto; na lista: a área inteira
@@ -338,9 +342,20 @@ export function filtroSheet() {
   const f = L.querySelector('select'); if (f) f.focus();
 }
 // Busca rápida (lupa no topo, Ctrl+K ou /): pessoa, equipamento, rota ou tela, e leva direto para lá.
+// Abas abertas por último neste aparelho (29/12/2026): aparecem primeiro no Buscar, para voltar a elas em um toque.
+const RECENTES = 'dikma-recentes';
+const recentes = () => { try { const l = JSON.parse(localStorage.getItem(RECENTES) || '[]'); return Array.isArray(l) ? l.filter(x => x && typeof x.id === 'string') : []; } catch (e) { return []; } };
+function lembrarAba(id) {
+  const v = aba(id); if (!v.id || v.mod === 'all' || !ME) return;
+  try { localStorage.setItem(RECENTES, JSON.stringify([{ id: v.id }, ...recentes().filter(x => x.id !== v.id)].slice(0, 6))); } catch (e) { /* sem armazenamento */ }
+}
 function indiceBusca() {
-  const out = [];
-  for (const v of viewsDoModulo()) out.push({ t: v.nome, d: `Tela · ${MODS[UI.modulo].nome}`, k: 'tela', ir: () => { UI.view = v.id; } });
+  const out = []; const ja = new Set();
+  // Telas: as do módulo aberto e as dos outros módulos da pessoa (abre direto, trocando de módulo); as recentes primeiro.
+  const tela = (v, rec) => { if (ja.has(v.id)) return; ja.add(v.id); out.push({ t: v.nome, d: `${rec ? 'Aberta há pouco' : 'Tela'} · ${MODS[v.mod] ? MODS[v.mod].nome : MODS[UI.modulo].nome}`, k: 'tela', rec, ir: () => { if (v.mod !== 'all' && v.mod !== UI.modulo) UI.modulo = v.mod; UI.view = v.id; } }); };
+  for (const r of recentes()) { const v = aba(r.id); if (v.id && r.id !== UI.view && podeAbrir(r.id)) tela(v, true); }
+  for (const v of viewsDoModulo()) tela(v, false);
+  for (const v of VIEWS) if (v.mod !== 'all' && v.mod !== UI.modulo && podeAbrir(v.id)) tela(v, false);
   for (const m of modsMenu()) if (!mesmoItem(m, UI.modulo)) out.push({ t: MODS[m].nome, d: `Módulo · ${subMod(m)}`, k: 'tela', ir: () => { trocarModulo(m); } });
   if (UI.modulo === 'rh') { // RH: pessoas das folhas de frequência e das férias
     const vistos = new Set(); const A = DB.cache.adm || {};
@@ -421,7 +436,7 @@ function renderTop() {
   if (v.id === 'ratest') { pintarTopo(v.nome, 'Atestados e declarações lançados na Escala e na Frequência: conferir, recusar, original, INSS e a lista da folha', atalhosDe(v)); return; }
   if (UI.modulo === 'rh' && !['eshe', 'esjus'].includes(v.id)) { pintarTopo(v.nome, SUB_A[v.id] || '', (AD ? AD.topo(v.id) : '') + atalhosDe(v)); return; }
   if (SUB_G[v.id] || SUB_E[v.id]) { pintarTopo(v.nome, SUB_G[v.id] || SUB_E[v.id], seletorJuntas(v) + atalhosDe(v)); return; }
-  const sub = { esmes: `Rota de cada pessoa no período · ${SETS[SK].nome}`, opmes: `Escala do período para aprovar · ${SETS[SK].nome}`, esjus: 'Faltas, atrasos e atestados do mês: o que já foi justificado e o que falta', esatest: 'Os atestados que você lançou, com a foto e a resposta do RH, e os dias de atestado por área', painel: 'Produtividade do período', qpainel: 'Material caído recolhido (coque e carvão)', quedazero: 'Material caído recolhido no dia (coque e carvão), por local e motivo', prog: 'Programado × realizado por atividade', apontar: 'Marque o que foi feito no dia', aprovar: 'Confira e aprove o que os líderes apontaram', causas: 'Por que as atividades não foram feitas, e o que está sendo feito', resumo: 'O dia, a semana ou o mês numa página, pronta para imprimir ou salvar em PDF', etiquetas: 'Cole no local: o líder aponta a câmera e abre a rota no Apontar', eshe: `Início, fim e horas de cada hora extra · ${SETS[SK].nome}`, pend: 'Atividades sem apontamento em dias que já passaram', imprimir: 'Folha semanal para marcação em campo', esdia: `Quem está em cada rota, presença e movimentações do dia · ${SETS[SK].nome}`, esdim: `Disponíveis × necessários por rota · ${SETS[SK].nome}`, esbal: `Quem está fora e o saldo da semana · ${SETS[SK].nome}`, esfun: `Quantas pessoas de cada função × o contratado da Medição · ${SETS[SK].nome}` }[UI.view] || '';
+  const sub = { esmcal: `Efetivo completo e a escala de cada pessoa dia a dia · ${SETS[SK].nome}`, esmes: `Rota de cada pessoa no período · ${SETS[SK].nome}`, opmes: `Escala do período para aprovar · ${SETS[SK].nome}`, esjus: 'Faltas, atrasos e atestados do mês: o que já foi justificado e o que falta', esatest: 'Os atestados que você lançou, com a foto e a resposta do RH, e os dias de atestado por área', painel: 'Produtividade do período', qpainel: 'Material caído recolhido (coque e carvão)', quedazero: 'Material caído recolhido no dia (coque e carvão), por local e motivo', prog: 'Programado × realizado por atividade', apontar: 'Marque o que foi feito no dia e acompanhe a aprovação', causas: 'Por que as atividades não foram feitas, e o que está sendo feito', resumo: 'O dia, a semana ou o mês numa página, pronta para imprimir ou salvar em PDF', etiquetas: 'Cole no local: o líder aponta a câmera e abre a rota no Apontar', eshe: `Início, fim e horas de cada hora extra · ${SETS[SK].nome}`, pend: 'Atividades sem apontamento em dias que já passaram', imprimir: 'Folha semanal para marcação em campo', esdia: `Quem está em cada rota, presença e movimentações do dia · ${SETS[SK].nome}`, esdim: `Disponíveis × necessários por rota · ${SETS[SK].nome}`, esbal: `Quem está fora e o saldo da semana · ${SETS[SK].nome}`, esfun: `Quantas pessoas de cada função × o contratado da Medição · ${SETS[SK].nome}` }[UI.view] || '';
   let ctr = '';
   const comFiltro = !!v.filtros; // filtros declarados na aba (VIEWS, navegacao.js)
   if (comFiltro && isMobile()) ctr = `<div class="fbar">${filtroCompacto()}</div>`;
@@ -458,7 +473,8 @@ export const podeRelFotos = () => !!ME && (isAdmin() || (['supervisor', 'coorden
 function acoesInd(v, tem) {
   if (v.mod !== 'indicadores' || v.fora) return '';
   const r = RESUMO_DE[v.id];
-  const pr = r && tem(r) ? `<button type="button" class="btn sm" data-go="${r}">${I.print} Imprimir resumo</button>` : `<button type="button" class="btn sm" data-act="indPrint">${I.print} Imprimir resumo</button>`;
+  // Visão geral: o Relatório gerencial do mês (8 indicadores, pontos de atenção, situação dos módulos e evolução; telas/contrato.js).
+  const pr = r && tem(r) ? `<button type="button" class="btn sm" data-go="${r}">${I.print} Imprimir resumo</button>` : `<button type="button" class="btn sm" data-act="indPrint">${I.print} ${v.id === 'ivisao' ? 'Relatório gerencial' : 'Imprimir resumo'}</button>`;
   // Atividades: relatório fotográfico da área (supervisor, coordenador e gestor da Operação; telas/fotos-relatorio.js)
   const rf = v.id === 'painel' && podeRelFotos() ? `<button type="button" class="btn sm" data-act="relFotosArea">${I.cam} Relatório fotográfico</button><button type="button" class="btn sm" data-act="planLimpeza">${I.planilha} Planilha de limpeza</button>` : '';
   // Queda zero: relatório fotográfico das quedas no mesmo modelo (07/12/2026)
@@ -563,6 +579,7 @@ function afterRender() {
 // e a tela nova é desenhada no quadro seguinte. Assim o celular não parece travado enquanto monta a tela.
 let trocaRaf = 0;
 export function trocarTela(id = UI.view) {
+  lembrarAba(id);
   const pai = abaMarcada(id); // Folha do líder e Etiquetas marcam a Programação; Indicadores, o item do menu
   document.querySelectorAll('#nav [data-go], #tabbar [data-go]').forEach(b => { if (b.dataset.go === id || b.dataset.go === pai) b.setAttribute('aria-current', 'page'); else if (b.dataset.go !== '__more') b.removeAttribute('aria-current'); });
   M.moverIndicador();

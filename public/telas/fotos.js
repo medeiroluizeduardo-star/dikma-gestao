@@ -247,7 +247,12 @@ async function verFotosGrupo(doc, is, k, local) {
   desenharVal();
   try {
     const vistos = new Set(); lista = [];
-    for (const l of await Promise.all(is.map(j => DB.listarFotosCel(doc.id, doc.ids[j], k, conj)))) for (const x of l) if (!vistos.has(x.id)) { vistos.add(x.id); lista.push(x); }
+    // Economia de leituras (28/12/2026): pergunta ao banco só pelas atividades que o contador da semana diz ter foto
+    // (antes eram 2 consultas por atividade do local, mesmo sem foto nenhuma). Sem contador nenhum, pergunta por todas.
+    const temCont = !!(doc.ft || doc.ev);
+    const pedir = temCont ? is.filter(j => fotosDaCel(doc, doc.ids[j], k) > 0) : is;
+    const antigo = j => !temCont || !!(doc.ev && doc.ev[doc.ids[j] + '|' + k]);
+    for (const l of await Promise.all(pedir.map(j => DB.listarFotosCel(doc.id, doc.ids[j], k, conj, antigo(j))))) for (const x of l) if (!vistos.has(x.id)) { vistos.add(x.id); lista.push(x); }
     lista.sort(ordemFotos);
     if (!$('fVer')) return;
     desenharFotos(); desenharVal();

@@ -22,9 +22,9 @@ export function estadoAprov(c, dt, a, hoje, m) {
 // Apontamentos que esperam aprovação ('pend') e os devolvidos ao líder ('dev') nas áreas, olhando as semanas carregadas
 // de um conjunto (Pátio ou Bateria). A mesma lista no menu, na Aprovação, no Painel e no Meu dia.
 // noPlano(pid) opcional: só conta atividade que ainda está no plano (a que saiu do plano não aparece na Aprovação).
-// Devolve { pend: [{ doc, i, k, dt, pid }], dev: [...] }
+// Devolve { pend: [{ doc, i, k, dt, pid }], dev: [...], ok: [...] } (ok = já aprovadas, para a lista Aprovados)
 export function listarAprov(semanas, aprov, areas, hoje, noPlano) {
-  const res = { pend: [], dev: [] };
+  const res = { pend: [], dev: [], ok: [] };
   for (const doc of Object.values(semanas || {})) {
     if (!areas.includes(doc.area)) continue;
     if (somaDias(doc.ini, 6) < APROV_DESDE || doc.ini > hoje) continue;
@@ -34,7 +34,7 @@ export function listarAprov(semanas, aprov, areas, hoje, noPlano) {
       for (let k = 0; k < 7; k++) {
         const dt = somaDias(doc.ini, k); if (dt < APROV_DESDE || dt > hoje) continue;
         const e = estadoAprov(doc.d[i][k], dt, a[pid + '|' + k], hoje, m[pid + '|' + k]);
-        if (e === 'pend' || e === 'dev') res[e].push({ doc, i, k, dt, pid });
+        if (e) res[e].push({ doc, i, k, dt, pid });
       }
     }
   }
@@ -78,7 +78,7 @@ const ultima = xs => xs.slice().sort((p, q) => String((q || {}).em || '').locale
 export function aprovacaoAtividadesLocal(itens) {
   const xs = (itens || []).filter(x => x && x.est); if (!xs.length) return null;
   const dev = xs.find(x => x.est === 'dev');
-  if (dev) { const a = dev.a || {}; return { tom: 'bad', texto: `Devolvida ao líder${a.nome ? ` por ${a.nome}` : ''}${a.mot ? `: ${a.mot}` : ''}` }; }
+  if (dev) { const a = dev.a || {}; return { tom: 'bad', texto: `Reprovada${a.nome ? ` por ${a.nome}` : ''}${a.mot ? `: ${a.mot}` : ''}` }; }
   const pend = xs.filter(x => x.est === 'pend').length;
   if (pend === xs.length) return { tom: 'neu', texto: 'Aguardando a aprovação do supervisor' };
   if (pend) return { tom: 'neu', texto: `Aprovadas ${xs.length - pend} de ${xs.length} (faltam ${pend})` };
@@ -96,4 +96,32 @@ export function validacaoFotosLocal(vals) {
   if (ok.length < xs.length) return { tom: 'neu', texto: `Validadas em parte: ${ok.length} de ${xs.length} atividades (faltam ${xs.length - ok.length})` };
   const ult = ultima(ok);
   return { tom: 'ok', texto: `Validadas${ult.nome ? ` · ${ult.nome}` : ''}${quando(ult.em)}` };
+}
+
+// Histórico das decisões (Apontar › Aprovação › Histórico): cada aprovação, reprovação e validação de fotos gravada,
+// com quem decidiu e quando, a mais nova primeiro. A decisão atual fica em v; as anteriores da mesma atividade no dia
+// ficam em h (até HIST_MAX, data.js › setAprov). vfotos = validação das fotos ({ docId: { 'pid|dia': { s?, nome, em, mot } } }).
+// Devolve [{ doc, pid, k, dt, tipo: 'A' | 'D' | 'VF' | 'VR', c, nome, em, mot }]
+export const HIST_MAX = 5;
+export function historicoAprov(semanas, aprov, vfotos, areas) {
+  const out = [];
+  for (const doc of Object.values(semanas || {})) {
+    if (!areas.includes(doc.area)) continue;
+    // a gravação junta os campos (merge): o motivo antigo pode ficar na aprovação; só vale na reprovação e na foto não validada
+    const add = (key, x, tipo) => { if (!x || !x.em) return; const j = key.lastIndexOf('|'); const pid = key.slice(0, j); const k = +key.slice(j + 1); const rep = tipo === 'D' || tipo === 'VR'; out.push({ doc, pid, k, dt: somaDias(doc.ini, k), tipo, c: (tipo === 'D' ? x.ant : x.c) || '', nome: x.nome || '', em: x.em, mot: rep ? x.mot || '' : '' }); };
+    for (const [key, x] of Object.entries((aprov || {})[doc.id] || {})) {
+      if (!x) continue;
+      add(key, x, x.s === 'D' ? 'D' : 'A');
+      for (const y of Array.isArray(x.h) ? x.h : []) add(key, y, y && y.s === 'D' ? 'D' : 'A');
+    }
+    for (const [key, x] of Object.entries((vfotos || {})[doc.id] || {})) add(key, x, x && x.s === 'R' ? 'VR' : 'VF');
+  }
+  return out.sort((a, b) => String(b.em).localeCompare(String(a.em)));
+}
+// Junta a decisão nova com as anteriores (h) para guardar o histórico no mesmo registro.
+export function comHistorico(novo, anterior) {
+  if (!anterior || !anterior.em) return novo;
+  const { h, ...ant } = anterior;
+  const lista = [...(Array.isArray(h) ? h : []), ant].slice(-HIST_MAX);
+  return { ...novo, h: lista };
 }

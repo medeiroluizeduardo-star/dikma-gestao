@@ -1,6 +1,6 @@
 // Alerta de faltas em apuração (18/12/2026, pedido do Eduardo): quando o RH importa a folha de ponto do Senior
 // (pontoLider/{conjunto}), cada líder vê no topo da tela quantas faltas da equipe o ponto mostrou e a Escala do dia ainda
-// não explicou, como o alerta das OMs. As diferenças são as mesmas do quadro "O ponto diz diferente" (difsLider em
+// não explicou, como o alerta das OMs. As diferenças são as mesmas da Folha de ponto (o antigo quadro "O ponto diz diferente" saiu da Escala do dia em 29/12/2026; difsLider em
 // contas/ponto.js, já no escopo de quem vê: as áreas que a pessoa lança e os dias ainda não validados pelo RH).
 // O alerta NÃO decide nada: não marca falta, não desconta e não muda a escala; só aponta o que está em apuração.
 // Sem tela: usado por ui/aviso-frequencia.js e pelos testes.

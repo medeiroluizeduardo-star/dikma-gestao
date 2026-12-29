@@ -25,7 +25,8 @@ export function indiceFeriasPessoa(lista, cadastro = []) {
 // Situação de um período hoje.
 export function situacaoPeriodo(f, hoje) {
   if (!f.inicio) return { t: 'Sem data', s: 'neutro' };
-  if (f.termino && f.termino < hoje) return { t: 'Gozada', s: 'ok' };
+  if (f.termino && f.termino < hoje) return { t: 'Realizada', s: 'ok' };
+  if (f.st === 'pendente' && f.inicio > hoje) return { t: 'Pendente de aprovação', s: 'atencao' };
   if (f.inicio <= hoje) return { t: 'Em férias', s: 'atencao' };
   const n = Math.round((+new Date(f.inicio + 'T12:00:00') - +new Date(hoje + 'T12:00:00')) / 864e5);
   return { t: n === 1 ? 'Começa amanhã' : `Começa em ${n} dias`, s: n <= 15 ? 'atencao' : 'info' };

@@ -1,7 +1,9 @@
 // Dikma Gestão — planejamento das férias (sem tela): etapas de cada período, quadro do mês, plano do ano e pendências.
 // Usado por RH › Férias (telas/ferias-plano.js) e pelos testes (testes/ferias-plano.test.mjs).
 // Período = ferias/{id} ({ mat, nome, inicio, dias, termino, retorno, limite, mesPlanejado, substituto, avisoEm }).
-// Etapas: Planejada (só o mês) → Marcada (com datas) → Aviso entregue (avisoEm) → Em gozo → Gozada.
+// Etapas: Planejada (só o mês) → Pendente de aprovação (st 'pendente') → Aprovada (com datas) → Aviso entregue
+// (avisoEm) → Em gozo → Realizada. Períodos antigos sem st, com data, contam como aprovados (o RH já tinha marcado).
+// Os períodos pendentes já entram nas contas (plano, escala, disponibilidade): o status só mostra se falta aprovar.
 // O aviso de férias é entregue com pelo menos 30 dias de antecedência (CLT, art. 135).
 import { resumoFeriasPessoa } from './ferias.js';
 import { normNome } from './planilhas-adm.js';
@@ -22,13 +24,70 @@ const terminoDe = f => f.termino || (f.inicio ? somarDias(f.inicio, (+f.dias || 
 export const prazoAviso = f => (f && f.inicio ? somarDias(f.inicio, -AVISO_DIAS) : null);
 
 // Etapa de um período hoje: { k, t, s } (k = chave, t = texto, s = situação da etiqueta).
+// k: planejada | pendente | marcada (aprovada) | avisada (aprovada com aviso) | gozo | gozada (realizada)
 export function etapaFerias(f, hoje) {
   if (!f || !f.inicio) return { k: 'planejada', t: f && f.mesPlanejado ? `Planejada · ${mesCurto(f.mesPlanejado)}` : 'Planejada', s: 'neutro' };
   const fim = terminoDe(f);
-  if (fim && fim < hoje) return { k: 'gozada', t: 'Gozada', s: 'ok' };
+  if (fim && fim < hoje) return { k: 'gozada', t: 'Realizada', s: 'ok' };
   if (f.inicio <= hoje) return { k: 'gozo', t: 'Em gozo', s: 'atencao' };
-  if (f.avisoEm) return { k: 'avisada', t: 'Aviso entregue', s: 'ok' };
-  return { k: 'marcada', t: 'Marcada', s: 'info' };
+  if (f.st === 'pendente') return { k: 'pendente', t: 'Pendente de aprovação', s: 'atencao' };
+  if (f.avisoEm) return { k: 'avisada', t: 'Aprovada · aviso entregue', s: 'ok' };
+  return { k: 'marcada', t: 'Aprovada', s: 'info' };
+}
+// Status das férias para cores e filtros (o mesmo da etapa, com os nomes da tela).
+export const STATUS_FERIAS = [['planejada', 'Planejada (sem data)'], ['pendente', 'Pendente de aprovação'], ['marcada', 'Aprovada'], ['avisada', 'Aprovada · aviso entregue'], ['gozo', 'Em gozo'], ['gozada', 'Realizada']];
+
+// ---- Histórico das alterações de um período (campo hist: [{ em, por, t }], o mais novo no fim, até HIST_MAX) ----
+export const HIST_MAX = 40;
+const dmy = s => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
+const perTxt = f => (f && f.inicio ? `${dmy(f.inicio)} a ${dmy(terminoDe(f))}` : f && f.mesPlanejado ? `sem data (planejada para ${mesCurto(f.mesPlanejado)})` : 'sem data');
+// O que mudou entre o período de antes (null = novo) e o novo, num texto curto. '' = nada que importe.
+export function textoMudanca(antes, depois) {
+  if (!antes) return `Programou ${perTxt(depois)}${depois.inicio ? (depois.st === 'pendente' ? ' · pendente de aprovação' : ' · aprovada') : ''}`;
+  const out = [];
+  const datas = (antes.inicio || null) !== (depois.inicio || null) || (+antes.dias || 0) !== (+depois.dias || 0) || (!depois.inicio && (antes.mesPlanejado || null) !== (depois.mesPlanejado || null));
+  if (datas) out.push(antes.inicio && depois.inicio ? `Reprogramou de ${perTxt(antes)} para ${perTxt(depois)}` : depois.inicio ? `Marcou as datas: ${perTxt(depois)}` : `Mudou para ${perTxt(depois)}`);
+  const stA = antes.inicio ? antes.st || 'aprovada' : '', stD = depois.inicio ? depois.st || 'aprovada' : '';
+  if (stD && stA !== stD) out.push(stD === 'pendente' ? 'Voltou para pendente de aprovação' : 'Aprovou');
+  if ((antes.avisoEm || null) !== (depois.avisoEm || null)) out.push(depois.avisoEm ? `Aviso entregue em ${dmy(depois.avisoEm)}` : 'Tirou a data do aviso');
+  if (String(antes.substituto || '') !== String(depois.substituto || '')) out.push(depois.substituto ? `Substituto: ${depois.substituto}` : 'Tirou o substituto');
+  if ((antes.limite || null) !== (depois.limite || null)) out.push(`Data limite ${depois.limite ? dmy(depois.limite) : 'apagada'}`);
+  return out.join(' · ');
+}
+// Lista nova do histórico com mais uma linha (corta as mais antigas além de HIST_MAX).
+export function comHistorico(hist, linha) {
+  const l = Array.isArray(hist) ? hist.slice() : [];
+  if (linha && linha.t) l.push({ em: String(linha.em || ''), por: String(linha.por || '').slice(0, 80), t: String(linha.t).slice(0, 300) });
+  return l.slice(-HIST_MAX);
+}
+
+// ---- Disponibilidade do efetivo por período (RH › Férias › Disponibilidade) ----
+// Grupos (área · turma) × semanas: quadro (ativos na semana), pico de férias no mesmo dia, disponíveis no pior dia e a
+// porcentagem. Alerta quando a turma passa do máximo de férias ao mesmo tempo ou fica abaixo do mínimo disponível.
+// pessoas: [{ chave, g: { area, areaNome, turma }, adm, dem }]; periodos: periodosDaJanela (com x.g e chave da pessoa).
+export const MIN_DISP_PADRAO = 75; // % mínimo do quadro da turma disponível (sem contar férias)
+export function disponibilidade({ pessoas = [], periodos = [], ini0, nSem = 16, max = MAX_TURMA_PADRAO, minPct = MIN_DISP_PADRAO }) {
+  const grupos = new Map();
+  for (const p of pessoas) { const k = `${p.g.area || ''}|${p.g.turma || ''}`; if (!grupos.has(k)) grupos.set(k, { k, g: p.g, pessoas: [] }); grupos.get(k).pessoas.push(p); }
+  const semanas = []; for (let i = 0; i < nSem; i++) { const a = somarDias(ini0, 7 * i); semanas.push({ ini: a, fim: somarDias(a, 6) }); }
+  const porGrupo = new Map(); for (const x of periodos) { const k = `${x.g.area || ''}|${x.g.turma || ''}`; if (!porGrupo.has(k)) porGrupo.set(k, []); porGrupo.get(k).push(x); }
+  const linhas = [];
+  for (const gr of grupos.values()) {
+    const ps = porGrupo.get(gr.k) || [];
+    const cel = semanas.map(w => {
+      const quadro = gr.pessoas.filter(p => (!p.adm || p.adm <= w.fim) && (!p.dem || p.dem > w.ini)).length;
+      const na = ps.filter(x => x.ini <= w.fim && x.fim >= w.ini);
+      let pico = 0, dia = w.ini; const fora = new Set();
+      for (let d = w.ini; d <= w.fim; d = somarDias(d, 1)) { const s = new Set(na.filter(x => x.ini <= d && x.fim >= d).map(x => x.chave)); if (s.size > pico) { pico = s.size; dia = d; } }
+      na.forEach(x => fora.add(x.chave));
+      const disp = Math.max(0, quadro - pico); const pct = quadro ? Math.round(disp / quadro * 100) : 100;
+      const acimaMax = !!gr.g.turma && pico > max; const baixo = quadro > 0 && pico > 0 && pct < minPct;
+      return { ...w, quadro, pico, dia, disp, pct, acimaMax, baixo, lista: na, nFora: fora.size };
+    });
+    linhas.push({ k: gr.k, g: gr.g, quadro: gr.pessoas.length, cel, alertas: cel.filter(c => c.acimaMax || c.baixo).length });
+  }
+  linhas.sort((a, b) => String(a.g.areaNome || '').localeCompare(String(b.g.areaNome || '')) || String(a.g.turma || '').localeCompare(String(b.g.turma || '')));
+  return { semanas, linhas, alertas: linhas.reduce((n, l) => n + l.alertas, 0) };
 }
 
 // Turma curta da ficha ("TURMA C", "4X4 C" → "C"; "ADM" fica "ADM"; vazio = "").
@@ -82,7 +141,7 @@ export function conflitosDoMes(linhas, mes, max = MAX_TURMA_PADRAO) {
 }
 
 // Pendências do planejamento, da mais grave para a mais leve.
-// tipo: vencido | depoisLimite | lim30 | lim60 | lim90 | aviso | semSub | conflito
+// tipo: vencido | depoisLimite | lim30 | lim60 | lim90 | aprovar | aviso | semSub | conflito
 export function pendenciasFerias({ cadastro = [], ferias = [], hoje, feriasDe, grupoDe, achar, max = MAX_TURMA_PADRAO, meses = 12 }) {
   const out = [];
   const ativos = cadastro.filter(c => !c.dem || c.dem > hoje);
@@ -105,6 +164,7 @@ export function pendenciasFerias({ cadastro = [], ferias = [], hoje, feriasDe, g
       const pz = prazoAviso(f); const n = diasEntre(hoje, pz);
       if (n <= 15) out.push({ tipo: 'aviso', s: n < 0 ? 'critico' : 'atencao', p, f, data: pz, t: n < 0 ? `Aviso de férias atrasado (era até ${pz.slice(8, 10)}/${pz.slice(5, 7)})` : `Entregar o aviso de férias até ${pz.slice(8, 10)}/${pz.slice(5, 7)}` });
     }
+    if (f.st === 'pendente' && f.inicio > hoje) out.push({ tipo: 'aprovar', s: diasEntre(hoje, f.inicio) <= 30 ? 'critico' : 'atencao', p, f, data: f.inicio, t: 'Férias pendentes de aprovação' });
     if (!String(f.substituto || '').trim() && diasEntre(hoje, f.inicio) <= 60) out.push({ tipo: 'semSub', s: 'atencao', p, f, data: f.inicio, t: 'Sem substituto definido' });
   }
   const mes0 = hoje.slice(0, 7);
@@ -112,7 +172,7 @@ export function pendenciasFerias({ cadastro = [], ferias = [], hoje, feriasDe, g
     const mes = somarMeses(mes0, i);
     for (const c of conflitosDoMes(quadroDoMes({ ferias, mes, achar, grupoDe, hoje }), mes, max)) out.push({ tipo: 'conflito', s: 'atencao', mes, g: c.g, pico: c.pico, nomes: c.nomes, data: mes + '-01', t: `${c.pico} pessoas de ${c.g.areaNome || c.g.area} · turma ${c.g.turma} de férias ao mesmo tempo em ${nomeMes(mes)} (máximo ${max})` });
   }
-  const ORD = { vencido: 0, depoisLimite: 1, lim30: 2, aviso: 3, conflito: 4, lim60: 5, semSub: 6, lim90: 7 };
+  const ORD = { vencido: 0, depoisLimite: 1, lim30: 2, aprovar: 3, aviso: 3, conflito: 4, lim60: 5, semSub: 6, lim90: 7 };
   return out.sort((a, b) => ORD[a.tipo] - ORD[b.tipo] || String(a.data || '').localeCompare(String(b.data || '')));
 }
 

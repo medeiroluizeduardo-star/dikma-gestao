@@ -590,6 +590,25 @@ test('histórico: cada um registra só em nome próprio (nome do cadastro, hora 
   for (const u of ['liderRec', 'gestorP', 'gestorG', 'coord', 'sup', 'admModulo', 'segGestor']) await assertFails(deleteDoc(doc(db(u), 'historico', 'h1')), u);
   await assertSucceeds(deleteDoc(doc(db('admin'), 'historico', 'h1')));
 });
+test('Histórico das fichas (fichahist): grava quem grava as fichas, em nome próprio; ninguém altera; leem as fichas e o RH; só o administrador apaga', async () => {
+  const h = (uid, x = {}) => ({ at: serverTimestamp(), uid, nome: (USUARIOS[uid] && USUARIOS[uid].nome) || uid, mat: '3844', pessoa: 'FULANO', ori: 'RH › Colaboradores', mud: [{ c: 'funcao', de: 'AJUDANTE', para: 'EXECUTANTE' }], ...x });
+  await assertSucceeds(setDoc(doc(db('admin'), 'fichahist', 'f1'), h('admin')));
+  await assertSucceeds(setDoc(doc(db('rhSo'), 'fichahist', 'f2'), h('rhSo', { just: 'promoção' })));
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f4'), h('rhSo', { just: 'x'.repeat(301) })), 'motivo longo demais');
+  await assertFails(setDoc(doc(db('liderRec'), 'fichahist', 'f3'), h('liderRec')), 'líder não grava fichas');
+  await assertFails(setDoc(doc(db('rhLeitorNovo'), 'fichahist', 'f3'), h('rhLeitorNovo')), 'RH só leitura');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('admin')), 'em nome de outra pessoa');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('rhSo', { nome: 'Outro' })), 'com outro nome');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('rhSo', { at: Timestamp.fromMillis(Date.now() - 864e5) })), 'com a hora do aparelho');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), h('rhSo', { mud: [] })), 'sem mudança');
+  await assertFails(setDoc(doc(db('rhSo'), 'fichahist', 'f3'), { ...(h('rhSo')), extra: 1 }), 'campo a mais');
+  await assertFails(updateDoc(doc(db('admin'), 'fichahist', 'f1'), { pessoa: 'X' }), 'ninguém altera');
+  await assertSucceeds(getDoc(doc(db('rhSo'), 'fichahist', 'f1')));
+  await assertSucceeds(getDoc(doc(db('gestorG'), 'fichahist', 'f1')));
+  await assertFails(getDoc(doc(db('liderRec'), 'fichahist', 'f1')), 'líder da Operação não lê');
+  await assertFails(deleteDoc(doc(db('rhSo'), 'fichahist', 'f1')), 'RH não apaga');
+  await assertSucceeds(deleteDoc(doc(db('admin'), 'fichahist', 'f1')));
+});
 test('LGPD (acessosFicha): cada um registra só o próprio acesso à ficha, ninguém altera; leem o administrador e o RH · Administrativo; só o administrador apaga', async () => {
   const a = (uid, x = {}) => ({ at: serverTimestamp(), uid, nome: uid, mat: '3844', pessoa: 'FULANO', ficha: 'rh', dia: '2026-11-22', ...x });
   const id = (uid, x = {}) => { const v = a(uid, x); return `${v.uid}|${v.mat}|${v.ficha}|${v.dia}`; };
@@ -836,6 +855,11 @@ test('acesso Administrativo: lê e grava folha e férias; lê pessoas e presenç
   await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { nome: 'OUTRA', inicio: null }));
   await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { nome: 'OUTRA', inicio: '2026-12-01', avisoEm: '2026-10-30', mesPlanejado: '2026-12' }, { merge: true }));
   await assertFails(setDoc(doc(d, 'ferias', 'f2'), { avisoEm: '30/10/2026' }, { merge: true }));
+  // status, quem aprovou e histórico das alterações (29/12/2026)
+  await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { st: 'pendente', hist: [{ em: '2026-12-29', por: 'RH', t: 'Programou' }] }, { merge: true }));
+  await assertSucceeds(setDoc(doc(d, 'ferias', 'f2'), { st: 'aprovada', apNome: 'RH', apEm: '2026-12-29T10:00:00Z' }, { merge: true }));
+  await assertFails(setDoc(doc(d, 'ferias', 'f2'), { st: 'qualquer' }, { merge: true }));
+  await assertFails(setDoc(doc(d, 'ferias', 'f2'), { hist: 'texto' }, { merge: true }));
   await assertSucceeds(setDoc(doc(d, 'adm', 'feriasAtivas'), { itens: [] }));
   await assertSucceeds(setDoc(doc(d, 'adm', 'feriasRegras'), { maxTurma: 3 }));
   await assertSucceeds(getDoc(doc(d, 'colaboradores', 'RECEBIMENTO')));
@@ -2482,6 +2506,9 @@ test('Pré-uso (preuso, preusoFoto, crachas): celular de campo grava; Operação
   await assertFails(setDoc0(ref('puCampo', 'p4'), novo('puCampo', { st: 'liberado' })), 'situação fora da lista');
   await assertFails(setDoc0(ref('puCampo', 'p5'), novo('puCampo', { chave: false })), 'sem confirmar a chave');
   await assertFails(setDoc0(ref('segReg', 'p6'), novo('segReg')), 'a Segurança não faz o checklist');
+  // 29/12: observação geral do operador (até 300 letras).
+  await assertSucceeds(setDoc0(ref('puCampo', 'p7'), novo('puCampo', { obs: 'barulho no motor' })), 'o checklist leva a observação geral');
+  await assertFails(setDoc0(ref('puCampo', 'p8'), novo('puCampo', { obs: 'x'.repeat(301) })), 'observação com mais de 300 letras');
   // Ler: Operação (inclusive o campo) e Segurança; quem não tem nenhum dos dois, não.
   for (const u of ['eqOpSup', 'segReg', 'segLeitor', 'admin']) await assertSucceeds(getDoc(ref(u)), `${u} lê o pré-uso`);
   // 16/12: a conta do celular de campo não lê os checklists nem as fotos (o operador vê os dele pelo resumo do crachá).
@@ -2496,6 +2523,8 @@ test('Pré-uso (preuso, preusoFoto, crachas): celular de campo grava; Operação
   await assertFails(updateDoc0(ref('puCampo'), { visto: { por: 'puCampo' }, ...mk('puCampo') }), 'o celular de campo não dá o visto');
   await assertSucceeds(updateDoc0(ref('eqOpLider'), { visto: { por: 'eqOpLider', nome: 'L', em: 1 }, ...mk('eqOpLider') }), 'o líder dá o visto');
   await assertSucceeds(updateDoc0(ref('segTrata'), { 'trat.8': { por: 'segTrata', nome: 'S', em: 1, obs: '' }, ...mk('segTrata') }), 'a Segurança (trata) marca o item tratado');
+  await assertSucceeds(updateDoc0(ref('segTrata'), { 'trat.8': { st: 'andamento', acao: 'trocar', resp: 'Manutenção', prazo: '2026-12-17', obs: '', por: 'segTrata', nome: 'S', em: 2, hist: [{ st: 'andamento', em: 2 }] }, ...mk('segTrata') }), 'o tratamento com ação, prazo e histórico (29/12)');
+  await assertFails(updateDoc0(ref('segReg'), { 'trat.8': { st: 'concluida', por: 'segReg' }, ...mk('segReg') }), 'a Segurança (registra) não trata');
   await assertFails(updateDoc0(ref('segTrata'), { parada: { por: 'segTrata' }, ...mk('segTrata') }), 'a Segurança não confirma a parada');
   await assertFails(updateDoc0(ref('eqOpLider'), { parada: { por: 'eqOpLider' }, ...mk('eqOpLider') }), 'o líder não confirma a parada');
   await assertSucceeds(updateDoc0(ref('eqOpSup'), { parada: { por: 'eqOpSup', nome: 'S', em: 1, causa: 'MECÂNICA' }, ...mk('eqOpSup') }), 'o supervisor de Equipamentos confirma a parada');

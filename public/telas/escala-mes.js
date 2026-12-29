@@ -20,6 +20,7 @@ import { turmaDe, desligadoDe, regimeNome } from '../calc/presenca.js';
 import { I } from '../ui/icones.js';
 import { formSheet, toast } from '../ui/janelas.js';
 import { render } from '../ui/shell.js';
+import { vCalendario } from './escala-calendario.js';
 
 const U = () => (UI.em ||= { mes: '', area: '', sel: [], imp: false, impArea: '' });
 const hoje = () => today();
@@ -308,4 +309,5 @@ document.addEventListener('change', e => {
   if (t && t.id === 'emImpArea') { U().impArea = t.value; render(); }
 });
 
-export const renderView = () => vEscalaMes();
+// O Calendário do mês (Efetivo e escala) vem no mesmo pacote: telas/escala-calendario.js.
+export const renderView = v => (v === 'esmcal' ? vCalendario() : vEscalaMes());

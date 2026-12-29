@@ -1,18 +1,20 @@
 // Dikma Gestão — RH › Férias: controle mensal e planejamento das férias (contas/ferias-plano.js).
-// Três abas: Mês (quem sai no mês, por área e turma, com etapa, aviso e substituto; PDF e Excel da programação),
+// Abas (29/12/2026): Mês (calendário dia a dia + lista), Plano do ano, Disponibilidade (turmas × semanas, quem fica),
+// Saldo e vencimento e Pendências. Status: planejada, pendente de aprovação, aprovada, em gozo e realizada (contas).
+// Antes, três abas: Mês (quem sai no mês, por área e turma, com etapa, aviso e substituto; PDF e Excel da programação),
 // Plano do ano (12 meses: saídas, pico no mesmo dia, planejadas sem data, limites e, por área, quantos saem) e
 // Pendências (limite vencido ou chegando sem férias marcadas, aviso de 30 dias, sem substituto, turma com gente demais).
 // O formulário das férias é o mesmo da ficha (administrativo.js › formFerias). O máximo de pessoas da mesma área e
 // turma de férias ao mesmo tempo fica em adm/feriasRegras { maxTurma } (RH Administrativo e administrador mudam).
 import { DB, esc, title, TODAY, framed } from '../nucleo/base.js';
-import { UI, meEm } from '../nucleo/estado.js';
+import { UI, ME, meEm } from '../nucleo/estado.js';
 import { PES, carregarModulo } from '../nucleo/modulos.js';
 import { editaAdm } from '../contas/acessos.js';
 import { AREA_GERAL } from '../contas/pessoas.js';
 import { indiceFeriasPessoa, saldoFerias, resumoSaldo, SIT_SALDO } from '../contas/ferias.js';
 import { UNIDADES, unidadeDe } from '../contas/colab-rh.js';
 import { normNome } from '../contas/planilhas-adm.js';
-import { quadroDoMes, conflitosDoMes, pendenciasFerias, planoDoAno, periodosDaJanela, semanasDoPlano, mesesDoPlano, fimDoMes, segundaDe, somarDias, diasEntre, pessoaDoPeriodo, turmaCurta, nomeMes, mesCurto, somarMeses, mesSugerido, MAX_TURMA_PADRAO } from '../contas/ferias-plano.js';
+import { STATUS_FERIAS, disponibilidade, MIN_DISP_PADRAO, comHistorico, etapaFerias, quadroDoMes, conflitosDoMes, pendenciasFerias, planoDoAno, periodosDaJanela, semanasDoPlano, mesesDoPlano, fimDoMes, segundaDe, somarDias, diasEntre, pessoaDoPeriodo, turmaCurta, nomeMes, mesCurto, somarMeses, mesSugerido, MAX_TURMA_PADRAO } from '../contas/ferias-plano.js';
 import { abas, etiqueta, tabela, vazio, carregando, indicadores, passo } from '../ui/padrao.js';
 import { acoes } from '../nucleo/acoes.js';
 import { I } from '../ui/icones.js';
@@ -21,13 +23,16 @@ import { render, isMobile } from '../ui/shell.js';
 import { imprimirRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
 import { dBR, ddmm } from '../contas/formato.js';
 
-const F = UI.fp || (UI.fp = { aba: 'mes', mes: TODAY.slice(0, 7), fa: '', un: '', q: '' });
+const F = UI.fp || (UI.fp = { aba: 'mes', mes: TODAY.slice(0, 7), fa: '', un: '', q: '', tu: '', st: '' });
 if (F.q === undefined) F.q = '';
+if (F.tu === undefined) F.tu = '';
+if (F.st === undefined) F.st = '';
 const $ = id => document.getElementById(id);
 const lista = () => ((DB.cache.adm && DB.cache.adm.rhLoaded) ? DB.cache.adm.rh : []) || [];
 const ferias = () => ((DB.cache.adm && DB.cache.adm.ferias) || []).filter(f => !f.apagado);
 const pronto = () => !!(DB.cache.adm && DB.cache.adm.rhLoaded && DB.cache.adm.fLoaded);
 const edita = () => editaAdm(meEm('rh'));
+const minDisp = () => { const r = DB.cache.adm && DB.cache.adm.regras; const n = r && +r.minDisp; return n >= 1 && n <= 100 ? n : MIN_DISP_PADRAO; };
 const maxTurma = () => { const r = DB.cache.adm && DB.cache.adm.regras; const n = r && +r.maxTurma; return n >= 1 ? n : MAX_TURMA_PADRAO; };
 const comForm = fn => carregarModulo('AD').then(m => { if (m) fn(m); });
 
@@ -46,13 +51,15 @@ function ctx() {
   CX = { L, achar, grupoDe, feriasDe: c => idx(c).filter(f => !f.apagado) }; CXk = [L, FL, TODAY];
   return CX;
 }
-const daArea = g => (!F.fa || (g && g.area) === F.fa) && (!F.un || (g && g.un) === F.un);
+const daArea = g => (!F.fa || (g && g.area) === F.fa) && (!F.un || (g && g.un) === F.un) && (!F.tu || (g && g.turma) === F.tu);
+// Filtro de status (só nas listas e calendários de períodos com etapa).
+const doStatus = etapa => !F.st || (etapa && etapa.k) === F.st;
 // Busca por nome (ou matrícula): sem acento, maiúsculas e minúsculas tanto faz.
 const temBusca = () => !!String(F.q || '').trim();
 const casaNome = (nome, mat) => { const q = normNome(F.q || ''); const n = String(F.q || '').replace(/\D/g, ''); return (!!q && normNome(nome).includes(q)) || (!!n && String(mat || '').includes(n)); };
 const doNome = (p, f) => !temBusca() || casaNome((p && p.nome) || (f && f.nome) || '', (p && p.mat) || (f && f.mat));
 const nomePessoa = (p, f) => title((p && p.nome) || f.nome || '');
-const linkFicha = (p, f) => (p ? `<button type="button" class="btn ghost link" data-act="fpFicha" data-mat="${esc(p.mat)}">${esc(nomePessoa(p, f))}</button>` : `<b>${esc(nomePessoa(p, f))}</b> <span class="muted small">sem cadastro</span>`);
+const linkFicha = (p, f) => (p ? `<button type="button" class="btn ghost link" data-act="fpPessoa" data-mat="${esc(p.mat)}" title="Histórico de férias">${esc(nomePessoa(p, f))}</button>` : `<b>${esc(nomePessoa(p, f))}</b> <span class="muted small">sem cadastro</span>`);
 const turmaTxt = g => [g.areaNome, g.turma ? `turma ${g.turma}` : ''].filter(Boolean).join(' · ');
 
 function pendencias() {
@@ -66,6 +73,8 @@ export function vFerias() {
   const c = ctx();
   const areas = [...new Set(c.L.filter(p => (!p.dem || p.dem > TODAY) && (!F.un || c.grupoDe(p).un === F.un)).map(p => c.grupoDe(p).area))].sort((a, b) => PES.areaNome(a).localeCompare(PES.areaNome(b)));
   if (F.fa && !areas.includes(F.fa)) F.fa = '';
+  const turmas = [...new Set(c.L.filter(p => (!p.dem || p.dem > TODAY)).map(p => c.grupoDe(p)).filter(g => (!F.fa || g.area === F.fa) && (!F.un || g.un === F.un)).map(g => g.turma).filter(Boolean))].sort();
+  if (F.tu && !turmas.includes(F.tu)) F.tu = '';
   const P = pendencias();
   const mesHoje = TODAY.slice(0, 7);
   const doMesAtual = quadroDoMes({ ferias: ferias(), mes: mesHoje, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY }).filter(l => daArea(l.g) && doNome(l.p, l.f));
@@ -73,22 +82,23 @@ export function vFerias() {
   const saem = doMesAtual.filter(l => l.f.inicio && l.f.inicio.slice(0, 7) === mesHoje).length;
   const nLim = P.filter(x => ['vencido', 'lim30', 'lim60', 'depoisLimite'].includes(x.tipo)).length;
   const nAviso = P.filter(x => x.tipo === 'aviso').length;
+  const nAprovar = P.filter(x => x.tipo === 'aprovar').length;
   const topo = indicadores([
-    { rotulo: 'De férias hoje', valor: String(agora) },
-    { rotulo: `Saem em ${mesCurto(mesHoje)}`, valor: String(saem) },
+    { rotulo: 'De férias hoje', valor: String(agora), variacao: `<span class="p-ind-var neutro">${saem} saem em ${esc(mesCurto(mesHoje))}</span>` },
     { rotulo: 'Limite vencido ou em 60 dias', valor: String(nLim), situacao: nLim ? 'critico' : 'ok' },
-    { rotulo: 'Avisos a entregar', valor: String(nAviso), situacao: nAviso ? 'atencao' : 'ok' }]);
-  const filtro = `<div class="p-form co-filtros"><label class="p-campo co-busca"><span>Buscar</span><input type="search" id="fpQ" placeholder="Nome ou matrícula" value="${esc(F.q)}"></label><label class="p-campo"><span>Unidade</span><select id="fpUn"><option value="">Todas</option>${UNIDADES.map(u => `<option value="${u}" ${F.un === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label><label class="p-campo"><span>Área de atuação</span><select id="fpFa"><option value="">Todas as áreas</option>${areas.map(a => `<option value="${esc(a)}" ${F.fa === a ? 'selected' : ''}>${esc(PES.areaNome(a))}</option>`).join('')}</select></label>
+    { rotulo: 'Avisos a entregar', valor: String(nAviso), situacao: nAviso ? 'atencao' : 'ok' },
+    { rotulo: 'Pendentes de aprovação', valor: String(nAprovar), situacao: nAprovar ? 'atencao' : 'ok' }]);
+  const filtro = `<div class="p-form co-filtros"><label class="p-campo co-busca"><span>Buscar</span><input type="search" id="fpQ" placeholder="Nome ou matrícula" value="${esc(F.q)}"></label><label class="p-campo"><span>Unidade</span><select id="fpUn"><option value="">Todas</option>${UNIDADES.map(u => `<option value="${u}" ${F.un === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label><label class="p-campo"><span>Área de atuação</span><select id="fpFa"><option value="">Todas as áreas</option>${areas.map(a => `<option value="${esc(a)}" ${F.fa === a ? 'selected' : ''}>${esc(PES.areaNome(a))}</option>`).join('')}</select></label><label class="p-campo"><span>Turma</span><select id="fpTu"><option value="">Todas</option>${turmas.map(t => `<option value="${esc(t)}" ${F.tu === t ? 'selected' : ''}>${esc(t === 'ADM' ? 'Administrativo' : 'Turma ' + t)}</option>`).join('')}</select></label><label class="p-campo"><span>Situação</span><select id="fpSt"><option value="">Todas</option>${STATUS_FERIAS.map(([k, t]) => `<option value="${k}" ${F.st === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     <div class="fp-max"><p class="m0 small"><b>Máximo por turma:</b> ${maxTurma()} ${maxTurma() === 1 ? 'pessoa' : 'pessoas'} da mesma área e turma de férias ao mesmo tempo</p>${edita() ? '<button type="button" class="btn sm ghost" data-act="fpMax">Alterar</button>' : ''}</div></div>`;
-  const aba = ['mes', 'ano', 'pend', 'saldo'].includes(F.aba) ? F.aba : 'mes';
-  const corpo = aba === 'ano' ? vAno() : aba === 'pend' ? vPend(P) : aba === 'saldo' ? vSaldo() : vMes();
+  const aba = ['mes', 'ano', 'disp', 'pend', 'saldo'].includes(F.aba) ? F.aba : 'mes';
+  const corpo = aba === 'ano' ? vAno() : aba === 'disp' ? vDisp() : aba === 'pend' ? vPend(P) : aba === 'saldo' ? vSaldo() : vMes();
   return `${topo}<div class="card"><div class="body stackcol">${filtro}
-    ${abas([['mes', 'Mês'], ['ano', 'Plano do ano'], ['saldo', 'Saldo e vencimento'], ['pend', `Pendências (${P.length})`]], aba, 'fp-aba', 'Férias')}
+    ${abas([['mes', 'Mês'], ['ano', 'Plano do ano'], ['disp', 'Disponibilidade'], ['saldo', 'Saldo e vencimento'], ['pend', `Pendências (${P.length})`]], aba, 'fp-aba', 'Férias')}
     ${corpo}</div></div>`;
 }
 
 // ---- Mês ----
-function linhasDoMes(mes, todos = false) { const c = ctx(); return quadroDoMes({ ferias: ferias(), mes, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY }).filter(l => daArea(l.g) && (todos || doNome(l.p, l.f))); }
+function linhasDoMes(mes, todos = false) { const c = ctx(); return quadroDoMes({ ferias: ferias(), mes, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY }).filter(l => daArea(l.g) && (todos || (doNome(l.p, l.f) && doStatus(l.etapa)))); }
 const avisoTxt = l => (!l.f.inicio ? '' : l.f.avisoEm ? `Entregue ${ddmm(l.f.avisoEm)}` : ['gozo', 'gozada'].includes(l.etapa.k) ? '' : `Até ${ddmm(l.aviso)}${l.aviso < TODAY ? ' (atrasado)' : ''}`);
 const periodoTxt = l => (l.f.inicio ? `<span class="nowrap">${ddmm(l.f.inicio)} a ${ddmm(l.termino)}</span>${l.f.dias ? `<span class="muted small fp-dias">${l.f.dias} dias</span>` : ''}` : '<span class="muted">Sem data</span>');
 
@@ -101,13 +111,13 @@ function vMes() {
   if (conf.length) h += `<div class="aviso"><b>Turma com gente demais de férias</b> (máximo ${maxTurma()}):<ul class="m0">${conf.map(x => `<li>${esc(turmaTxt(x.g))}: ${x.pico} ao mesmo tempo (${x.nomes.map(n => esc(title(n))).join(', ')})</li>`).join('')}</ul></div>`;
   if (!ls.length) return h + (temBusca() ? vazio('Ninguém com esse nome de férias neste mês', 'Troque o mês ou apague a busca.') : vazio('Ninguém de férias neste mês', 'Troque o mês ou a área, ou planeje em Pendências.'));
   const cel = isMobile();
-  const etq = l => etiqueta(l.etapa.t, l.etapa.s);
+  const etq = l => etiqueta(l.etapa.t, l.etapa.s) + (l.etapa.k === 'pendente' && edita() ? ` <button type="button" class="btn sm" data-act="fpAprovar" data-id="${esc(l.f.id)}">Aprovar</button>` : '');
   const ab = l => `<button type="button" class="btn ghost link" data-act="fpAbrir" data-id="${esc(l.f.id)}">${periodoTxt(l)}</button>`;
   const colunas = cel ? [{ t: 'Colaborador' }, { t: 'Etapa' }] : [{ t: 'Colaborador' }, { t: 'Área · turma' }, { t: 'Período' }, { t: 'Retorno' }, { t: 'Aviso (30 dias)' }, { t: 'Substituto' }, { t: 'Etapa' }];
   const linhas = ls.map(l => (cel
     ? [`${linkFicha(l.p, l.f)}<div class="muted small">${esc(turmaTxt(l.g))}</div><div class="small">${ab(l)}</div>${avisoTxt(l) ? `<div class="muted small">Aviso: ${esc(avisoTxt(l))}</div>` : ''}${l.f.substituto ? `<div class="muted small">Substituto: ${esc(l.f.substituto)}</div>` : ''}`, etq(l)]
     : [linkFicha(l.p, l.f), esc(turmaTxt(l.g)), ab(l), l.f.retorno ? ddmm(l.f.retorno) : '—', esc(avisoTxt(l)) || '—', l.f.substituto ? esc(l.f.substituto) : (l.f.inicio && !['gozada'].includes(l.etapa.k) ? '<span class="p-falta">sem substituto</span>' : '—'), etq(l)]));
-  return `${h}<p class="muted small m0">${ls.length} ${ls.length === 1 ? 'período' : 'períodos'} em ${esc(nomeMes(mes))}. Toque no período para mudar datas, aviso ou substituto.</p>${tabela(colunas, linhas, { rotulo: 'Férias de ' + nomeMes(mes) })}`;
+  return `${h}${calendarioMes(mes, ls)}<h3 class="p-t3 m0">Lista do mês</h3><p class="muted small m0">${ls.length} ${ls.length === 1 ? 'período' : 'períodos'} em ${esc(nomeMes(mes))}. Toque no período para mudar datas, aviso, substituto ou situação; no nome, para ver o histórico de férias da pessoa.</p>${tabela(colunas, linhas, { rotulo: 'Férias de ' + nomeMes(mes) })}`;
 }
 
 // ---- Plano do ano (2026-12-01: calendário; 2026-12-22: mais fácil de ler) ----
@@ -124,7 +134,7 @@ function vAno() {
   const mes0 = TODAY.slice(0, 7);
   const ini = segundaDe(mes0 + '-01'); const fimSem = somarDias(ini, NSEM * 7 - 1); const total = diasEntre(ini, fimSem) + 1;
   const fimMes = fimDoMes(somarMeses(mes0, 11)); const fimJan = fimMes > fimSem ? fimMes : fimSem;
-  const fer = ferias().filter(f => daArea(c.grupoDe(c.achar(f), f)) && doNome(c.achar(f), f));
+  const fer = ferias().filter(f => daArea(c.grupoDe(c.achar(f), f)) && doNome(c.achar(f), f) && doStatus(etapaFerias(f, TODAY)));
   const perTudo = periodosDaJanela({ ferias: fer, ini, fim: fimJan, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY });
   // As contas (quadro, números e lista do quadrinho) valem de hoje em diante: férias já gozadas não entram.
   const perConta = perTudo.filter(x => x.fim >= TODAY).map(x => (x.ini < TODAY ? { ...x, ini: TODAY } : x));
@@ -189,7 +199,7 @@ function vAno() {
   const barra = x => { const l = diasEntre(ini, x.ini) / total * 100; const w = Math.max(0.6, (diasEntre(x.ini, x.fim) + 1) / total * 100); const conf = conflitoDe(x);
     return `<button type="button" class="fpc-b et-${esc(x.etapa.k)}${conf ? ' conf' : ''}" style="left:${l}%;width:${w}%" data-act="fpAbrir" data-id="${esc(x.f.id)}" title="${esc(nomePessoa(x.p, x.f))}: ${ddmm(x.f.inicio)} a ${ddmm(x.termino)} · ${esc(x.etapa.t)}${conf ? ' · turma acima do máximo' : ''}" aria-label="${esc(nomePessoa(x.p, x.f))}: férias de ${ddmm(x.f.inicio)} a ${ddmm(x.termino)}, ${esc(x.etapa.t)}"></button>`; };
   h += `<section class="fpc-sec" aria-label="Calendário de férias"><h3 class="p-t3 m0">Calendário por pessoa</h3>
-    <p class="fpc-leg muted small m0"><i class="et-marcada"></i>Marcada <i class="et-avisada"></i>Aviso entregue <i class="et-gozo"></i>Em gozo <i class="et-gozada"></i>Gozada <i class="conf"></i>Turma acima do máximo · toque na barra para mudar as datas</p>
+    ${legendaStatus()}<p class="muted small m0">Borda vermelha = turma acima do máximo · toque na barra para mudar as datas</p>
     ${nGoz ? `<p class="m0"><button type="button" class="btn sm ghost" data-act="fpAnoGoz" aria-pressed="${verGoz}">${verGoz ? `Esconder as já gozadas (${nGoz})` : `Mostrar também as já gozadas (${nGoz})`}</button></p>` : ''}
     <div class="fpc-rol"><div class="fpc-in">${regua}`;
   for (const [a, ps] of grupos) {
@@ -221,8 +231,127 @@ acoes.fpProgramar = () => {
     });
 };
 
+// ---- Legenda das cores do status (a mesma no calendário do mês, no plano do ano e no histórico da pessoa) ----
+const legendaStatus = () => `<p class="fpc-leg muted small m0" aria-label="Cores das férias">${STATUS_FERIAS.filter(([k]) => k !== 'planejada').map(([k, t]) => `<i class="et-${k}"></i>${esc(t)}`).join(' ')}</p>`;
+
+// ---- Calendário do mês (29/12/2026): uma linha por pessoa, um quadrinho por dia, na cor do status ----
+// Embaixo, quantas pessoas estão de férias em cada dia (o dia mais cheio em destaque).
+const DSEM = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+function calendarioMes(mes, ls) {
+  const fim = fimDoMes(mes); const nd = +fim.slice(8, 10);
+  const dias = []; for (let i = 1; i <= nd; i++) dias.push(`${mes}-${String(i).padStart(2, '0')}`);
+  const comData = ls.filter(l => l.f.inicio);
+  if (!comData.length) return '';
+  const porPessoa = new Map();
+  for (const l of comData) { const k = (l.p && l.p.mat) || l.f.mat || l.f.nome; if (!porPessoa.has(k)) porPessoa.set(k, { l, ps: [] }); porPessoa.get(k).ps.push(l); }
+  const grupos = new Map();
+  for (const v of porPessoa.values()) { const a = v.l.g.areaNome || 'Sem área'; if (!grupos.has(a)) grupos.set(a, []); grupos.get(a).push(v); }
+  const noDia = dias.map(d => new Set(comData.filter(l => l.f.inicio <= d && (l.termino || l.f.inicio) >= d).map(l => (l.p && l.p.mat) || l.f.mat || l.f.nome)).size);
+  const maior = Math.max(0, ...noDia);
+  const wd = d => new Date(d + 'T12:00:00').getDay();
+  const cab = `<div class="fpm-l fpm-cab" aria-hidden="true"><span class="fpm-n">Colaborador</span>${dias.map(d => `<span class="fpm-d${[0, 6].includes(wd(d)) ? ' fds' : ''}${d === TODAY ? ' hoje' : ''}"><b>${+d.slice(8)}</b><small>${DSEM[wd(d)]}</small></span>`).join('')}</div>`;
+  let corpo = '';
+  for (const [a, vs] of [...grupos.entries()].sort((x, y) => x[0].localeCompare(y[0]))) {
+    corpo += `<p class="fpm-area">${esc(a)} <span>${vs.length}</span></p>`;
+    for (const { l, ps } of vs.sort((x, y) => nomePessoa(x.l.p, x.l.f).localeCompare(nomePessoa(y.l.p, y.l.f)))) {
+      const cel = dias.map(d => { const x = ps.find(q => q.f.inicio <= d && (q.termino || q.f.inicio) >= d);
+        return x ? `<button type="button" class="fpm-c et-${esc(x.etapa.k)}${[0, 6].includes(wd(d)) ? ' fds' : ''}" data-act="fpAbrir" data-id="${esc(x.f.id)}" title="${esc(nomePessoa(l.p, l.f))} · ${ddmm(d)} · ${esc(x.etapa.t)}" aria-label="${esc(nomePessoa(l.p, l.f))}, ${ddmm(d)}, ${esc(x.etapa.t)}"></button>` : `<span class="fpm-c${[0, 6].includes(wd(d)) ? ' fds' : ''}${d === TODAY ? ' hoje' : ''}"></span>`; }).join('');
+      corpo += `<div class="fpm-l"><span class="fpm-n" title="${esc(nomePessoa(l.p, l.f))}${l.g.turma ? ' · turma ' + esc(l.g.turma) : ''}">${l.p ? `<button type="button" class="btn ghost link" data-act="fpPessoa" data-mat="${esc(l.p.mat)}">${esc(nomePessoa(l.p, l.f))}</button>` : esc(nomePessoa(l.p, l.f))}${l.g.turma ? `<small> · ${esc(l.g.turma)}</small>` : ''}</span>${cel}</div>`;
+    }
+  }
+  const tot = `<div class="fpm-l fpm-tot"><span class="fpm-n">De férias no dia</span>${noDia.map(n => `<span class="fpm-d${n && n === maior ? ' pico' : ''}">${n || ''}</span>`).join('')}</div>`;
+  return `<section class="fpc-sec" aria-label="Calendário de férias do mês"><h3 class="p-t3 m0">Calendário de ${esc(nomeMes(mes))}</h3>${legendaStatus()}
+    <div class="fpc-rol"><div class="fpm" style="--nd:${nd}">${cab}${corpo}${tot}</div></div>
+    <p class="muted small m0">Dia mais cheio: <b>${maior}</b> ${maior === 1 ? 'pessoa' : 'pessoas'} de férias ao mesmo tempo. Toque no quadrinho para abrir o período.</p></section>`;
+}
+
+// ---- Disponibilidade do efetivo (29/12/2026): turma × semana, de hoje até 16 semanas ----
+// Quadro = pessoas ativas da área e turma (pela ficha); disponíveis = quadro menos o pico de férias da semana.
+// Vermelho = abaixo do mínimo disponível ou turma acima do máximo de férias ao mesmo tempo. Só férias (as folgas da
+// escala e os afastamentos ficam na Gestão › Efetivo e escala › Calendário do mês, que mostra dia a dia).
+const NSEM_DISP = 16;
+let DISP = null;
+function vDisp() {
+  const c = ctx(); const ini0 = segundaDe(TODAY); const fimJ = somarDias(ini0, NSEM_DISP * 7 - 1);
+  const chave = x => String((x.p && x.p.mat) || x.f.mat || normNome(x.f.nome || ''));
+  const pessoas = c.L.filter(p => (!p.dem || p.dem > TODAY)).map(p => ({ chave: String(p.mat || normNome(p.nome)), g: c.grupoDe(p), adm: p.adm || '', dem: p.dem || '' })).filter(p => daArea(p.g));
+  const per = periodosDaJanela({ ferias: ferias(), ini: ini0, fim: fimJ, achar: c.achar, grupoDe: c.grupoDe, hoje: TODAY }).map(x => ({ ...x, chave: chave(x) }));
+  const r = disponibilidade({ pessoas, periodos: per, ini0, nSem: NSEM_DISP, max: maxTurma(), minPct: minDisp() });
+  DISP = r;
+  const cel = isMobile();
+  const todas = r.linhas.flatMap(l => l.cel);
+  const pior = todas.filter(x => x.quadro).reduce((a, x) => (!a || x.pct < a.pct ? x : a), null);
+  const semAlerta = new Set(r.linhas.flatMap(l => l.cel.filter(x => x.acimaMax || x.baixo).map(x => x.ini))).size;
+  const turmasAlerta = r.linhas.filter(l => l.alertas).length;
+  let h = `<div class="row-between fp-anotopo"><p class="muted small m0">De ${ddmm(ini0)} a ${ddmm(fimJ)} (${NSEM_DISP} semanas), por área e turma${F.fa || F.un || F.tu ? ' · com os filtros acima' : ''}.</p>${edita() ? '<button type="button" class="btn sm ghost" data-act="fpMinDisp">Mínimo disponível: ' + minDisp() + '%</button>' : `<span class="muted small">Mínimo disponível: ${minDisp()}%</span>`}</div>`;
+  h += indicadores([
+    { rotulo: 'Turmas acompanhadas', valor: String(r.linhas.length) },
+    { rotulo: 'Turmas com alerta', valor: String(turmasAlerta), situacao: turmasAlerta ? 'critico' : 'ok' },
+    { rotulo: 'Semanas com alerta', valor: String(semAlerta), situacao: semAlerta ? 'atencao' : 'ok' },
+    { rotulo: 'Pior semana', valor: pior && pior.pico ? `${ddmm(pior.ini)} · ${pior.pct}%` : '—', situacao: pior && pior.pct < minDisp() ? 'critico' : '' }]);
+  if (!r.linhas.length) return h + vazio('Ninguém nos filtros escolhidos', 'Troque a unidade, a área ou a turma.');
+  const alertas = r.linhas.flatMap(l => l.cel.filter(x => x.acimaMax || x.baixo).map(x => ({ l, x })));
+  if (alertas.length) h += `<div class="aviso fpc-resolver"><b>Conflitos de programação</b> (turma com menos de ${minDisp()}% disponível ou mais de ${maxTurma()} de férias ao mesmo tempo)<ul class="m0">${alertas.slice(0, 8).map(({ l, x }) => `<li><button type="button" class="btn ghost link" data-act="fpDispCel" data-k="${esc(l.k)}" data-i="${r.semanas.findIndex(w => w.ini === x.ini)}">Semana de ${ddmm(x.ini)} · ${esc(turmaTxt(l.g) || 'Sem turma')}</button>: ${x.disp} de ${x.quadro} disponíveis no pior dia (${x.pct}%), ${x.pico} de férias</li>`).join('')}</ul>${alertas.length > 8 ? `<p class="muted small m0">E mais ${alertas.length - 8}.</p>` : ''}</div>`;
+  const tom = x => (!x.quadro ? 'vz' : x.acimaMax || x.baixo ? 'bad' : x.pico ? 'meio' : 'ok');
+  const celula = (l, x, i) => `<button type="button" class="fpd-c ${tom(x)}" data-act="fpDispCel" data-k="${esc(l.k)}" data-i="${i}" title="Semana de ${ddmm(x.ini)}: ${x.disp} de ${x.quadro} disponíveis no pior dia (${x.pct}%) · ${x.pico} de férias" aria-label="Semana de ${ddmm(x.ini)}, ${esc(turmaTxt(l.g))}: ${x.disp} de ${x.quadro} disponíveis">${x.quadro ? (cel ? `${x.pct}` : `${x.disp}/${x.quadro}`) : ''}</button>`;
+  const cab = `<div class="fpd-l fpd-cab" aria-hidden="true"><span class="fpd-n">Área · turma</span>${r.semanas.map(w => `<span>${ddmm(w.ini)}</span>`).join('')}</div>`;
+  let area = '', corpo = '';
+  for (const l of r.linhas) {
+    if (l.g.areaNome !== area) { area = l.g.areaNome; corpo += `<p class="fpm-area">${esc(area || 'Sem área')}</p>`; }
+    corpo += `<div class="fpd-l"><span class="fpd-n">${esc(l.g.turma ? (l.g.turma === 'ADM' ? 'Administrativo' : 'Turma ' + l.g.turma) : 'Sem turma na ficha')} <small>${l.quadro}</small></span>${l.cel.map((x, i) => celula(l, x, i)).join('')}</div>`;
+  }
+  h += `<section class="fpc-sec" aria-label="Disponibilidade por semana"><h3 class="p-t3 m0">Disponíveis no pior dia de cada semana</h3>
+    <p class="fpc-leg muted small m0"><i class="fpd-ok"></i>Todos disponíveis <i class="fpd-meio"></i>Com férias, dentro do limite <i class="fpd-bad"></i>Conflito: abaixo do mínimo ou acima do máximo · ${cel ? 'número = % disponível' : 'disponíveis / quadro da turma'} · toque para ver quem sai</p>
+    <div class="fpc-rol"><div class="fpd" style="--ns:${NSEM_DISP}">${cab}${corpo}</div></div></section>`;
+  return h;
+}
+acoes.fpDispCel = (t, d) => {
+  const l = DISP && DISP.linhas.find(x => x.k === d.k); const x = l && l.cel[+d.i]; if (!x) return;
+  const opts = x.lista.map(q => ({ t: nomePessoa(q.p, q.f), d: `${ddmm(q.f.inicio)} a ${ddmm(q.termino)} · ${q.etapa.t}`, id: q.f.id, mat: q.p && q.p.mat }));
+  if (!opts.length) opts.push({ t: 'Ninguém de férias nesta semana', d: 'Toda a turma disponível (fora folgas e afastamentos).', larga: true, nada: true });
+  sheet(`Semana de ${ddmm(x.ini)} a ${ddmm(x.fim)}`, `${esc(turmaTxt(l.g) || 'Sem turma')} · quadro ${x.quadro} · ${x.disp} disponíveis no pior dia (${ddmm(x.dia)}) · ${x.pct}%${x.acimaMax ? ` · <b class="fpc-alerta">acima do máximo de ${maxTurma()}</b>` : ''}${x.baixo ? ` · <b class="fpc-alerta">abaixo de ${minDisp()}%</b>` : ''}`, opts, o => { if (o.nada) return; if (edita() || !o.mat) return acoes.fpAbrir(null, { id: o.id }); acoes.fpPessoa(null, { mat: o.mat }); }, { fechar: 'Fechar' });
+};
+acoes.fpMinDisp = () => {
+  if (!edita()) return;
+  formSheet('Mínimo disponível por turma', 'Abaixo disso a semana aparece como conflito na Disponibilidade', `<label class="sel"><span>Mínimo da turma disponível (%)</span><input class="in" type="number" id="fpMinN" min="1" max="100" value="${minDisp()}"></label><p class="muted small m0">Conta só as férias: ${minDisp()}% quer dizer que, numa turma de 10, pelo menos ${Math.ceil(10 * minDisp() / 100)} ficam trabalhando.</p>`, 'Salvar', async () => {
+    const n = Math.round(+$('fpMinN').value); if (!(n >= 1 && n <= 100)) throw new Error('Informe um número de 1 a 100.');
+    await DB.feriasRegrasSalvar({ minDisp: n }); DB.log(`RH: mínimo disponível nas férias mudou para ${n}%`, 'rh'); toast('Mínimo salvo'); render();
+  });
+};
+
+// ---- Aprovar (RH Administrativo e administrador): registra quem aprovou e entra no histórico ----
+acoes.fpAprovar = async (t, d) => {
+  if (!edita()) return;
+  const f = ferias().find(x => x.id === d.id); if (!f || !f.inicio) return;
+  const nome = String((ME && (ME.nome || ME.login)) || ''); const em = new Date().toISOString();
+  try {
+    await DB.feriasSalvar(f.id, { st: 'aprovada', apNome: nome, apEm: em, hist: comHistorico(f.hist, { em, por: nome, t: 'Aprovou' }) });
+    DB.log(`RH: aprovou as férias de ${title(f.nome)} de ${ddmm(f.inicio)} a ${ddmm(f.termino)}`, 'rh'); toast('Férias aprovadas'); render();
+  } catch (e) { toast('Não foi possível aprovar: ' + (e.message || e)); }
+};
+
+// ---- Histórico de férias da pessoa (todos os períodos, com o status e as alterações de cada um) ----
+acoes.fpPessoa = (t, d) => {
+  const c = ctx(); const p = c.L.find(x => String(x.mat) === String(d.mat)); if (!p) return;
+  const fs = c.feriasDe(p).slice().sort((a, b) => String(b.inicio || b.mesPlanejado || '').localeCompare(String(a.inicio || a.mesPlanejado || '')));
+  const aq = resumoSaldo(saldoFerias(p.adm || '', fs, TODAY));
+  const linhas = fs.map(f => { const e = etapaFerias(f, TODAY); const h = Array.isArray(f.hist) ? f.hist : [];
+    return `<li class="fp-pl"><div class="row-between"><button type="button" class="btn ghost link" data-act="fpAbrir" data-id="${esc(f.id)}">${f.inicio ? `${dBR(f.inicio)} a ${dBR(f.termino)} · ${f.dias || ''} dias` : `Planejada${f.mesPlanejado ? ' para ' + esc(nomeMes(f.mesPlanejado)) : ''}`}</button>${etiqueta(e.t, e.s)}</div>
+      ${f.apNome && e.k !== 'pendente' && f.inicio ? `<div class="muted small">Aprovada por ${esc(title(f.apNome))}${f.apEm ? ' em ' + dBR(String(f.apEm).slice(0, 10)) : ''}</div>` : ''}
+      ${h.length ? `<ul class="fp-hist">${h.slice().reverse().map(x => `<li><b>${esc(dBR(String(x.em || '').slice(0, 10)))}</b> ${esc(x.t || '')}${x.por ? ` <span class="muted">· ${esc(title(x.por))}</span>` : ''}</li>`).join('')}</ul>` : '<div class="muted small">Sem alterações registradas (lançada antes de 29/12/2026 ou pela importação).</div>'}</li>`; }).join('');
+  const g = c.grupoDe(p);
+  formSheet(`Férias de ${title(p.nome)}`, `${esc(turmaTxt(g))} · matrícula ${esc(p.mat)}${p.adm ? ' · admissão ' + dBR(p.adm) : ''}${p.adm ? ` · saldo ${aq.saldo} dia${aq.saldo === 1 ? '' : 's'}` : ''}`,
+    `${fs.length ? `${legendaStatus()}<ul class="fp-pls">${linhas}</ul>` : '<p class="muted m0">Nenhum período de férias lançado.</p>'}${edita() ? `<p class="m0"><button type="button" class="btn sm" data-act="fpPlanejar" data-mat="${esc(p.mat)}">${I.plus} Programar férias</button></p>` : ''}`,
+    'Abrir a ficha', async () => { setTimeout(() => acoes.fpFicha(null, { mat: p.mat }), 0); }, { cancelarTxt: 'Fechar' });
+  // A janela não deixa o clique chegar às ações da tela: liga os botões daqui (abrir o período, programar).
+  document.querySelectorAll('#layer [data-act="fpAbrir"], #layer [data-act="fpPlanejar"]').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault(); const ds = /** @type {HTMLElement} */ (b).dataset; const L = $('layer'); if (L) L.innerHTML = '';
+    if (ds.act === 'fpAbrir') acoes.fpAbrir(null, { id: ds.id }); else acoes.fpPlanejar(null, { mat: ds.mat });
+  }));
+};
+
 // ---- Pendências ----
-const ACAO = { vencido: 'Planejar', lim30: 'Planejar', lim60: 'Planejar', lim90: 'Planejar', depoisLimite: 'Abrir', aviso: 'Registrar aviso', semSub: 'Definir', conflito: 'Ver o mês' };
+const ACAO = { aprovar: 'Aprovar', vencido: 'Planejar', lim30: 'Planejar', lim60: 'Planejar', lim90: 'Planejar', depoisLimite: 'Abrir', aviso: 'Registrar aviso', semSub: 'Definir', conflito: 'Ver o mês' };
 // ---- Saldo e vencimento (17/12/2026): aquisitivo, concessivo e saldo de cada um, pela admissão da ficha ----
 const TOM_SALDO = { vencido: 'critico', logo: 'atencao', gozar: 'info', aquisicao: 'neutro', quitado: 'ok' };
 const ORD_SALDO = ['vencido', 'logo', 'gozar', 'aquisicao', 'quitado'];
@@ -257,6 +386,7 @@ function vPend(P) {
   const botao = x => {
     if (x.tipo === 'conflito') return `<button type="button" class="btn sm" data-act="fpIrMes" data-m="${x.mes}">${ACAO.conflito}</button>`;
     if (!edita()) return x.f ? `<button type="button" class="btn sm ghost" data-act="fpAbrir" data-id="${esc(x.f.id)}">Ver</button>` : '';
+    if (x.f && x.tipo === 'aprovar') return `<button type="button" class="btn sm pri" data-act="fpAprovar" data-id="${esc(x.f.id)}">Aprovar</button> <button type="button" class="btn sm ghost" data-act="fpAbrir" data-id="${esc(x.f.id)}">Ver</button>`;
     if (x.f) return `<button type="button" class="btn sm" data-act="fpAbrir" data-id="${esc(x.f.id)}">${ACAO[x.tipo]}</button>`;
     if (x.plan) return `<button type="button" class="btn sm" data-act="fpAbrir" data-id="${esc(x.plan.id)}">Marcar as datas</button>`;
     return x.p ? `<button type="button" class="btn sm" data-act="fpPlanejar" data-mat="${esc(x.p.mat)}">${ACAO[x.tipo]}</button>` : '';
@@ -350,7 +480,7 @@ document.addEventListener('input', e => {
   F.q = e.target.value; clearTimeout(window._fpq);
   window._fpq = setTimeout(() => { const pos = e.target.selectionStart; render(); const n = $('fpQ'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 250);
 });
-document.addEventListener('change', e => { if (e.target.id === 'fpFa') { F.fa = e.target.value; render(); } if (e.target.id === 'fpUn') { F.un = e.target.value; F.fa = ''; render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'fpFa') { F.fa = e.target.value; F.tu = ''; render(); } if (e.target.id === 'fpUn') { F.un = e.target.value; F.fa = ''; F.tu = ''; render(); } if (e.target.id === 'fpTu') { F.tu = e.target.value; render(); } if (e.target.id === 'fpSt') { F.st = e.target.value; render(); } });
 
 // Lista completa dos períodos (era o "Exportar férias" de RH › Colaboradores; ficou só aqui em 08/12/2026).
 acoes.fpExpTodos = () => carregarModulo('AD').then(m => { if (m) m.exportarFerias(); });

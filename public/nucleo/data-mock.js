@@ -5,11 +5,13 @@ import { legadoDoAcesso, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, 
 import { prepararImportacao, juntarFolha } from '../contas/planilhas-adm.js';
 import { codLider, matsPorNome, matDaPessoa, pontoParaMedicao } from '../contas/ponto.js';
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
+import { comHistorico } from '../contas/aprovacao.js';
 import { veRegSeg, fotosDoReg } from '../contas/segcalc.js';
 import { idBusca as idBuscaCS, chaveBusca as chaveBuscaCS, sha256Hex } from '../contas/cartao-seg.js';
 import { TIPOS_INSP, notaInsp } from '../contas/inspecoes.js';
 import { veU as veSesU, CHECK_PADRAO, conformidade, origemDe, novaAcao, listaItens, PERGUNTAS_DCP } from '../contas/sesmt.js';
 import { aplicarCampos } from '../contas/limpeza.js';
+import { mudancasFichas, mudancasFerias, mudancasDP } from '../contas/colab-rh.js';
 import { mapaFeriados, aplicarNaSemana } from '../contas/feriados.js';
 import { incrementosFt, cfgFotos, metaFoto, refCel } from '../contas/fotos.js';
 import { shaDe } from '../ui/fotos.js';
@@ -332,6 +334,9 @@ function puExemplos() {
   if (fr[0] && ops[0]) l.push({ id: 'pu1', eq: fr[0].id, tipo: fr[0].tipo, modelo: 'FO-RED-001', op: ops[0].nome, cra: ids[0], data: h, hora: '06:12', turno: 'Turno', chave: true, horim: 1520.5, litros: 40, r: { ...tudo('C'), 22: 'X' }, nc: {}, st: 'ok', nf: 0, minis: [], fn: [], porNome: 'Pré-uso Pátio (exemplo)', em: Date.now() - 3 * 36e5, visto: null, trat: {}, parada: null });
   if (fr[1] && ops[1]) { const m = fotoExemplo('PNEU', '#8a5a2b', 180, 240, 0.6); puFotosMock.set('pf1', { id: 'pf1', pid: 'pu2', ordem: 0, n: 7, dados: fotoExemplo('PNEU', '#8a5a2b', 640, 860, 0.7) }); l.push({ id: 'pu2', eq: fr[1].id, tipo: fr[1].tipo, modelo: 'FO-RED-001', op: ops[1].nome, cra: ids[1], data: h, hora: '06:25', turno: 'Turno', chave: true, horim: 980, litros: null, r: { ...tudo('C'), 7: 'N', 20: 'N' }, nc: { 7: 'Pneu dianteiro esquerdo com corte lateral', 20: 'Porta amassada' }, st: 'reprovado', nf: 1, minis: [m], fn: [7], porNome: 'Pré-uso Pátio (exemplo)', em: Date.now() - 2.5 * 36e5, visto: null, trat: {}, parada: null }); }
   if (fr[2] && ops[2]) l.push({ id: 'pu3', eq: fr[2].id, tipo: fr[2].tipo, modelo: 'FO-RED-001', op: ops[2].nome, cra: ids[2], data: h, hora: '07:40', turno: 'ADM', chave: true, horim: null, litros: null, r: { ...tudo('C'), 17: 'N' }, nc: { 17: 'Pede lubrificação' }, st: 'ressalva', nf: 0, minis: [], fn: [], porNome: 'Pré-uso Pátio (exemplo)', em: Date.now() - 1.5 * 36e5, visto: null, trat: {}, parada: null });
+  // 29/12: um tratamento em andamento e um checklist de 3 dias atrás com não conformidade aberta (prazo vencido).
+  const p3 = l.find(p => p.id === 'pu3'); if (p3) p3.trat = { 17: { st: 'andamento', acao: 'Lubrificar conforme o plano', resp: 'Manutenção', prazo: h, obs: '', por: 'demo', nome: 'Supervisor (exemplo)', em: Date.now() - 36e5, hist: [{ st: 'andamento', acao: 'Lubrificar conforme o plano', resp: 'Manutenção', prazo: h, obs: '', nome: 'Supervisor (exemplo)', em: Date.now() - 36e5 }] } };
+  if (fr[1] && ops[1]) { const d3 = new Date(Date.now() - 3 * 864e5); const z = n => String(n).padStart(2, '0'); l.push({ id: 'pu4', eq: fr[1].id, tipo: fr[1].tipo, modelo: 'FO-RED-001', op: ops[1].nome, cra: ids[1], data: `${d3.getFullYear()}-${z(d3.getMonth() + 1)}-${z(d3.getDate())}`, hora: '06:05', turno: 'Turno', chave: true, horim: 950, litros: null, r: { ...tudo('C'), 15: 'N' }, nc: { 15: 'Diesel na reserva' }, obs: 'Barulho ao ligar', st: 'ressalva', nf: 0, minis: [], fn: [], porNome: 'Pré-uso Pátio (exemplo)', em: Date.now() - 3 * 864e5, visto: null, trat: {}, parada: null }); }
   cache.preuso = { loaded: true, d: Object.fromEntries(l.map(p => [p.id, p])) };
 }
 export function puWatch() { puExemplos(); }
@@ -523,7 +528,7 @@ export async function setMov(key, val, k = cur) { const m = key.split('|')[1].sl
 export async function setSitExtra(campo, key, val, k = cur) { const m = key.split('|')[1].slice(0, 7); const x = (S[k].sitExtra[m] ||= { cob: {}, he: {} }); const o = (x[campo] ||= {}); if (val) o[key] = val; else delete o[key]; changed(); }
 export async function setAprov(docId, area, mes, itens) {
   const em = new Date().toISOString(); const a = (S[cur].aprov[docId] ||= {});
-  for (const [k, x] of Object.entries(itens)) a[k] = { ...x, por: me.uid, nome: me.nome, em };
+  for (const [k, x] of Object.entries(itens)) a[k] = comHistorico({ ...x, por: me.uid, nome: me.nome, em }, a[k]);
   changed();
 }
 export async function setValFotos(docId, area, mes, chaves, desfazer = false, extra = null) {
@@ -609,7 +614,10 @@ export async function usoLer(meses) {
   const ex = { a: { apontar: 412, esdia: 260, prog: 133, aprovar: 98, painel: 61, oms: 40, sganom: 35, afreq: 22, ivisao: 18, cfgeral: 9 }, p: { apontar: 18, esdia: 14, prog: 6, aprovar: 5, painel: 7, oms: 4, sganom: 6, afreq: 2, ivisao: 5, cfgeral: 1 } };
   return Object.fromEntries(meses.map((m, i) => [m, i ? { a: Object.fromEntries(Object.entries(ex.a).map(([k, n]) => [k, Math.round(n * 0.8)])), p: ex.p } : ex]));
 }
-export async function historicoLer(n = 500) { const ms = modsHistorico(me); return cache.log.filter(x => ehAdminU(me) || ms.includes(x.mod)).slice(0, n).map(x => ({ ...x, at: x.at instanceof Date ? x.at : new Date(x.at) })); }
+export async function historicoLer(n = 500, p = {}) {
+  const ms = modsHistorico(me); const dia = d => { const x = d instanceof Date ? d : new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  return cache.log.filter(x => (ehAdminU(me) || ms.includes(x.mod)) && (!p.de || dia(x.at) >= p.de) && (!p.ate || dia(x.at) <= p.ate)).slice(0, n).map(x => ({ ...x, at: x.at instanceof Date ? x.at : new Date(x.at) }));
+}
 // LGPD: quem abriu a ficha de quem (no ?demo fica só na memória). Igual ao data.js: uma linha por usuário, pessoa, ficha e dia.
 const acessosMock = new Map();
 export function acessoFicha(mat, pessoa, ficha) {
@@ -622,7 +630,7 @@ export async function acessosFichaDe(mat) { return [...acessosMock.values()].fil
 const dpMock = new Map([['1001', { id: '1001', mat: '1001', cpf: '52998224725', end: 'Rua Exemplo, 100 - Centro', tel: '27 90000-0000', rotaOn: 'ROTA 01' }]]);
 export async function dpLer(mat) { const d = dpMock.get(String(mat)); return d ? { ...d } : null; }
 export async function dpLerTodos() { return [...dpMock.values()].map(d => ({ ...d })); }
-export function dpSalvar(mat, d) { dpMock.set(String(mat), { id: String(mat), mat: String(mat), cpf: d.cpf || null, end: d.end || null, tel: d.tel || null, rotaOn: d.rotaOn || null }); return Promise.resolve(); }
+export function dpSalvar(mat, d, antes) { if (antes !== undefined) fichaHistMock(null, null, 'RH › Dados pessoais', null, '', [{ mat: String(mat), pessoa: '', mud: mudancasDP(antes, d) }]); dpMock.set(String(mat), { id: String(mat), mat: String(mat), cpf: d.cpf || null, end: d.end || null, tel: d.tel || null, rotaOn: d.rotaOn || null }); return Promise.resolve(); }
 export async function dpImportar(itens, arc) {
   for (const x of itens) dpSalvar(x.mat, x.dados);
   if (arc && arc.length) { const m = new Map(arc.map(a => [String(a.mat), a.para])); cache.g.colabs = (cache.g.colabs || []).map(c => (m.has(String(c.mat)) ? { ...c, matArc: m.get(String(c.mat)) } : c)); gch(); }
@@ -859,11 +867,30 @@ async function seniorExemplo() {
   } catch (e) { cache.g.senior = null; }
 }
 export async function gImportarOcorrencias(lista) { cache.g.ocorr = [...cache.g.ocorr, ...lista.map(o => ({ assinadoEm: null, testemunha: '', ...o, id: gid(), metodo: o.status === 'pendente' ? null : 'importado', assinaturaId: null }))]; gch(); }
-export async function gSalvarColabs(itens) { cache.g.colabs = itens; gch(); }
-export async function rhSalvarFicha(n) { const l = (cache.g.colabs || []).slice(); const i = l.findIndex(c => String(c.mat) === String(n.mat)); if (i >= 0) l[i] = n; else l.push(n); cache.g.colabs = l.sort((x, y) => String(x.nome).localeCompare(String(y.nome))); gch(); }
+// Histórico das fichas (linha do tempo): o mesmo cálculo do banco (contas/colab-rh.js › mudancasFichas), em memória.
+const fhMock = [];
+function fichaHistMock(antes, depois, ori, extra, just, pronta) {
+  const l = pronta || mudancasFichas(antes, depois);
+  for (const [m, mud] of Object.entries(extra || {})) { if (!mud || !mud.length) continue; const x = l.find(y => y.mat === String(m)); if (x) x.mud = [...x.mud, ...mud.filter(a => !x.mud.some(b => b.c === a.c))]; else l.push({ mat: String(m), pessoa: '', mud }); }
+  for (const x of l) if (x.mat && x.mud.length) fhMock.push({ id: 'fh' + fhMock.length, at: new Date(), uid: me ? me.uid : '', nome: me ? me.nome : '', mat: String(x.mat), pessoa: x.pessoa, ori: ori || '', mud: x.mud, ...(just ? { just } : {}) });
+}
+// Exemplos para o ?demo: a 1ª ficha aberta ganha algumas alterações antigas (troca de função, de líder e de rota).
+function fhExemplos(mat) {
+  if (fhMock.some(x => x.ex)) return;
+  const d = n => { const x = new Date(); x.setDate(x.getDate() - n); x.setHours(9, 12, 0, 0); return x; };
+  fhMock.push({ id: 'fhx1', ex: true, at: d(40), nome: 'Administrador Demo', mat, ori: 'RH › Colaboradores', mud: [{ c: 'funcao', de: 'AJUDANTE', para: 'EXECUTANTE' }] });
+  fhMock.push({ id: 'fhx2', ex: true, at: d(21), nome: 'Assistente RH Demo', mat, ori: 'Troca de líder', mud: [{ c: 'lider', de: 'LÍDER ANTIGO', para: 'LÍDER NOVO' }] });
+  fhMock.push({ id: 'fhx3', ex: true, at: d(6), nome: 'Administrador Demo', mat, ori: 'Gestão › Efetivo', mud: [{ c: 'rota', de: 'ROTA 1', para: 'ROTA 2' }, { c: 'regime', de: 'ADMINISTRATIVO', para: 'TURNO' }] });
+}
+export async function fichaHistDe(mat) {
+  fhExemplos(String(mat)); // a 1ª ficha aberta na demonstração ganha os exemplos
+  return fhMock.filter(x => x.mat === String(mat)).sort((a, b) => b.at - a.at);
+}
+export async function gSalvarColabs(itens, op = {}) { fichaHistMock(op.antes || cache.g.colabs, itens, op.ori || 'Gestão › Efetivo', op.extra, op.just); cache.g.colabs = itens; gch(); }
+export async function rhSalvarFicha(n, _a, op = {}) { const l = (cache.g.colabs || []).slice(); const o = l.find(c => String(c.mat) === String(n.mat)); fichaHistMock(o ? [o] : [], [n], op.ori || 'RH › Colaboradores', op.extra, op.just); const i = l.findIndex(c => String(c.mat) === String(n.mat)); if (i >= 0) l[i] = n; else l.push(n); cache.g.colabs = l.sort((x, y) => String(x.nome).localeCompare(String(y.nome))); gch(); }
 // RH › Colaboradores (RH · Administrativo, formulário completo): na demonstração tudo já está na memória.
-export async function rhSalvarVarias(itens) { const m = new Map(itens.map(c => [String(c.mat), c])); cache.g.colabs = (cache.g.colabs || []).map(c => m.get(String(c.mat)) || c); gch(); }
-export async function rhExcluirFicha(mat) { cache.g.colabs = (cache.g.colabs || []).filter(c => String(c.mat) !== String(mat)); gch(); }
+export async function rhSalvarVarias(itens, op = {}) { const m = new Map(itens.map(c => [String(c.mat), c])); const an = (cache.g.colabs || []).filter(c => m.has(String(c.mat))); fichaHistMock(an, an.map(c => m.get(String(c.mat))), op.ori || 'RH › Colaboradores', op.extra, op.just); cache.g.colabs = (cache.g.colabs || []).map(c => m.get(String(c.mat)) || c); gch(); }
+export async function rhExcluirFicha(mat) { const o = (cache.g.colabs || []).find(c => String(c.mat) === String(mat)); if (o) fichaHistMock([o], [], 'RH › Colaboradores'); cache.g.colabs = (cache.g.colabs || []).filter(c => String(c.mat) !== String(mat)); gch(); }
 export const rhCompletoPronto = () => !!cache.adm.rhLoaded;
 export async function gSalvarConfig(patch) { cache.g.config = { ...cache.g.config, ...patch }; gch(); }
 export async function gAtualizarOcorrencia(id, patch) { cache.g.ocorr = cache.g.ocorr.map(o => (o.id === id ? { ...o, ...patch } : o)); gch(); }
@@ -954,7 +981,7 @@ export async function admSetJus(conj, comp, p, data, val) {
 export async function admSalvarComp(conj, comp, dados) { cache.adm.comps[conj + '|' + comp] = { ...(cache.adm.comps[conj + '|' + comp] || {}), ...dados, conj, competencia: comp }; admCh(); }
 export async function admSalvarGrupos(conj, comp, grupos) { cache.adm.comps[conj + '|' + comp].grupos = grupos; admCh(); }
 export async function feriasRegrasSalvar(r) { cache.adm.regras = { ...(cache.adm.regras || {}), ...r }; admCh(); }
-export async function feriasSalvar(id, dados) { const nid = id || 'fe' + Date.now().toString(36); const i = cache.adm.ferias.findIndex(f => f.id === nid); if (i >= 0) cache.adm.ferias[i] = { ...cache.adm.ferias[i], ...dados }; else cache.adm.ferias.push({ id: nid, ...dados }); cache.adm.ferias = [...cache.adm.ferias]; admCh(); return nid; }
+export async function feriasSalvar(id, dados) { const nid = id || 'fe' + Date.now().toString(36); const i = cache.adm.ferias.findIndex(f => f.id === nid); { const a = i >= 0 ? cache.adm.ferias[i] : null, d = { ...(a || {}), ...dados }; fichaHistMock(null, null, 'Férias', null, '', [{ mat: d.mat, pessoa: d.nome, mud: mudancasFerias(a, d) }]); } if (i >= 0) cache.adm.ferias[i] = { ...cache.adm.ferias[i], ...dados }; else cache.adm.ferias.push({ id: nid, ...dados }); cache.adm.ferias = [...cache.adm.ferias]; admCh(); return nid; }
 // Treinamentos de exemplo (Segurança): pessoas fictícias, com validades espalhadas em volta de hoje.
 cache.treinos = []; cache.tLoaded = false;
 function treinosExemplo() {
@@ -986,7 +1013,7 @@ export async function treinosImportar(itens) {
   changed();
 }
 export function treinosCarregar() { treinosExemplo(); }
-export function feriasExcluir(id) { cache.adm.ferias = cache.adm.ferias.filter(f => f.id !== id); admCh(); }
+export function feriasExcluir(id) { const a = cache.adm.ferias.find(f => f.id === id); if (a) fichaHistMock(null, null, 'Férias', null, '', [{ mat: a.mat, pessoa: a.nome, mud: mudancasFerias(a, null) }]); cache.adm.ferias = cache.adm.ferias.filter(f => f.id !== id); admCh(); }
 export async function admImportar({ comps, presenca, ferias, substituirFerias }) {
   for (const { un, ...c } of comps) { const id = c.conj + '|' + c.competencia; cache.adm.comps[id] = un ? juntarFolha(cache.adm.comps[id] || null, c, un, cache.adm.rh || []) : c; }
   let n = 0;
