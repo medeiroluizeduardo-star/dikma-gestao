@@ -1361,7 +1361,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['d', 'todos', 'gerado', 'hora', 'por', 'em']) && request.resource.data.d is map
         && request.resource.data.todos is string && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time;
     }
-    // ---- Pré-uso dos equipamentos (16/12/2026; contas/preuso.js, telas/preuso.js) ----
+    // ---- Pré-uso dos equipamentos (16/12/2026; contas/preuso.js, telas/preuso.js; tela em SESMT e Segurança desde 29/12) ----
+    // 29/12: observação geral (obs) no checklist; a tratativa de cada item ganhou situação, ação, responsável, prazo e
+    // histórico (o mapa trat continua só de quem trata: puTrata).
     // Faz o checklist: o celular de campo (perfil Pré-uso da Operação) e quem aponta na Operação. Lê: quem tem a Operação
     // ou a Segurança (consulta na interação). Depois de gravado, as respostas não mudam: só o visto, a tratativa de cada
     // item e a parada (esta, do supervisor para cima de Equipamentos). Crachá: o código é o id; ler um só = qualquer
@@ -1371,10 +1373,11 @@ service cloud.firestore {
     function puFaz() { return ativo() && (admin() || pEm('operacao') in ['preuso', 'lider', 'supervisor', 'coordenador', 'gestor']); }
     function puTrata() { return ativo() && (admin() || pEm('operacao') in ['lider', 'supervisor', 'coordenador', 'gestor'] || pEm('seguranca') in ['trata', 'gestor']); }
     function puOk(d) {
-      return d.keys().hasOnly(['eq', 'tipo', 'modelo', 'op', 'cra', 'data', 'hora', 'turno', 'chave', 'horim', 'litros', 'r', 'nc', 'st', 'nf', 'minis', 'fn', 'por', 'porNome', 'em', 'visto', 'trat', 'parada', 'atualizadoEm', 'atualizadoPor'])
+      return d.keys().hasOnly(['eq', 'tipo', 'modelo', 'op', 'cra', 'data', 'hora', 'turno', 'chave', 'horim', 'litros', 'r', 'nc', 'obs', 'st', 'nf', 'minis', 'fn', 'por', 'porNome', 'em', 'visto', 'trat', 'parada', 'atualizadoEm', 'atualizadoPor'])
         && d.eq is string && d.eq.size() > 0 && d.eq.size() <= 30 && d.op is string && d.op.size() > 0 && d.op.size() <= 120
         && d.data is string && d.data.size() == 10 && d.hora is string && d.hora.size() == 5 && d.st in ['ok', 'ressalva', 'reprovado']
         && d.r is map && d.r.size() <= 60 && d.nc is map && d.nc.size() <= 60 && d.minis is list && d.minis.size() <= 4 && d.nf is int && d.nf <= 4
+        && d.get('obs', '') is string && d.get('obs', '').size() <= 300
         && d.chave == true && d.por == request.auth.uid && d.visto == null && d.parada == null && d.trat.size() == 0;
     }
     match /preuso/{id} {

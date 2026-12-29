@@ -102,3 +102,48 @@ test('conferirExterno: pede nome, empresa, todas as respostas e a descrição do
   const ok = PU.conferirExterno({ eq: 'mp-01', nome: 'João', empresa: 'Arcelor', r: { ...r, 20: 'N' }, nc: { 20: 'pneu baixo' } });
   assert.equal(ok.ok, true); assert.equal(ok.item.eq, 'MP-01'); assert.equal(ok.item.orig, 'externo'); assert.equal(ok.item.st, 'ressalva'); assert.equal(ok.item.nnc, 1);
 });
+
+test('categorias (29/12): os 22 itens em 6 grupos, cada item num só', () => {
+  const g = PU.porCategoria(PU.MODELO_PADRAO); const ns = g.flatMap(c => c.itens.map(i => i.n)).sort((a, b) => a - b);
+  assert.deepEqual(ns, Array.from({ length: 22 }, (_, i) => i + 1)); assert.equal(g.length, 6);
+  // o modelo do tipo tira os itens que não existem e o grupo continua com o que sobra
+  const maq = PU.porCategoria(PU.modeloDoTipo('Retroescavadeira')).find(c => c.k === 'imp');
+  assert.deepEqual(maq.itens.map(i => i.n), [22]);
+  assert.equal(PU.nomeCategoria('frei'), 'Freios e controle');
+});
+
+test('observação geral vai junto no checklist (até 300 letras)', () => {
+  const r = PU.conferirChecklist({ r: tudo('C'), chave: true, turno: 'ADM', obs: '  cabine suja  ' });
+  assert.equal(r.ok, true); assert.equal(r.item.obs, 'cabine suja');
+  assert.equal('obs' in PU.conferirChecklist({ r: tudo('C'), chave: true, turno: 'ADM' }).item, false);
+});
+
+test('acompanhamento das não conformidades: aberta, em tratamento, concluída, prazo e histórico', () => {
+  const agora = new Date(2026, 11, 20, 12).getTime();
+  const l = [{ id: 'a', eq: 'MP-01', data: '2026-12-16', hora: '06:10', st: 'reprovado', nc: { 8: 'freio', 20: 'lataria' }, trat: { 20: { por: 'u', obs: 'antiga' } } },
+    { id: 'b', eq: 'RT-01', data: '2026-12-19', hora: '07:00', st: 'ressalva', nc: { 17: 'lubrificar' }, trat: { 17: { st: 'andamento', prazo: '2026-12-26', acao: 'pedir', hist: [] } } }];
+  const nc = PU.naoConformidades(l, agora);
+  assert.deepEqual(nc.map(x => [x.n, x.sit]), [[8, 'aberta'], [17, 'andamento'], [20, 'concluida']]);
+  assert.equal(nc[0].imp, true); assert.equal(nc[0].prazo, '2026-12-17'); assert.equal(nc[0].atrasada, true); assert.equal(nc[0].dias, 4);
+  assert.equal(nc[1].atrasada, false);
+  assert.deepEqual(PU.resumoNc(nc), { aberta: 1, andamento: 1, concluida: 1, atrasadas: 1, impAbertas: 1 });
+  assert.deepEqual(PU.anomaliasAbertas(l).map(a => a.n).sort(), [17, 8]);
+  const q = { por: 'u1', nome: 'Fulano', em: 5 };
+  assert.equal(PU.novaTratativa(null, { st: 'andamento', acao: 'x' }, q).ok, false);
+  assert.equal(PU.novaTratativa(null, { st: 'andamento', acao: 'trocar o freio' }, q).ok, false, 'sem prazo');
+  const t1 = PU.novaTratativa(null, { st: 'andamento', acao: 'trocar o freio', resp: 'Manutenção', prazo: '2026-12-21' }, q);
+  assert.equal(t1.ok, true); assert.equal(t1.t.st, 'andamento'); assert.equal(t1.t.hist.length, 1);
+  const t2 = PU.novaTratativa(t1.t, { st: 'concluida', obs: 'freio trocado' }, { ...q, em: 9 });
+  assert.equal(t2.t.st, 'concluida'); assert.deepEqual(t2.t.hist.map(h => h.st), ['andamento', 'concluida']);
+  // a tratativa antiga (sem st) entra no histórico como concluída
+  assert.deepEqual(PU.novaTratativa({ por: 'u', obs: 'antiga', nome: 'X', em: 1 }, { st: 'andamento', acao: 'reabrir', prazo: '2026-12-22' }, q).t.hist.map(h => h.st), ['concluida', 'andamento']);
+});
+
+test('equipamentos com irregularidades: piores primeiro, item que mais falha e % sem anomalia', () => {
+  const l = [{ eq: 'MP-01', data: '2026-12-16', hora: '06:10', st: 'reprovado', nc: { 8: 'x' } }, { eq: 'MP-01', data: '2026-12-15', hora: '06:10', st: 'ressalva', nc: { 17: 'y', 8: 'z' }, trat: { 17: { por: 'u' }, 8: { por: 'u' } } },
+    { eq: 'RT-01', data: '2026-12-16', hora: '07:00', st: 'ok' }];
+  const e = PU.porEquipamento(l, [{ id: 'RT-01' }, { id: 'MP-09' }]);
+  assert.deepEqual(e.map(x => [x.eq, x.crit]), [['MP-01', 'critico'], ['RT-01', 'ok'], ['MP-09', 'pendente']]);
+  assert.deepEqual(e[0].top, { n: 8, vezes: 2 }); assert.equal(e[0].abertas, 1); assert.equal(e[0].conf, 0); assert.equal(e[1].conf, 100);
+  assert.equal(PU.ncPorCategoria(l).find(c => c.k === 'frei').n, 2);
+});

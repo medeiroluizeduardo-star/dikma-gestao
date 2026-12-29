@@ -3001,6 +3001,24 @@ html.rede-travada body::before{content:'Sistema em pausa das ' attr(data-pausa) 
 .pu-r{flex:0 0 30px;height:26px;border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:var(--t-12);background:var(--surface-2);color:var(--ink-3)}
 .pu-r.rC{background:color-mix(in srgb,var(--st-real) 15%,transparent);color:var(--st-real)}.pu-r.rN{background:var(--st-nreal);color:#fff}.pu-r.rX{color:var(--ink-2)}
 .pu-emerg{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:var(--t-13)}
+/* Pré-uso em SESMT e Segurança (29/12/2026): painel, categorias, não conformidades e equipamentos */
+.pu-sec{font-size:var(--t-13);font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin:14px 0 6px}
+.pu-at{list-style:none;margin:0;padding:0 16px 8px;display:flex;flex-direction:column}
+.pu-at li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0 8px 10px;border-bottom:1px solid var(--line-2);border-left:4px solid var(--st-atr)}
+.pu-at li.critico{border-left-color:var(--st-nreal)}.pu-at li:last-child{border-bottom:0}.pu-at li span{min-width:0}
+.pu-cat{display:flex;flex-direction:column;margin-top:6px}
+.pu-cat-t{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:2px solid var(--line)}
+.pu-cat-t>b{font-size:var(--t-14)}
+.pu-cat-c{display:flex;flex-direction:column;gap:8px}.pu-cat-c>.pu-cat-t{border-bottom:0;padding:4px 2px 0}
+.pu-txt-crit{color:var(--st-nreal);font-weight:700}.pu-txt-ok{color:var(--st-real);font-weight:600}
+.pu-prog{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}.pu-prog i{display:block;height:100%;background:var(--st-real);transition:width .2s}
+.pu-trat{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.pu-hist{border:1px solid var(--line-2);border-radius:var(--r-m);padding:8px 12px;margin:8px 0}.pu-hist ol{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.pu-hist li span{margin:0 4px}.pu-hist li small{display:block}
+.pu-barras{display:flex;flex-direction:column;gap:8px}
+.pu-barra{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 36px;gap:10px;align-items:center;font-size:var(--t-13)}
+.pu-barra i{display:block;height:12px;border-radius:6px;background:var(--navy);width:var(--w);min-width:2px}.pu-barra b{text-align:right}
+@media (max-width:640px){.pu-barra{grid-template-columns:minmax(0,1fr) 30px}.pu-barra i{grid-column:1/-1;grid-row:2}}
 .pu-scan video{width:100%;max-height:60vh;border-radius:var(--r-m);background:#000}
 @media (min-width:861px){.efpe{bottom:12px}}
 .pt-comp{margin-left:auto;gap:4px}.pt-folha{margin:8px 0}

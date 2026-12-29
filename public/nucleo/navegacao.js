@@ -62,8 +62,9 @@ export const VIEWS = [
   { id: 'elanc', nome: 'Lançamentos e paradas', ic: 'lanc', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
   { id: 'eequipe', nome: 'Equipe e frota', ic: 'escala', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
   // Pré-uso (telas/preuso.js, 16/12/2026): o operador faz o checklist no celular de campo (perfil Pré-uso, que só vê
-  // esta aba) lendo o QR do crachá e do equipamento; quem é da Operação consulta, dá o visto e confirma a parada.
-  { id: 'epreuso', nome: 'Pré-uso', ic: 'ok', grp: 'Equipamentos', mod: 'operacao', req: () => !!perfil('operacao'), tela: 'PU' },
+  // esta aba) lendo o QR do crachá e do equipamento. Desde 29/12/2026 a gestão do pré-uso (painel, não conformidades,
+  // crachás) fica só em SESMT e Segurança › Pré-uso (segpreuso); aqui sobra só o celular de campo.
+  { id: 'epreuso', nome: 'Pré-uso', ic: 'ok', grp: 'Equipamentos', mod: 'operacao', req: () => perfil('operacao') === 'preuso', tela: 'PU' },
   { id: 'einsp', nome: 'Inspeção 5S do equipamento', ic: 'capacete', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
   { id: 'esdia', nome: 'Escala do dia', ic: 'presenca', grp: 'Efetivo', mod: 'operacao', req: opSets, filtros: 'msa', conj: true },
   // Escala do mês na Operação (a mesma tela da Gestão): o Técnico de Processo e o coordenador da Operação aprovam ali
@@ -111,8 +112,10 @@ export const VIEWS = [
   // Cartão de Segurança com QR (23/12/2026): caixa de entrada do que chega pelo cartão, Eu vi você e os cartões (telas/cartao-seg.js).
   { id: 'sgcart', nome: 'Cartão de segurança', ic: 'qr', grp: 'Registros', mod: 'seguranca', sup: true, tela: 'CS' },
   // Inspeções de 5S, segurança e da área (telas/inspecoes.js; vieram do Campo do Meu painel). Não OK vira anomalia.
-  // Consulta do pré-uso dos equipamentos para quem faz interação e inspeção (a mesma tela da Operação, só leitura).
-  { id: 'segpreuso', nome: 'Pré-uso dos equipamentos', ic: 'ok', grp: 'Registros', mod: 'seguranca', req: () => !!perfil('seguranca'), tela: 'PU' },
+  // Pré-uso dos equipamentos (29/12/2026: saiu da Operação e ficou só aqui): painel do dia, não conformidades com
+  // tratamento, equipamentos com irregularidade, histórico, crachás e QR. O supervisor da área (sem perfil na
+  // Segurança) também vê (sup), para dar o visto e confirmar a parada.
+  { id: 'segpreuso', nome: 'Pré-uso', ic: 'ok', grp: 'Registros', mod: 'seguranca', sup: true, tela: 'PU' },
   { id: 'sginsp', nome: 'Inspeções', ic: 'lupa', grp: 'Registros', mod: 'seguranca', sup: true, tela: 'SG' },
   { id: 'sgtrein', nome: 'Treinamentos e ASO', ic: 'capacete', grp: 'Registros', mod: 'seguranca', sup: true, req: () => veTreinos(ME), tela: 'SG' },
   // ---- RH: cadastro dos colaboradores com as férias na ficha (colaboradores.js) e frequência (administrativo.js). Importar abre pela Folha de frequência ----
@@ -297,7 +300,8 @@ export function ensureModulo() {
   if (!MODULOS.includes(UI.modulo)) UI.modulo = moduloNovo(UI.modulo, true);
   const ms = modsNav(); if (!ms.length) return;
   // QR do crachá ou do equipamento (pré-uso) lido por quem só tem a Segurança: abre a consulta lá.
-  if (UI.view === 'epreuso' && UI.puLink && !ms.includes('operacao') && ms.includes('seguranca')) UI.view = 'segpreuso';
+  // Desde 29/12/2026 só o celular de campo fica em Operação › Pré-uso: os outros (e os links e favoritos antigos) vão para a Segurança.
+  if (UI.view === 'epreuso' && perfil('operacao') !== 'preuso') { UI.view = 'segpreuso'; if (!ms.includes('seguranca')) UI.puLink = null; }
   const alvo = moduloDaView(UI.view);
   if (alvo && alvo !== UI.modulo && ms.includes(alvo)) UI.modulo = alvo;
   if (!ms.includes(UI.modulo)) UI.modulo = ms[0];
