@@ -11,7 +11,9 @@ import { criarCalc, fimMes, ITENS_5S, ITENS_SEG, conformidade, STATUS_HE, horasD
 import { situacaoDoDia, textoOperacao, feriadosOperacao } from '../contas/situacao.js';
 import { abre } from '../ui/dobra.js';
 import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
-import { carregando } from '../ui/padrao.js';
+import { carregando, atencao } from '../ui/padrao.js';
+import { atencaoEquip } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 import { relatorioEquip } from '../contas/eq-relatorio.js';
 import { dBR } from '../contas/formato.js';
 import { funDoTipo } from '../contas/medicao-contrato.js';
@@ -119,6 +121,8 @@ export function criarEquip(X) {
       return `<b class="${d === 0 ? '' : d * dir > 0 ? 'up' : 'down'}" title="Mês anterior: ${tipo === 'pc' ? pc(va) : h1(va)}">${d === 0 ? '=' : (d > 0 ? '▲ ' : '▼ ') + txt}</b>`;
     };
     const kpiD = (lbl, v, s, sem, d) => kpi(lbl, v, d ? `${d} <span class="muted">vs mês ant.</span><br>${s}` : s, sem);
+    // Pontos de atenção: indicadores fora da meta ou perto, equipamentos abaixo da meta, falhas repetidas e pendências.
+    h += atencao(atencaoEquip({ k, sm, M, eqs: k.equip.filter(e => e.aloc || e.npar) }), { podeIr: podeAbrir });
     h += `<div class="kpis">
       ${kpiD('Disponibilidade física', pc(k.disp), `meta ≥ ${pc(M.disp)}`, sm.disp, dif(k.disp, ka && ka.disp, 1, 'pc'))}
       ${kpiD('Efetividade', pc(k.efet), `sem fora/manutenção · meta ≥ ${pc(M.efet)}`, sm.efet, dif(k.efet, ka && ka.efet, 1, 'pc'))}

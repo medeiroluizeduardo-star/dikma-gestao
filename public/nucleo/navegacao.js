@@ -264,6 +264,12 @@ export const viewsDoModulo = () => {
   const l = VIEWS.filter(v => (v.mod === m || v.mod === 'all') && (!v.req || v.req()) && (!v.reqU || v.reqU(ME)) && (supSeg ? !!v.sup : v.soReq || podeVer(ME, v, permCfg(), m)) && (!manutRestrita() || abaLiberada(m, v.id)));
   return m === 'administracao' ? l.sort((a, b) => (a.ord || 0) - (b.ord || 0)) : l;
 };
+// Indicadores › Pontos de atenção: a pessoa consegue abrir esta aba (no módulo aberto ou em outro módulo que ela tem)?
+export function podeAbrir(id) {
+  const v = VIEWS.find(x => x.id === id); if (!v) return false;
+  if (viewsDoModulo().some(x => x.id === id)) return true;
+  return v.mod !== 'all' && modsNav().includes(v.mod) && (!v.req || v.req()) && (!v.reqU || v.reqU(ME)) && (v.soReq || podeVer(ME, v, permCfg(), v.mod));
+}
 // Abas que aparecem no menu: sem as que abrem por botão de outra aba e, das juntas, só a primeira que a pessoa vê.
 export const abasDoMenu = () => { const vs = new Set(); return viewsDoModulo().filter(v => !v.fora && (!v.junto || (!vs.has(v.junto) && vs.add(v.junto)))); };
 // Abas juntas com esta (para o seletor do topo); vazio se não for junta ou se a pessoa só vê uma.

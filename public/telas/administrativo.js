@@ -6,7 +6,9 @@ import { SETS, SET_KEYS, AREA_S, today, add, ddmm, MESES_L, DAYS } from '../cont
 import { normRegime, letra, comoEra } from '../contas/escala.js';
 import { editaAdm, indiceFerias, indiceAdmissao, ehAdminU } from '../contas/acessos.js';
 import { quadroEf, aguardandoEf, podeEf, ultimaEf, horaEf } from '../contas/efetivo-dia.js';
-import { etiqueta, passo } from '../ui/padrao.js';
+import { etiqueta, passo, atencao as atencaoPainel } from '../ui/padrao.js';
+import { atencaoFreq } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import { diasDaCompetencia, competenciaDe, normNome, criarBusca, prepararImportacao, lerFrequencia, lerFerias, abasDoXLSX, addDias, NOMES_CODIGO, unirGrupos } from '../contas/planilhas-adm.js';
 import { CODIGOS_LANC, JUS_CODS, textoJus, MOTIVOS_JUS } from '../ui/presenca.js';
@@ -817,8 +819,10 @@ export function criarAdministrativo(X) {
     if (!lev.pessoas.length) return `<div class="card"><div class="empty"><b>A folha de ${periodoComp(comp)} (${SETS[conj].curto}) ainda não foi aberta.</b><br>Ela é aberta em RH › Frequência.</div></div>`;
     const k = indicadores(lev, datas); const fe = feriasProximas(lev);
     const hojeI = k.ate.indexOf(TODAY); const hj = hojeI >= 0 ? k.dia[hojeI] : null;
+    // Pontos de atenção: presença baixa no período ou por grupo, atrasos e faltas repetidos e ocorrências sem justificativa.
+    const aten = atencaoPainel(atencaoFreq({ pres: k.Q ? k.pres : null, grupos: k.grupos, pessoas: lev.pessoas, nomeGrupo: g => title(g) }), { podeIr: podeAbrir });
     const kp = (l, v, sub, cor) => `<div class="kpi"><span class="lbl">${cor ? `<i class="dot" style="background:${cor}"></i>` : ''}${l}</span><span class="v num">${v}</span><span class="s">${sub}</span></div>`;
-    let h = `<div class="kpis k8">
+    let h = aten + `<div class="kpis k8">
       ${kp('Presença no período', pc(k.pres), `${k.P} presenças de ${k.Q} dias previstos · até ${dBR(k.ate[k.ate.length - 1] || datas[0])}`, 'var(--st-real)')}
       ${kp('Presentes hoje', hj ? hj.p : '–', hj ? `de ${hj.q} escalados hoje` : 'hoje fora desta folha')}
       ${kp('Pessoas na folha', lev.pessoas.length, `${comUn(SETS[conj].curto)} · ${periodoComp(comp)}`)}

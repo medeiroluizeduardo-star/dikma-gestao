@@ -117,6 +117,7 @@ td.mono{white-space:nowrap}
 .kpi .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
 .meter{height:6px;background:var(--line-2);border-radius:3px;overflow:hidden;margin-top:8px}
 .meter i{display:block;height:100%;background:var(--st-real);border-radius:3px}
+.meter{position:relative}.meter .meta-linha{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink)}
 
 /* stacked bars */
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--t-12);color:var(--ink-2)}
@@ -1856,6 +1857,7 @@ button.ic-card:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
 .ic-graf circle{stroke:var(--surface);stroke-width:2}
 .ic-graf circle.ok{fill:var(--ok)}.ic-graf circle.fora{fill:var(--critico)}
 .ic-nota{margin-top:var(--s4)}
+.ic-sec{font-size:var(--t-14);margin:var(--s5,20px) 0 var(--s2);color:var(--ink-2)}
 .ic-hv{font-weight:600;font-variant-numeric:tabular-nums}
 .ic-hv.ok{color:var(--ok)}.ic-hv.fora{color:var(--critico)}
 .p-recolhe .ic-grade{padding:var(--s3)}
