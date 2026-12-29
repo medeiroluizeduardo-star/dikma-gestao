@@ -6,7 +6,9 @@ import { SETS, SET_KEYS, AREA_S, today, add, ddmm, MESES_L, DAYS } from '../cont
 import { normRegime, letra, comoEra } from '../contas/escala.js';
 import { editaAdm, indiceFerias, indiceAdmissao, ehAdminU } from '../contas/acessos.js';
 import { quadroEf, aguardandoEf, podeEf, ultimaEf, horaEf } from '../contas/efetivo-dia.js';
-import { etiqueta, passo } from '../ui/padrao.js';
+import { etiqueta, passo, atencao as atencaoPainel } from '../ui/padrao.js';
+import { atencaoFreq } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import { diasDaCompetencia, competenciaDe, normNome, criarBusca, prepararImportacao, lerFrequencia, lerFerias, abasDoXLSX, addDias, NOMES_CODIGO, unirGrupos } from '../contas/planilhas-adm.js';
 import { CODIGOS_LANC, JUS_CODS, textoJus, MOTIVOS_JUS } from '../ui/presenca.js';
@@ -24,6 +26,7 @@ import { gruposPelaFicha, folhaPelaFicha, SEM_FICHA } from '../contas/folha-fich
 import { repetidosNaFolha } from '../contas/duplicados.js';
 import { situacaoDoDia, contagemDia, CONTA_DECL as CONTA, NOMES_COM_DECL, NOME_DECL, ehDeclaracao, AUSENCIA, presente as presenteSit } from '../contas/situacao.js';
 import { dBR as fmtD } from '../contas/formato.js';
+import { textoMudanca, comHistorico } from '../contas/ferias-plano.js';
 import { criarFolhaPonto } from './folha-ponto.js';
 
 // As abas deste módulo (nome, grupo e subtítulo) ficam declaradas em navegacao.js.
@@ -665,6 +668,10 @@ export function criarAdministrativo(X) {
     const ops = opcoesPessoa();
     const v = (k, d = '') => esc(f && f[k] != null ? f[k] : d);
     const pes = f || pessoa;
+    // Situação: novas ficam pendentes de aprovação; as antigas sem situação contam como aprovadas.
+    const stAtual = f ? (f.st || 'aprovada') : 'pendente';
+    const hist = (f && Array.isArray(f.hist)) ? f.hist : [];
+    const histTxt = hist.length ? `<details class="legdet"><summary>Histórico das alterações (${hist.length})</summary><ul class="fp-hist">${hist.slice().reverse().map(h => `<li><b>${esc(dBR(String(h.em || '').slice(0, 10)))}</b> ${esc(h.t || '')}${h.por ? ` <span class="muted">· ${esc(title(h.por))}</span>` : ''}</li>`).join('')}</ul></details>` : '';
     formSheet(f ? 'Férias de ' + title(f.nome) : 'Novas férias', f ? esc(f.setor || '') : pessoa ? `${esc(title(pessoa.nome))}${pessoa.mat ? ' · matrícula ' + esc(pessoa.mat) : ''}` : 'Escolha a pessoa e as datas', `
       ${pes ? '' : `<label class="sel"><span>Nome</span><input class="in" id="afNome" list="afLista" autocomplete="off" required></label><datalist id="afLista">${ops.map(o => `<option value="${esc(o.nome)}">${o.mat ? 'Matrícula ' + esc(o.mat) : ''}</option>`).join('')}</datalist>`}
       <div class="g2eq"><label class="sel"><span>Setor</span><input class="in" id="afSetor" value="${v('setor', (pessoa && pessoa.setor) || (U.conj === 'bateria' ? 'BATERIA' : U.conj === 'sinter' ? 'SINTER' : 'PATIO'))}"></label><label class="sel"><span>Horário</span><input class="in" id="afHor" value="${v('horario', 'ADM')}"></label></div>
@@ -672,7 +679,10 @@ export function criarAdministrativo(X) {
       <div class="g2eq"><label class="sel"><span>Retorno</span><input class="in" type="date" id="afRet" value="${v('retorno')}"></label><label class="sel"><span>Data limite</span><input class="in" type="date" id="afLim" value="${v('limite', (pessoa && pessoa.limite) || '')}"></label></div>
       <div class="g2eq"><label class="sel"><span>Mês planejado (sem data ainda)</span><input class="in" type="month" id="afMes" value="${v('mesPlanejado', (pessoa && pessoa.mes) || '')}"></label><label class="sel"><span>Aviso de férias entregue em</span><input class="in" type="date" id="afAviso" value="${v('avisoEm')}"></label></div>
       <label class="sel"><span>Substituto / observação</span><input class="in" id="afSub" value="${v('substituto')}"></label>
+      <label class="sel"><span>Situação (quando tem data)</span><select class="in" id="afSt"><option value="pendente" ${stAtual === 'pendente' ? 'selected' : ''}>Pendente de aprovação</option><option value="aprovada" ${stAtual === 'aprovada' ? 'selected' : ''}>Aprovada</option></select></label>
+      ${f && f.apNome && stAtual === 'aprovada' ? `<p class="muted small m0">Aprovada por ${esc(title(f.apNome))}${f.apEm ? ' em ' + dBR(String(f.apEm).slice(0, 10)) : ''}.</p>` : ''}
       <p class="muted small m0" id="afCalc"></p>
+      ${histTxt}
       ${f ? '<button type="button" class="btn ghost danger sm" id="afDel">Excluir estas férias</button>' : ''}`, 'Salvar', async () => {
       const ini = $('afIni').value || null, dias = +$('afDias').value || 30;
       const termino = ini ? addDias(ini, dias - 1) : null;
@@ -681,6 +691,13 @@ export function criarAdministrativo(X) {
       const dados = { nome, mat, setor: $('afSetor').value.trim().toUpperCase(), horario: $('afHor').value.trim().toUpperCase(), inicio: ini, dias, termino, retorno: $('afRet').value || (termino ? addDias(termino, 1) : null), limite: $('afLim').value || null, substituto: $('afSub').value.trim(), mesPlanejado: ini ? ini.slice(0, 7) : $('afMes').value || null, avisoEm: ini ? $('afAviso').value || null : null };
       if (dados.avisoEm && ini && addDias(dados.avisoEm, 30) > ini) toast('Atenção: o aviso de férias deve ser entregue pelo menos 30 dias antes do início');
       if (!f) Object.assign(dados, { funcao: '', admissao: null });
+      // Situação, quem aprovou e o histórico das alterações (29/12/2026).
+      const st = ini ? ($('afSt').value === 'aprovada' ? 'aprovada' : 'pendente') : 'pendente';
+      dados.st = st;
+      const quemNome = ME() ? String(ME().nome || ME().login || '') : ''; const agora = new Date().toISOString();
+      if (st === 'aprovada' && ini && (!f || f.st === 'pendente' || f.inicio !== ini || (+f.dias || 30) !== dias)) Object.assign(dados, { apNome: quemNome, apEm: agora });
+      const mud = textoMudanca(f, dados);
+      if (mud) dados.hist = comHistorico(f && f.hist, { em: agora, por: quemNome, t: mud });
       if (dados.limite && termino && termino > dados.limite) toast('Atenção: as férias terminam depois da data limite');
       await DB.feriasSalvar(f ? f.id : null, dados); DB.log(`Frequência: férias de ${title(nome)} ${ini ? `de ${ddmm(ini)} a ${ddmm(termino)}` : 'sem data'}`, 'rh'); toast('Férias salvas'); render();
     });
@@ -787,6 +804,13 @@ export function criarAdministrativo(X) {
     for (const x of pessoas) { if (x.mat) naFolha.add('m' + x.mat); naFolha.add('n' + normNome(x.nome)); }
     return { ...lev, pessoas, naFolha };
   }
+  // Só as pessoas que passam no filtro (equipe e colaborador do painel da Frequência).
+  function daPessoas(lev, fn) {
+    const pessoas = lev.pessoas.filter(fn); if (pessoas.length === lev.pessoas.length) return lev;
+    const naFolha = new Set();
+    for (const x of pessoas) { if (x.mat) naFolha.add('m' + x.mat); naFolha.add('n' + normNome(x.nome)); }
+    return { ...lev, pessoas, naFolha };
+  }
   // Férias só de quem está na folha do conjunto escolhido (Pátio ou Bateria).
   const feriasDoConj = (lista, lev) => (lista || []).filter(f => (f.mat && lev.naFolha.has('m' + f.mat)) || lev.naFolha.has('n' + normNome(f.nome)));
   // Fora da conta de presença: desligado, folga (da escala ou lançada) e férias — férias e folga não são ausência.
@@ -811,14 +835,23 @@ export function criarAdministrativo(X) {
     return { agora: l.filter(f => f.inicio && f.inicio <= TODAY && (f.termino || f.inicio) >= TODAY), saem: l.filter(f => f.inicio > TODAY && f.inicio <= em30).sort((a, b) => (a.inicio < b.inicio ? -1 : 1)), voltam: l.filter(f => f.retorno && f.retorno > TODAY && f.retorno <= em7) }; };
   function vPainelFreq() {
     const conj = conjOk(), comp = U.comp, datas = diasDaCompetencia(comp);
-    const lev0 = daArea(levantar(conj, datas), areasOk()); const lev = daUnidade(lev0, U.fUn);
-    if (lev.carregando && !lev.pessoas.length) return '<div class="card skel"><i></i><i></i><i></i></div>';
-    if (lev0.pessoas.length && !lev.pessoas.length) return `<div class="card"><div class="empty"><b>Ninguém da unidade ${esc(U.fUn)} na folha de ${periodoComp(comp)} (${SETS[conj].curto}).</b></div></div>`;
-    if (!lev.pessoas.length) return `<div class="card"><div class="empty"><b>A folha de ${periodoComp(comp)} (${SETS[conj].curto}) ainda não foi aberta.</b><br>Ela é aberta em RH › Frequência.</div></div>`;
+    const lev0 = daArea(levantar(conj, datas), areasOk()); const levU = daUnidade(lev0, U.fUn);
+    if (levU.carregando && !levU.pessoas.length) return '<div class="card skel"><i></i><i></i><i></i></div>';
+    if (lev0.pessoas.length && !levU.pessoas.length) return `<div class="card"><div class="empty"><b>Ninguém da unidade ${esc(U.fUn)} na folha de ${periodoComp(comp)} (${SETS[conj].curto}).</b></div></div>`;
+    if (!levU.pessoas.length) return `<div class="card"><div class="empty"><b>A folha de ${periodoComp(comp)} (${SETS[conj].curto}) ainda não foi aberta.</b><br>Ela é aberta em RH › Frequência.</div></div>`;
+    // Filtros do painel (29/12/2026): equipe (grupo da folha) e colaborador (nome ou matrícula). Valem para tudo abaixo.
+    const gruposF = [...new Set(levU.pessoas.map(x => x.grupo).filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'pt-BR'));
+    if (U.fpG && !gruposF.includes(U.fpG)) U.fpG = '';
+    const qT = String(U.fpQ || '').trim(); const qMat = /^\d+$/.test(qT); const qF = qMat ? qT : normNome(qT);
+    const lev = daPessoas(levU, x => (!U.fpG || x.grupo === U.fpG) && (!qF || (qMat ? String(x.mat || '') === qF : normNome(x.nome).includes(qF))));
+    const filtrosP = `<div class="filters"><label class="sel"><span>Equipe</span><select class="in" id="aFpG"><option value="">Todas as equipes</option>${gruposF.map(g => `<option value="${esc(g)}" ${U.fpG === g ? 'selected' : ''}>${esc(title(g))}</option>`).join('')}</select></label><label class="sel grow"><span>Colaborador</span><input class="in" type="search" id="aFpQ" placeholder="Nome ou matrícula" value="${esc(U.fpQ || '')}"></label>${U.fpG || U.fpQ ? '<button type="button" class="btn" data-a="limparFp" style="align-self:flex-end">Limpar</button>' : ''}</div>`;
+    if (!lev.pessoas.length) return filtrosP + '<div class="card"><div class="empty"><b>Ninguém com esse filtro.</b></div></div>';
     const k = indicadores(lev, datas); const fe = feriasProximas(lev);
     const hojeI = k.ate.indexOf(TODAY); const hj = hojeI >= 0 ? k.dia[hojeI] : null;
+    // Pontos de atenção: presença baixa no período ou por grupo, atrasos e faltas repetidos e ocorrências sem justificativa.
+    const aten = atencaoPainel(atencaoFreq({ pres: k.Q ? k.pres : null, grupos: k.grupos, pessoas: lev.pessoas, nomeGrupo: g => title(g) }), { podeIr: podeAbrir });
     const kp = (l, v, sub, cor) => `<div class="kpi"><span class="lbl">${cor ? `<i class="dot" style="background:${cor}"></i>` : ''}${l}</span><span class="v num">${v}</span><span class="s">${sub}</span></div>`;
-    let h = `<div class="kpis k8">
+    let h = filtrosP + aten + `<div class="kpis k8">
       ${kp('Presença no período', pc(k.pres), `${k.P} presenças de ${k.Q} dias previstos · até ${dBR(k.ate[k.ate.length - 1] || datas[0])}`, 'var(--st-real)')}
       ${kp('Presentes hoje', hj ? hj.p : '–', hj ? `de ${hj.q} escalados hoje` : 'hoje fora desta folha')}
       ${kp('Pessoas na folha', lev.pessoas.length, `${comUn(SETS[conj].curto)} · ${periodoComp(comp)}`)}
@@ -917,13 +950,14 @@ export function criarAdministrativo(X) {
 
   /* ---------- eventos ---------- */
   document.addEventListener('click', async e => {
-    const t = e.target.closest('[data-a]'); if (!t || t.closest('#layer') || UI.modulo !== 'rh') return;
+    const t = e.target.closest('[data-a]'); if (!t || t.closest('#layer') || (UI.modulo !== 'rh' && UI.view !== 'fpainel')) return; // Indicadores › Pessoas usa os mesmos botões (conjunto, competência, limpar)
     const a = t.dataset.a, v = t.dataset.v;
     if (a === 'conj') { U.conj = v; U.fArea = U.fRota = ''; render(); }
     else if (a === 'comp') { U.comp = compMais(U.comp, +v); U.fSem = null; render(); }
     else if (a === 'fsem') { U.fSem = Math.max(0, (U.fSem || 0) + (+v)); render(); }
     else if (a === 'soGrupo') { U.grp = v; render(); }
     else if (a === 'limparQ') { U.q = ''; render(); }
+    else if (a === 'limparFp') { U.fpG = U.fpQ = ''; render(); }
     else if (a === 'limparF') { U.fDia = U.fArea = U.fRota = U.fTurno = U.fCard = U.fUn = ''; render(); }
     else if (a === 'modo') { U.modo = v; U.fDia = ''; U.fSem = null; render(); }
     else if (a === 'fdia') { if (v) { U.fDia = v === TODAY ? '' : v; U.modo = 'dia'; if (v <= TODAY) U.efD = v; render(); } }
@@ -975,6 +1009,10 @@ export function criarAdministrativo(X) {
     if (e.target.id === 'aQ') { U.q = e.target.value; (X.agendar || render)(); }
   });
   document.addEventListener('change', e => {
+    // Filtros do painel da Frequência (Indicadores › Pessoas): equipe e colaborador.
+    if (e.target.id === 'aFpG') { U.fpG = e.target.value; render(); return; }
+    if (e.target.id === 'aFpQ') { U.fpQ = e.target.value; render(); return; }
+    if (e.target.id === 'aUn' && UI.modulo === 'indicadores') { U.fUn = e.target.value; render(); return; }
     if (UI.modulo !== 'rh') return;
     if (e.target.id === 'aGrp') { U.grp = e.target.value; U.abertos = []; render(); }
     if (e.target.id === 'aDia') { U.fDia = e.target.value; if (U.fDia && U.fDia <= TODAY) U.efD = U.fDia; render(); }

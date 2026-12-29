@@ -113,7 +113,9 @@ export const aprovador = () => !!ME && (aprovaPapel(perfil('operacao')) || isAdm
 export const acompanha = (mod = modAqui()) => !!ME && acompanhaPapel(perfil(mod));
 // Áreas em que a pessoa aprova: administrador e técnico de processo, todas as do conjunto; supervisor, as dele.
 export const areasAprov = () => (!aprovador() ? [] : isAdmin() || aprovaTodas(perfil('operacao')) ? AREAS : myAreas('operacao'));
-export const areasVerAprov = () => (aprovador() ? areasAprov() : acompanha() ? (todasAreas() ? AREAS : myAreas()) : []);
+// Quem vê a Aprovação (Apontar › Aprovação): quem aprova, quem acompanha e o líder (só as áreas dele, sem aprovar nem
+// reprovar: a tela não mostra os botões e as regras do banco recusam a gravação).
+export const areasVerAprov = () => (aprovador() ? areasAprov() : acompanha('operacao') ? (todasAreas() ? AREAS : myAreas('operacao')) : myAreas('operacao').filter(canEdit));
 export const aprovDe = (doc, pid, k) => ((DB.cache.aprov || {})[doc.id] || {})[pid + '|' + k];
 // Validação das fotos (separada da aprovação): só o Técnico de Processo do conjunto ou o administrador. As regras conferem.
 export const valFotosDe = (doc, pid, k) => ((DB.cache.vfotos || {})[doc.id] || {})[pid + '|' + k] || null;
@@ -134,9 +136,10 @@ export function listaAprov(areas, est = 'pend') {
     if (APROV_MEMO.size > 20) APROV_MEMO.clear();
     // a mesma conta do Meu dia (aprovacao.js): só atividade que ainda está no plano
     const l = listarAprov(DB.cache.semanas, DB.cache.aprov, areas, TODAY, pid => PL.has(pid));
-    const res = { pend: l.pend.map(x => ({ ...x, p: PL.get(x.pid) })), dev: l.dev.map(x => ({ ...x, p: PL.get(x.pid) })) };
+    const com = xs => xs.map(x => ({ ...x, p: PL.get(x.pid) }));
+    const res = { pend: com(l.pend), dev: com(l.dev), ok: com(l.ok) };
     const ord = (a, b) => (a.dt < b.dt ? 1 : a.dt > b.dt ? -1 : a.p.rota.localeCompare(b.p.rota) || a.p.id.localeCompare(b.p.id));
-    res.pend.sort(ord); res.dev.sort(ord); APROV_MEMO.set(mk, res);
+    res.pend.sort(ord); res.dev.sort(ord); res.ok.sort(ord); APROV_MEMO.set(mk, res);
   }
   return APROV_MEMO.get(mk)[est] || [];
 }

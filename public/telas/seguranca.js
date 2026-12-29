@@ -11,7 +11,9 @@ import { relatorioSeg, periodoSeg, mesesDoPeriodo } from '../contas/seg-resumo.j
 import { baixarExcel, dataBR } from '../ui/exportar.js';
 import { ESQUELETO } from '../ui/movimento.js';
 import { listasSeg, conjDaArea, perfilSeg, supConjs, registraSeg, trataTudoSeg, trataAnom, editaProprio, STATUS_SEG, abertaSeg, vencidaSeg, comigoSeg, diasTratamento, indicadoresSeg, normNomeSeg, SEG_PADRAO, PRAZO_EDICAO_H, fotosDoReg, PERG_CARTAO, VALIDA_CARTAO, validaCartao, pendenteCartao, painelSeg } from '../contas/segcalc.js';
-import { indicadores, variacao, etiqueta, tabela, recolhido } from '../ui/padrao.js';
+import { indicadores, variacao, etiqueta, tabela, recolhido, atencao } from '../ui/padrao.js';
+import { atencaoSeg } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 import { DB, framed, esc, title, $ } from '../nucleo/base.js';
 import { ME, UI, isAdmin, salvarUI, modsDe } from '../nucleo/estado.js';
 import { temIndU, conjsInd } from '../contas/acessos.js';
@@ -652,6 +654,8 @@ export function criarSeguranca() {
     // Indicadores › Segurança: só os números (registrar e o que pede atenção ficam em Segurança › Anomalias).
     let h = `<div class="filters">${selMes('sgPMes', U.pMes)}${selArea()}<span class="muted small" style="align-self:flex-end">Contas com ${esc(ondeTxt)}</span></div>`;
     // O Excel desta aba é o "Exportar para o Excel" do topo; a lista completa dos formulários sai em Interações e Anomalias.
+    // Pontos de atenção: anomalias vencidas ou sem responsável, tratamento no prazo, desvios repetidos e cartões a validar.
+    h += atencao(atencaoSeg({ p }), { podeIr: podeAbrir });
     h += indicadores([
       { rotulo: 'Interações no mês', valor: String(p.interMes), serie: serie('inter'), variacao: variacao(p.interMes, ant.interMes) + pe(`${pctDesvio}% com desvio`) },
       { rotulo: 'Anomalias em aberto', valor: String(p.abertasAgora), serie: serie('anom'), situacao: p.vencidas ? 'critico' : p.semResp ? 'atencao' : p.abertasAgora ? '' : 'ok',

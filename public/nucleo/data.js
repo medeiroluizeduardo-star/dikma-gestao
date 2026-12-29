@@ -92,12 +92,14 @@ import { SETS, SET_KEYS, ATIVOS, weeksOfMonth, novaSemana, seedParaBanco, setDaA
 import { chaveFicha, veTodasFichas, areasFichaDe, FICHA_GERAL } from '../contas/pessoas.js';
 import { temFreq, editaAdm, resumoFerias, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, conjsInd, eqInd } from '../contas/acessos.js';
 import { veTreinos } from '../contas/acessos.js';
+import { mudancasFichas, mudancasFerias, mudancasDP } from '../contas/colab-rh.js';
 import { juntarFalha, motivoFalha, lerGuardada } from '../contas/fila-envio.js';
 import { competenciaDe, juntarFolha } from '../contas/planilhas-adm.js';
 import { temSeg } from '../contas/segcalc.js';
 import { mapaFeriados, aplicarNaSemana } from '../contas/feriados.js';
 import { idEf, novoEf, travaEf, destravaEf } from '../contas/efetivo-dia.js';
 import { marcaQuem, lerQuem, agoraLocal } from '../contas/janela-situacao.js';
+import { comHistorico } from '../contas/aprovacao.js';
 import { novoSeg, startSeg, pararSeg } from './data-seg.js';
 import { novoSes, startSes, pararSes } from './data-ses.js';
 
@@ -123,7 +125,8 @@ function onSnapshot(ref, ...a) {
     let primeira = true;
     a[i] = s => {
       if (!doServidor) { doServidor = !(s && s.metadata && s.metadata.fromCache); marcarParte(nome, s && typeof s.size === 'number' ? s.size : 1, !doServidor); }
-      contarSnap(nome, s, primeira); primeira = false;
+      // "primeira" = 1ª resposta DO SERVIDOR (a do cache do aparelho, que vem antes, não conta).
+      if (contarSnap(nome, s, primeira)) primeira = false;
       return fn(s);
     };
   }
@@ -131,12 +134,17 @@ function onSnapshot(ref, ...a) {
 }
 // Medidor de leituras (nucleo/leituras.js): o que veio do servidor. A 1ª resposta do servidor traz a consulta inteira
 // (consulta vazia conta 1, como o Google cobra); depois, só os documentos que mudaram. O que veio do cache do aparelho não conta.
+// Correção de 28/12/2026: com a cópia do aparelho, a 1ª resposta do servidor só lista em docChanges o que mudou em
+// relação à cópia, mas o Google cobra a consulta inteira (passados 30 min da última escuta). Antes o medidor contava só
+// as mudanças e ficava muito abaixo do console (15 mil contra ~43 mil em 28/12). Agora a 1ª resposta conta s.size.
+// Devolve true quando a resposta veio do servidor.
 function contarSnap(nome, s, primeira) {
   try {
-    if (!s || !s.metadata || s.metadata.fromCache) return;
-    if (typeof s.size !== 'number') { contarLeitura(nome, 1); return; }
-    const n = s.docChanges().length; contarLeitura(nome, n || (primeira ? 1 : 0));
+    if (!s || !s.metadata || s.metadata.fromCache) return false;
+    if (typeof s.size !== 'number') { contarLeitura(nome, 1); return true; }
+    contarLeitura(nome, primeira ? (s.size || 1) : s.docChanges().length);
   } catch (e) { /* medir nunca atrapalha a tela */ }
+  return true;
 }
 function getDocs(q) { return getDocsFB(q).then(qs => { if (!qs.metadata.fromCache) contarLeitura(nomeParte(q), qs.size || 1); return qs; }); }
 function getDoc(r) { return getDocFB(r).then(s => { if (!s.metadata.fromCache) contarLeitura(nomeParte(r), 1); return s; }); }
@@ -675,7 +683,8 @@ export function setForaProg(docId, pid, k, str, info) {
 // Aprovar ou devolver apontamentos (supervisor, coordenador, gestor, administrador). itens: { 'pid|dia': { s, c, mot? } }
 export function setAprov(docId, area, mes, itens) {
   const v = {}; const em = new Date().toISOString();
-  for (const [k, x] of Object.entries(itens)) v[k] = { ...x, por: me.uid, nome: me.nome || me.login || '', em };
+  const ant = st0().aprov[docId] || {};
+  for (const [k, x] of Object.entries(itens)) v[k] = comHistorico({ ...x, por: me.uid, nome: me.nome || me.login || '', em }, ant[k]);
   st0().aprov[docId] = { ...(st0().aprov[docId] || {}), ...v };
   return track(setDoc(doc(db, C('aprov'), docId), { area, mes, v }, { merge: true }));
 }
@@ -1306,6 +1315,47 @@ export async function acessosFichaDe(mat) {
   return qs.docs.map(deHist).sort((a, b) => b.at - a.at);
 }
 
+// Histórico das fichas (linha do tempo de RH › Colaboradores, 29/12/2026): fichahist/{id}
+// { at, uid, nome, mat, pessoa, ori, mud: [{ c, de, para }] }. Cada gravação do cadastro (gcolab) compara antes e depois
+// (contas/colab-rh.js › mudancasFichas) e guarda uma linha por pessoa que mudou. extra = { mat: [{ c, de, para }] }:
+// o que muda fora da ficha no mesmo salvar (rota, regime, escala, que ficam nas Atividades e Equipamentos).
+// Ninguém altera; lê quem vê as fichas e o RH; apagar só o administrador (firestore.rules › fichahist).
+// Não espera o servidor nem trava a gravação da ficha.
+function fichaHist(antes, depois, ori, extra, just) {
+  if (!db || !me) return;
+  try {
+    const l = mudancasFichas(antes, depois);
+    for (const [m, mud] of Object.entries(extra || {})) {
+      if (!mud || !mud.length) continue;
+      const x = l.find(y => y.mat === String(m));
+      if (x) x.mud = [...x.mud, ...mud.filter(a => !x.mud.some(b => b.c === a.c))].slice(0, 40);
+      else { const c = (depois || []).find(y => String(y.mat) === String(m)); l.push({ mat: String(m), pessoa: (c && c.nome) || '', mud: mud.slice(0, 40) }); }
+    }
+    gravarHist(l, ori, just);
+  } catch { /* o histórico nunca impede salvar a ficha */ }
+}
+// l = [{ mat, pessoa, mud }] · just = motivo escrito por quem alterou (opcional)
+function gravarHist(l, ori, just) {
+  const j = String(just || '').trim().slice(0, 300);
+  for (let i = 0; i < l.length; i += 400) {
+    const b = writeBatch(db);
+    for (const x of l.slice(i, i + 400)) {
+      if (!x.mat || !x.mud || !x.mud.length) continue;
+      b.set(doc(collection(db, 'fichahist')), { at: serverTimestamp(), uid: me.uid, nome: me.nome || '', mat: String(x.mat).slice(0, 20), pessoa: String(x.pessoa || '').slice(0, 120), ori: String(ori || '').slice(0, 40), mud: x.mud.slice(0, 40).map(m => ({ c: String(m.c).slice(0, 40), de: String(m.de || '').slice(0, 200), para: String(m.para || '').slice(0, 200) })), ...(j ? { just: j } : {}) });
+    }
+    b.commit().catch(() => {});
+  }
+}
+// Férias e dados pessoais também entram na linha do tempo (dados pessoais: só quais campos mudaram).
+function feriasHist(antes, depois) {
+  if (!db || !me) return;
+  try { const f = depois || antes || {}; const mud = mudancasFerias(antes, depois); if (f.mat && mud.length) gravarHist([{ mat: f.mat, pessoa: f.nome, mud }], 'Férias'); } catch { /* idem */ }
+}
+export async function fichaHistDe(mat) {
+  const qs = await getDocs(query(collection(db, 'fichahist'), where('mat', '==', String(mat)), limit(500)));
+  return qs.docs.map(deHist).sort((a, b) => b.at - a.at);
+}
+
 // Dados pessoais (CPF, endereço, telefone, rota de ônibus): dpessoais/{matrícula Dikma}, fora da ficha (gcolab), que é
 // lida por mais gente. Lê o administrador e o RH · Administrativo (e o RH · Somente leitura, se ligado em Perfis);
 // grava o administrador e o RH · Administrativo (firestore.rules › dpessoais). Lidos só quando a aba abre (no aparelho, só no cache do banco, como o resto).
@@ -1318,7 +1368,7 @@ export async function dpLerTodos() {
   return qs.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 const dpDoc = (mat, d) => { const o = { mat: String(mat), ...marca() }; for (const k of ['cpf', 'end', 'tel', 'rotaOn']) o[k] = d[k] || null; return o; };
-export function dpSalvar(mat, d) { return track(setDoc(doc(db, 'dpessoais', String(mat)), dpDoc(mat, d))); }
+export function dpSalvar(mat, d, antes) { try { if (antes !== undefined && db && me) { const mud = mudancasDP(antes, d); if (mud.length) gravarHist([{ mat, pessoa: '', mud }], 'RH › Dados pessoais'); } } catch { /* idem */ } return track(setDoc(doc(db, 'dpessoais', String(mat)), dpDoc(mat, d))); }
 // Importação: itens = [{ mat, dados }] · arc = [{ mat, para }] (matrícula Arcelor na ficha, no documento da área dela).
 export async function dpImportar(itens, arc) {
   const ops = itens.map(x => ['dp', x]);
@@ -1329,6 +1379,7 @@ export async function dpImportar(itens, arc) {
       if (a.startsWith('_')) continue;
       const l = fichasRH[a] || []; if (!l.some(c => m.has(String(c.mat)))) continue;
       const n = l.map(c => (m.has(String(c.mat)) ? { ...c, matArc: m.get(String(c.mat)) } : c));
+      fichaHist(l, n, 'Importação (matrícula Arcelor)');
       fichasRH[a] = n; ops.push(['g', a, n]);
     }
     cache.adm.rh = Object.values(fichasRH).flat(); changed();
@@ -1489,9 +1540,11 @@ let fichasRH = {};
 // administrador (Gestão › formulário completo, gSalvarColabs). Não espera o servidor: sem sinal, fica na fila.
 // area (opcional, formulário completo): a área de atuação escolhida; a ficha passa para o documento dela (chaveFicha).
 // As ocorrências e assinaturas da pessoa acompanham na próxima conferência do administrador (conferirAreas).
-export function rhSalvarFicha(n, area) {
+export function rhSalvarFicha(n, area, op = {}) {
   const mat = String(n.mat);
   const de = Object.keys(fichasRH).find(k => !k.startsWith('_') && (fichasRH[k] || []).some(c => String(c.mat) === mat)) || null;
+  const antes = de ? (fichasRH[de] || []).find(c => String(c.mat) === mat) : null;
+  fichaHist(antes ? [antes] : [], [n], op.ori || 'RH › Colaboradores', op.extra, op.just);
   const a = area ? chaveFicha(area) : (de || FICHA_GERAL);
   const t = [];
   if (de && de !== a) { fichasRH[de] = fichasRH[de].filter(c => String(c.mat) !== mat); t.push(track(setDoc(doc(db, 'gcolab', de), { itens: fichasRH[de], ...marca() }))); }
@@ -1504,6 +1557,8 @@ export function rhSalvarFicha(n, area) {
 // Exclui uma ficha do cadastro (RH › Colaboradores › Excluir): grava o documento da área sem a pessoa.
 export function rhExcluirFicha(mat) {
   const m = String(mat); const t = [];
+  const antes = Object.values(fichasRH).flat().find(c => c && String(c.mat) === m);
+  if (antes) fichaHist([antes], [], 'RH › Colaboradores');
   for (const a of Object.keys(fichasRH)) {
     if (a.startsWith('_') || !fichasRH[a].some(c => String(c.mat) === m)) continue;
     fichasRH[a] = fichasRH[a].filter(c => String(c.mat) !== m);
@@ -1514,9 +1569,11 @@ export function rhExcluirFicha(mat) {
 }
 // Várias fichas de uma vez (RH › Colaboradores › Líderes): cada uma continua no documento em que está; só grava os
 // documentos que mudaram. Não cria nem tira ninguém.
-export function rhSalvarVarias(itens) {
+export function rhSalvarVarias(itens, op = {}) {
   const novo = new Map(itens.map(c => [String(c.mat), c]));
   const t = [];
+  const antes = Object.entries(fichasRH).filter(([a]) => !a.startsWith('_')).flatMap(([, l]) => l).filter(c => novo.has(String(c.mat)));
+  fichaHist(antes, antes.map(c => novo.get(String(c.mat))), op.ori || 'RH › Colaboradores', op.extra, op.just);
   for (const a of Object.keys(fichasRH)) {
     if (a.startsWith('_')) continue;
     const l = fichasRH[a].map(c => novo.get(String(c.mat)) || c);
@@ -1557,12 +1614,13 @@ export async function feriasSalvar(id, dados) {
   const ref = id ? doc(db, 'ferias', id) : doc(collection(db, 'ferias'));
   const x = { ...dados, atualizadoEm: serverTimestamp(), atualizadoPor: me.uid };
   const i = cache.adm.ferias.findIndex(f => f.id === ref.id);
+  feriasHist(i >= 0 ? cache.adm.ferias[i] : null, { ...(i >= 0 ? cache.adm.ferias[i] : {}), ...dados });
   if (i >= 0) cache.adm.ferias[i] = { ...cache.adm.ferias[i], ...dados }; else cache.adm.ferias.push({ id: ref.id, ...dados });
   track(setDoc(ref, x, { merge: true })); gravarResumoFerias();
   return ref.id;
 }
 export function feriasRegrasSalvar(r) { cache.adm.regras = { ...(cache.adm.regras || {}), ...r }; return track(setDoc(doc(db, 'adm', 'feriasRegras'), { ...r, atualizadoEm: serverTimestamp(), atualizadoPor: me.uid }, { merge: true })); }
-export function feriasExcluir(id) { cache.adm.ferias = cache.adm.ferias.filter(f => f.id !== id); track(setDoc(doc(db, 'ferias', id), marcaApagado(), { merge: true })); gravarResumoFerias(); }
+export function feriasExcluir(id) { const ant = cache.adm.ferias.find(f => f.id === id); if (ant) feriasHist(ant, null); cache.adm.ferias = cache.adm.ferias.filter(f => f.id !== id); track(setDoc(doc(db, 'ferias', id), marcaApagado(), { merge: true })); gravarResumoFerias(); }
 // Treinamentos, NRs e ASO (RH): um documento por treinamento feito. A conta da situação fica em contas/treinos.js.
 export function treinoSalvar(id, dados) {
   const ref = id ? doc(db, 'treinos', id) : doc(collection(db, 'treinos'));
@@ -1706,7 +1764,8 @@ export async function gImportarOcorrencias(lista) {
 }
 // Grava a lista de fichas dividida por área (só administração do Efetivo). Quem mudou de área leva junto
 // as ocorrências e as assinaturas. Sem como saber a área agora (chaveArea = null), a ficha fica onde está.
-export function gSalvarColabs(itens) {
+export function gSalvarColabs(itens, op = {}) {
+  const antesH = op.antes || cache.g.colabs; if (antesH) fichaHist(antesH, itens, op.ori || 'Gestão › Efetivo', op.extra, op.just);
   const grupos = {};
   for (const c of itens) { const k = chaveArea(c) || (Object.keys(fichasPorArea).some(a => !a.startsWith('_')) ? areaDaFicha(c.mat) : chaveFicha(c.area)); (grupos[k] ||= []).push(c); }
   const ops = [];

@@ -1008,12 +1008,15 @@ service cloud.firestore {
       allow update: if admEdita() && !mudados().hasAny(['conj', 'competencia']) && compOk(request.resource.data, mudados());
       allow delete: if admEdita();
     }
-    // Férias: um documento por período. nome obrigatório; datas AAAA-MM-DD; dias de 0 a 365.
+    // Férias: um documento por período. nome obrigatório; datas AAAA-MM-DD; dias de 0 a 365. st = pendente | aprovada
+    // (29/12/2026, sem st = aprovada), apNome/apEm = quem aprovou, hist = histórico das alterações (até 40 linhas).
     function feriasOk(d, ch) {
       return fTxtNum(d, ch, 'mat', 30) && fTxt(d, ch, 'nome', 150) && fTxt(d, ch, 'setor', 80) && fTxt(d, ch, 'funcao', 120) && fTxt(d, ch, 'horario', 40)
         && fDia(d, ch, 'inicio') && fDia(d, ch, 'termino') && fDia(d, ch, 'retorno') && fDia(d, ch, 'limite') && fDia(d, ch, 'admissao')
         && fNum(d, ch, 'dias', 0, 365) && fTxt(d, ch, 'substituto', 300) && fTxt(d, ch, 'obs', 500) && fTxt(d, ch, 'aba', 120)
-        && fTxt(d, ch, 'mesPlanejado', 7) && fDia(d, ch, 'avisoEm') && fSim(d, ch, 'apagado') && d.keys().size() <= 30; }
+        && fTxt(d, ch, 'mesPlanejado', 7) && fDia(d, ch, 'avisoEm') && fSim(d, ch, 'apagado')
+        && (!('st' in ch) || !('st' in d) || d.st == null || d.st in ['pendente', 'aprovada'])
+        && fTxt(d, ch, 'apNome', 150) && fTxt(d, ch, 'apEm', 40) && fLista(d, ch, 'hist', 40) && d.keys().size() <= 34; }
     match /ferias/{id} {
       allow read: if acAdm() || indAlgum();
       allow create: if admEdita() && request.resource.data.get('nome', '') is string && request.resource.data.get('nome', '').size() > 0 && feriasOk(request.resource.data, novos());
@@ -1278,6 +1281,23 @@ service cloud.firestore {
     }
     // LGPD: quem abriu a ficha de quem (ui/acessos-ficha.js). Id = uid|mat|ficha|dia: uma linha por dia. Cada um grava só
     // o próprio acesso, com a hora do servidor; ninguém altera; só o administrador lê e apaga (descarte por prazo).
+    // Histórico das fichas (linha do tempo de RH › Colaboradores, 29/12/2026): uma linha por gravação e pessoa, com o
+    // que mudou (mud: [{ c, de, para }]). Grava quem grava as fichas, em nome próprio e com a hora do servidor; ninguém
+    // altera; leem quem vê todas as fichas e o RH; apagar só o administrador.
+    match /fichahist/{id} {
+      allow read: if todasFichas() || acAdm();
+      allow delete: if admin();
+      allow create: if (admMod('gestao') || admEdita())
+        && request.resource.data.keys().hasOnly(['at', 'uid', 'nome', 'mat', 'pessoa', 'ori', 'mud', 'just'])
+        && (!('just' in request.resource.data) || (request.resource.data.just is string && request.resource.data.just.size() <= 300))
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.nome == perfil().get('nome', '')
+        && request.resource.data.mat is string && request.resource.data.mat.size() > 0 && request.resource.data.mat.size() <= 20
+        && request.resource.data.pessoa is string && request.resource.data.pessoa.size() <= 120
+        && request.resource.data.ori is string && request.resource.data.ori.size() <= 40
+        && request.resource.data.mud is list && request.resource.data.mud.size() > 0 && request.resource.data.mud.size() <= 40;
+    }
     match /acessosFicha/{id} {
       allow read: if admin() || admEdita();   // "Quem abriu": o administrador e o RH · Administrativo (2026-12-02)
       allow delete: if admin();
@@ -1361,7 +1381,9 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['d', 'todos', 'gerado', 'hora', 'por', 'em']) && request.resource.data.d is map
         && request.resource.data.todos is string && request.resource.data.por == request.auth.uid && request.resource.data.em == request.time;
     }
-    // ---- Pré-uso dos equipamentos (16/12/2026; contas/preuso.js, telas/preuso.js) ----
+    // ---- Pré-uso dos equipamentos (16/12/2026; contas/preuso.js, telas/preuso.js; tela em SESMT e Segurança desde 29/12) ----
+    // 29/12: observação geral (obs) no checklist; a tratativa de cada item ganhou situação, ação, responsável, prazo e
+    // histórico (o mapa trat continua só de quem trata: puTrata).
     // Faz o checklist: o celular de campo (perfil Pré-uso da Operação) e quem aponta na Operação. Lê: quem tem a Operação
     // ou a Segurança (consulta na interação). Depois de gravado, as respostas não mudam: só o visto, a tratativa de cada
     // item e a parada (esta, do supervisor para cima de Equipamentos). Crachá: o código é o id; ler um só = qualquer
@@ -1371,10 +1393,11 @@ service cloud.firestore {
     function puFaz() { return ativo() && (admin() || pEm('operacao') in ['preuso', 'lider', 'supervisor', 'coordenador', 'gestor']); }
     function puTrata() { return ativo() && (admin() || pEm('operacao') in ['lider', 'supervisor', 'coordenador', 'gestor'] || pEm('seguranca') in ['trata', 'gestor']); }
     function puOk(d) {
-      return d.keys().hasOnly(['eq', 'tipo', 'modelo', 'op', 'cra', 'data', 'hora', 'turno', 'chave', 'horim', 'litros', 'r', 'nc', 'st', 'nf', 'minis', 'fn', 'por', 'porNome', 'em', 'visto', 'trat', 'parada', 'atualizadoEm', 'atualizadoPor'])
+      return d.keys().hasOnly(['eq', 'tipo', 'modelo', 'op', 'cra', 'data', 'hora', 'turno', 'chave', 'horim', 'litros', 'r', 'nc', 'obs', 'st', 'nf', 'minis', 'fn', 'por', 'porNome', 'em', 'visto', 'trat', 'parada', 'atualizadoEm', 'atualizadoPor'])
         && d.eq is string && d.eq.size() > 0 && d.eq.size() <= 30 && d.op is string && d.op.size() > 0 && d.op.size() <= 120
         && d.data is string && d.data.size() == 10 && d.hora is string && d.hora.size() == 5 && d.st in ['ok', 'ressalva', 'reprovado']
         && d.r is map && d.r.size() <= 60 && d.nc is map && d.nc.size() <= 60 && d.minis is list && d.minis.size() <= 4 && d.nf is int && d.nf <= 4
+        && d.get('obs', '') is string && d.get('obs', '').size() <= 300
         && d.chave == true && d.por == request.auth.uid && d.visto == null && d.parada == null && d.trat.size() == 0;
     }
     match /preuso/{id} {

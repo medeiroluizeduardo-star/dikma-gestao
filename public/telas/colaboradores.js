@@ -42,7 +42,7 @@ const pronto = () => !!((DB.cache.adm && DB.cache.adm.rhLoaded) || (DB.cache.g &
 const completo = () => admDe('fichas') && temFichas(ME);
 // RH · Administrativo: o mesmo formulário completo e os Líderes, gravando no cadastro do RH (gcolab, todas as áreas).
 const rhCompleto = () => !completo() && editaAdm(meEm('rh'));
-const fonteRH = { lista: () => lista(), pronto: () => !!(DB.rhCompletoPronto && DB.rhCompletoPronto()), salvar: (n, area) => DB.rhSalvarFicha(n, area), salvarVarios: itens => DB.rhSalvarVarias(itens) };
+const fonteRH = { lista: () => lista(), pronto: () => !!(DB.rhCompletoPronto && DB.rhCompletoPronto()), salvar: (n, area, op) => DB.rhSalvarFicha(n, area, op), salvarVarios: (itens, op) => DB.rhSalvarVarias(itens, op) };
 const fonte = () => (completo() ? null : fonteRH);
 const formCompleto = () => completo() || rhCompleto();
 const podeEditar = formCompleto;
@@ -237,12 +237,42 @@ function vAtestFicha(c) {
     l.map(a => [`<button type="button" class="btn ghost link" data-act="coAtest" data-id="${esc(a.id)}">${dd(a.ini)}${a.dias > 1 ? ' a ' + dd(a.fim) : ''}</button><div class="muted small">${ehDecl(a.tipo) ? `${String(a.horas || '').replace('.', ',')} h` : `${a.dias || 1} dia${(a.dias || 1) > 1 ? 's' : ''}`}</div>`, esc(a.tipo), etiquetasAt(a, cfg).map(([t, x]) => etiqueta(t, x)).join(' ')]),
     { rotulo: 'Atestados de ' + title(c.nome) })}`;
 }
-// Linha do tempo: o que já existe no sistema (admissão, fim da experiência, trocas de turma, férias e desligamento).
-function vLinhaTempo(c) {
-  const ev = linhaDoTempo(c, ferPronto() ? feriasDe(c) : [], TODAY);
-  if (!ev.length) return vazio('Nada registrado ainda', 'A admissão, as trocas de turma, as férias e o desligamento aparecem aqui.');
-  return `<ol class="co-tempo">${ev.map(x => `<li><span class="co-tempo-d">${dBR(x.data)}</span><div><b>${esc(x.t)}</b>${x.d ? `<div class="muted small">${esc(x.d)}</div>` : ''}</div></li>`).join('')}</ol>${ferPronto() ? '' : '<p class="muted small m0">Carregando as férias…</p>'}`;
+// Linha do tempo: admissão, fim da experiência, trocas de turma, férias, desligamento e cada alteração gravada do
+// cadastro (fichahist, 29/12/2026: quem mudou, quando, de onde e o que era antes). Filtro por tipo de evento.
+const histFicha = {};   // mat → { l, erro } (lido uma vez por abertura da ficha)
+function lerHistFicha(mat, de_novo = false) {
+  const k = String(mat); if (!DB.fichaHistDe || (histFicha[k] && !de_novo)) return;
+  histFicha[k] = { carregando: true, l: (histFicha[k] && histFicha[k].l) || [] };
+  DB.fichaHistDe(k).then(l => { histFicha[k] = { l }; render(); }, e => { histFicha[k] = { l: [], erro: (e && e.code) || 'erro' }; render(); });
 }
+const FILTROS_LT = [['tudo', 'Tudo'], ['alt', 'Alterações'], ['funcao', 'Função'], ['lot', 'Área e rota'], ['lider', 'Líder, turno e escala'], ['ferias', 'Férias'], ['afast', 'Afastamentos']];
+const passaLT = (x, f) => f === 'tudo' || (f === 'alt' ? x.tipo === 'alt'
+  : f === 'funcao' ? x.tipo === 'adm' || /função/i.test(x.t)
+    : f === 'lot' ? /área|rota/i.test(x.t)
+      : f === 'lider' ? x.tipo === 'turma' || /líder|turma|escala/i.test(x.t)
+        : f === 'ferias' ? x.tipo === 'ferias' || /férias/i.test(x.t)
+          : f === 'afast' ? x.tipo === 'afast' || x.tipo === 'dem' : true);
+function vLinhaTempo(c) {
+  lerHistFicha(c.mat);
+  const H = histFicha[String(c.mat)] || { l: [] };
+  // afastamentos (atestados) e ficha de acompanhamento, quando a pessoa pode ver (os mesmos dados das outras abas)
+  let ats = [];
+  if (veAtest()) { if (DB.atWatch) DB.atWatch(true); const b = DB.cache.atest; if (b && b.loaded) ats = atestadosDaPessoa(Object.values(b.d || {}), c.mat, c.nome); }
+  const oc = ((DB.cache.g && DB.cache.g.ocorr) || []).filter(o => String(o.mat) === String(c.mat));
+  const ev = linhaDoTempo(c, ferPronto() ? feriasDe(c) : [], TODAY, H.l, { atestados: ats, ocorr: oc });
+  const f = FILTROS_LT.some(([k]) => k === C.lt) ? C.lt : 'tudo';
+  const vis = ev.filter(x => passaLT(x, f));
+  const nAlt = ev.filter(x => x.tipo === 'alt').length;
+  const item = x => `<li class="${x.tipo === 'alt' ? 'co-tempo-alt' : ''}"><span class="co-tempo-d">${dBR(x.data)}${x.hora ? `<small>${esc(x.hora)}</small>` : ''}</span><div><b>${esc(x.t)}</b>${x.d ? `<div class="muted small">${esc(x.d)}</div>` : ''}`
+    + `${x.itens && x.itens.length ? `<ul class="co-tempo-mud">${x.itens.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`
+    + `${x.por || x.ori ? `<div class="muted small">${[x.por ? 'por ' + esc(title(x.por)) : '', x.ori ? esc(x.ori) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div></li>`;
+  const topo = `<div class="co-tempo-topo">${abas(FILTROS_LT, f, 'co-lt', 'Filtrar a linha do tempo')}<span class="muted small">${ev.length} evento${ev.length === 1 ? '' : 's'}${nAlt ? ` · ${nAlt} alteraç${nAlt === 1 ? 'ão' : 'ões'} do cadastro` : ''}</span></div>`;
+  const pe = `${H.carregando ? '<p class="muted small m0">Carregando as alterações…</p>' : ''}${H.erro ? '<p class="muted small m0">Não foi possível ler as alterações do cadastro agora.</p>' : ''}${ferPronto() ? '' : '<p class="muted small m0">Carregando as férias…</p>'}`
+    + '<p class="muted small m0">Montada sozinha pelo sistema. As alterações do cadastro, das férias e dos dados pessoais ficam registradas a partir de 29/12/2026, com quem mudou, quando, o valor de antes e o motivo (se escrito). Nada é apagado quando a ficha muda.</p>';
+  if (!ev.length) return `${vazio('Nada registrado ainda', 'A admissão, as alterações do cadastro, as trocas de turma, as férias e o desligamento aparecem aqui.')}${pe}`;
+  return `${topo}${vis.length ? `<ol class="co-tempo">${vis.map(item).join('')}</ol>` : vazio('Nenhum evento deste tipo')}${pe}`;
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-co-lt]'); if (!t || UI.view !== 'rcolab') return; C.lt = t.dataset.coLt; render(); });
 
 export function vColaboradores() {
   if (!pronto()) return carregando();
@@ -305,7 +335,7 @@ function fazerAjustes(l) {
 }
 acoes.coAj = (t, d) => fazerAjustes(ajustes().filter(x => x.pode && x.set === d.k && x.area === d.a && x.id === d.id));
 acoes.coAjTodos = () => fazerAjustes(ajustes().filter(x => x.pode));
-acoes.coFicha = (t, d) => { C.mat = d.mat; C.aba = 'dados'; render(); scrollTo(0, 0); };
+acoes.coFicha = (t, d) => { C.mat = d.mat; C.aba = 'dados'; C.lt = 'tudo'; delete histFicha[String(d.mat)]; render(); scrollTo(0, 0); };
 acoes.coVoltar = () => { C.mat = null; render(); };
 acoes.coAtest = (t, d) => { abrirAtestadoDe(d.id); UI.view = 'ratest'; render(); scrollTo(0, 0); };
 // RH · Administrativo: espera os dados das áreas (rotas, pessoas e operadores) para abrir o formulário completo.

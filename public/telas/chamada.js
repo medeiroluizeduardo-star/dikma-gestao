@@ -20,7 +20,6 @@ import { ocorrOpc, salvarJus, horarioHE, textoHE } from './horas-justificativas.
 import { camposHE, ligarHE, lerHE } from '../ui/form-he.js';
 import { estadoEf, podeEf } from '../contas/efetivo-dia.js';
 import { editaAdm } from '../contas/acessos.js';
-import { cardPontoLider } from './ponto-lider.js';
 import { equipeCheckin, editaDia, PER_NOME, lancarEfetivo, pedirEnvioEf, opcoesSubst, aplicarCobertura, salvarJusAtSimples } from './efetivo.js';
 
 const DIA_SEM = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -83,7 +82,7 @@ export function vChamada() {
     const bt = !pode ? '' : podeEnviarChamada(r) ? `<button type="button" class="btn pri chenv" data-act="chEnviar" data-ef="${esc(a)}">${doc && doc.st === 'enviado' ? 'Reenviar para o RH' : 'Enviar para o RH'}</button>` : `<button type="button" class="btn chenv" data-act="chIrFalta">Falta marcar ${r.faltam} para enviar</button>`;
     return `<div class="chenvl"><div class="row-gap"><b>${esc(AREA_S[a] || a)}</b>${etiqueta(e.nome, e.tom)}</div>${bt}</div>`;
   }).join('');
-  return topo + cardPontoLider() + cards + he + `<div class="card efenvcard"><header><h2>Enviar para o RH</h2><p>O botão libera quando todos estiverem marcados. Depois que o RH valida, o dia fica travado.</p></header><div class="body stackcol">${env}</div></div>`
+  return topo + cards + he + `<div class="card efenvcard"><header><h2>Enviar para o RH</h2><p>O botão libera quando todos estiverem marcados. Depois que o RH valida, o dia fica travado.</p></header><div class="body stackcol">${env}</div></div>`
     + `<div class="body chlink"><button type="button" class="btn ghost link" data-act="chModo" data-m="completa">Ver a escala completa (semana, rotas, mover de rota)</button></div>`;
 }
 

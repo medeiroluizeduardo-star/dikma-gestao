@@ -3,7 +3,8 @@
 // Parte do módulo RH (telas/administrativo.js): usa a mesma conta da Frequência (levantar) para saber o que a Escala do
 // dia diz de cada pessoa, então "Corrigir" leva para a Frequência no dia e na pessoa.
 // O arquivo é lido aqui no navegador; só o resumo de cada dia das matrículas que estão no sistema vai para o banco.
-// O líder confere as diferenças da equipe na Escala do dia (telas/ponto-lider.js) e o RH valida aqui, por área.
+// O RH confere e valida aqui as diferenças, por área. Desde 29/12/2026 (pedido do Eduardo) o líder não vê mais o quadro
+// "O ponto diz diferente" na Escala do dia; respostas antigas do líder ("a escala está certa") continuam aparecendo.
 import { SETS, SET_KEYS, AREA_S, add, ddmm, diaSemCurto } from '../contas/cal.js';
 import { competenciaDe, diasDaCompetencia } from '../contas/planilhas-adm.js';
 import { lerApuracao, tirarAntesDaAdmissao, pontoParaBanco, pontoParaLider, pontoParaMedicao, matsPorNome, matDaPessoa, apelidosDoPonto, aplicarApelidos, mesmoNomeOutraMat, diferencasDoDia, numerosDoDia, resumoDia, resumoPessoaPonto, compararDia, horasTexto, nomeCod, TIPOS_DIF, EXPLICA, difHE, SIT_PONTO, extratoDia, linhasPeriodo, validacaoDe, semValidacao, textoValidacao, LADO_VAL, medDia, MOTIVOS_PONTO } from '../contas/ponto.js';
@@ -101,7 +102,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     try {
       const n = await DB.pontoGravar(st.prep.dias, { arq: st.arq, gerado: st.gerado, hora: st.hora }, st.lider || {}, pontoParaMedicao(st.prep.dias));
       DB.log(`Folha de ponto: importou ${st.arq} (${n} dias, ${st.prep.ligadas} pessoas)`, 'rh');
-      U().imp = { feito: `${n} dia(s) gravados, de ${ddmm(st.ini)} a ${ddmm(st.fim)}, com ${st.prep.ligadas} pessoas do sistema. Os líderes já veem as diferenças na Escala do dia e a Medição já recebe as faltas e horas extras do ponto.` };
+      U().imp = { feito: `${n} dia(s) gravados, de ${ddmm(st.ini)} a ${ddmm(st.fim)}, com ${st.prep.ligadas} pessoas do sistema. Confira e valide as diferenças abaixo; a Medição já recebe as faltas e horas extras do ponto.` };
       if (st.gerado) U().dia = add(st.gerado, -1);
     } catch (e) { st.busy = false; st.erro = (e && e.message) || String(e); }
     render();
@@ -149,7 +150,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     const { matPonto: _velha, ...resto } = f; void _velha;
     st.busy = true; render();
     try {
-      Promise.resolve(DB.rhSalvarFicha(ligar ? { ...resto, matPonto: String(matPonto) } : resto)).catch(e => toast('A ficha não foi gravada: ' + ((e && e.message) || e)));
+      Promise.resolve(DB.rhSalvarFicha(ligar ? { ...resto, matPonto: String(matPonto) } : resto, undefined, { ori: 'RH › Folha de ponto' })).catch(e => toast('A ficha não foi gravada: ' + ((e && e.message) || e)));
       DB.log(`Folha de ponto: ${ligar ? 'ligou' : 'desfez a ligação d'}o ponto da matrícula ${matPonto} ${ligar ? 'à' : 'com a'} ficha ${mat}`, 'rh');
       await lerArquivo(st.file); // relê o arquivo já com a ligação nova (a ficha muda na hora, o servidor recebe em seguida)
       toast(ligar ? `Ponto ${matPonto} ligado à ficha ${mat}. Confira e grave.` : 'Ligação desfeita.');
@@ -159,20 +160,18 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   /* ---------- 1. passo a passo do dia e explicação ---------- */
   function passos(docDia, altas, areas) {
     const conf = altas.filter(x => x.dif.tipo !== 'semEntrada');
-    const respondidas = conf.filter(x => liderOk(resp(x)) || valDe(x)).length;
     const vl = conf.filter(validavel); const nv = vl.filter(x => valDe(x)).length;
     const valid = areas.filter(a => a.ef && a.ef.st === 'validado').length;
     const fechado = !!docDia && !docDia.parcial;
     const p = (n, t, d, ok) => `<li class="ptpasso${ok ? ' ok' : ''}"><b class="num" aria-hidden="true">${ok ? '✓' : n}</b><div><b>${t}</b><span class="muted small">${d}</span></div></li>`;
     return `<ol class="ptpassos" aria-label="Passo a passo do dia ${dBR(U().dia)}">
       ${p(1, 'RH importa o ponto', docDia ? `feito · arquivo de ${dBR(docDia.gerado)}${docDia.hora ? ' ' + esc(docDia.hora) : ''}` : 'falta importar o arquivo do Senior', !!docDia)}
-      ${p(2, 'Líderes conferem', fechado ? (conf.length ? `${respondidas} de ${conf.length} respondida(s) na Escala do dia` : 'nada a conferir') : 'depois da importação', fechado && respondidas === conf.length)}
-      ${p(3, 'RH valida cada diferença', fechado ? (vl.length ? `${nv} de ${vl.length} validada(s): vale o ponto ou vale a escala` : 'nada a validar') : 'depois que os líderes respondem', fechado && nv === vl.length)}
-      ${p(4, 'RH valida as áreas', fechado ? (areas.length ? `${valid} de ${areas.length} área(s) validada(s)` : 'nenhuma área com diferença') : 'depois das diferenças', fechado && valid === areas.length)}
+      ${p(2, 'RH valida cada diferença', fechado ? (vl.length ? `${nv} de ${vl.length} validada(s): vale o ponto ou vale a escala` : 'nada a validar') : 'depois da importação', fechado && nv === vl.length)}
+      ${p(3, 'RH valida as áreas', fechado ? (areas.length ? `${valid} de ${areas.length} área(s) validada(s)` : 'nenhuma área com diferença') : 'depois das diferenças', fechado && valid === areas.length)}
     </ol>`;
   }
   const legenda = () => recolhido('Como funciona e o que fazer em cada diferença', `<div class="stackcol small">
-    <p class="m0">1) O RH importa o arquivo do Senior toda manhã. 2) O sistema compara o ponto de cada pessoa com a Escala do dia e manda as diferenças para o líder da área, que corrige a escala ou diz que ela está certa (com o motivo). 3) O RH valida cada diferença: <b>vale o ponto</b> (a escala muda para o que o ponto diz) ou <b>vale a escala</b> (com o motivo). A Medição usa essa validação na conferência. 4) Com tudo validado, o RH valida a área aqui ou na Frequência. Dia validado fica travado.</p>
+    <p class="m0">1) O RH importa o arquivo do Senior toda manhã e o sistema compara o ponto de cada pessoa com a Escala do dia. 2) O RH valida cada diferença: <b>vale o ponto</b> (a escala muda para o que o ponto diz) ou <b>vale a escala</b> (com o motivo). A Medição usa essa validação na conferência. 3) Com tudo validado, o RH valida a área aqui ou na Frequência. Dia validado fica travado.</p>
     ${Object.entries(TIPOS_DIF).map(([k, t]) => `<p class="m0"><b>${esc(t)}:</b> ${esc(EXPLICA[k] || '')}</p>`).join('')}</div>`);
 
   /* ---------- o dia ---------- */
@@ -247,7 +246,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     const cod = c => `<span class="cf-cod">${esc(c || '—')}</span>`;
     const linha = x => {
       const v = valDe(x, dt); const est = v || x.resolvida ? 'val' : 'dif'; const r = resp(x, dt);
-      const sis = x.sis || {}; const lid = !x.ativ || x.dif.nivel !== 'alta' || x.dif.tipo === 'semEntrada' ? '' : liderOk(r) ? `Líder: a escala está certa · ${r.mot || ''}` : r && r.rh ? '' : 'Aguardando o líder';
+      const sis = x.sis || {}; const lid = !x.ativ || x.dif.nivel !== 'alta' || x.dif.tipo === 'semEntrada' ? '' : liderOk(r) ? `Líder: a escala está certa · ${r.mot || ''}` : '';
       const subE = [conjN(x.conj), areaN(x), nomeSis(sis) + (sis.auto ? ' (automático)' : '')].filter(Boolean).join(' · ');
       const d = dadosX(x);
       let meio;
@@ -275,23 +274,23 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     return tabela([{ t: 'Pessoa' }, { t: 'Situações do ponto' }, { t: 'Batidas' }, { t: 'Escala do dia' }],
       l.map(z => [nomeBt(z), sit(z), `<span class="mono small">${esc(z.pd.b || '—')}</span>`, esc(nomeSis(z.sis)) + (z.dif ? '<br>' + etiqueta(TIPOS_DIF[z.dif.tipo] || z.dif.tipo, tom(z.dif.tipo)) : '')]), { rotulo: 'Extrato do ponto do dia' });
   }
-  // 2. quadro por área: diferenças, respostas do líder e o Efetivo do dia, com Validar
+  // 2. quadro por área: diferenças, validação do RH e o Efetivo do dia, com Validar
   function areasDoDia(dt, ps, altas) {
     const m = new Map();
     for (const x of altas) {
       if (!x.area) continue; const k = x.conj + '|' + x.area;
-      const a = m.get(k) || { conj: x.conj, area: x.area, n: 0, pend: 0, aval: 0 }; m.set(k, a);
-      a.n++; if (x.dif.tipo !== 'semEntrada' && !x.resolvida && !liderOk(resp(x)) && !valDe(x)) a.pend++; if (aValidar(x)) a.aval++;
+      const a = m.get(k) || { conj: x.conj, area: x.area, n: 0, aval: 0 }; m.set(k, a);
+      a.n++; if (aValidar(x)) a.aval++;
     }
     return [...m.values()].map(a => ({ ...a, ef: ((DB.efDocs && DB.efDocs(a.conj)) || {})[`${dt}_${a.area}`] || null }))
-      .sort((a, b) => b.aval - a.aval || b.pend - a.pend || (AREA_S[a.area] || a.area).localeCompare(AREA_S[b.area] || b.area));
+      .sort((a, b) => b.aval - a.aval || (AREA_S[a.area] || a.area).localeCompare(AREA_S[b.area] || b.area));
   }
   function quadroAreas(dt, areas, parcial) {
     if (!areas.length || parcial) return '';
     const q = quemEf ? quemEf() : {};
     const ls = areas.map(a => { const e = estadoEf(a.ef, dt, TODAY) || { nome: '—', tom: 'neutro' };
-      return [`<b>${esc(AREA_S[a.area] || a.area)}</b><br><span class="muted small">${esc(conjN(a.conj))}</span>`, String(a.n), a.pend ? etiqueta(`${a.pend} aguardando`, 'atencao') : etiqueta('respondidas', 'ok'), a.aval ? etiqueta(`${a.aval} a validar`, 'atencao') : etiqueta('todas validadas', 'ok'), etiqueta(e.nome, e.tom)]; });
-    return `<div class="card"><header><h2>Por área</h2><p>Valide a área quando todas as diferenças estiverem validadas (o botão fica em destaque). É a mesma validação da Frequência e trava o dia.</p></header><div class="body">${tabela([{ t: 'Área' }, { t: 'Diferenças', n: true }, { t: 'Líder' }, { t: 'RH' }, { t: 'Efetivo do dia' }], ls, {
+      return [`<b>${esc(AREA_S[a.area] || a.area)}</b><br><span class="muted small">${esc(conjN(a.conj))}</span>`, String(a.n), a.aval ? etiqueta(`${a.aval} a validar`, 'atencao') : etiqueta('todas validadas', 'ok'), etiqueta(e.nome, e.tom)]; });
+    return `<div class="card"><header><h2>Por área</h2><p>Valide a área quando todas as diferenças estiverem validadas (o botão fica em destaque). É a mesma validação da Frequência e trava o dia.</p></header><div class="body">${tabela([{ t: 'Área' }, { t: 'Diferenças', n: true }, { t: 'RH' }, { t: 'Efetivo do dia' }], ls, {
       rotulo: 'Diferenças por área', acoes: (r, i) => { const a = areas[i]; return podeEf('validado', a.ef, q) ? `<button type="button" class="btn sm${a.aval ? '' : ' pri'}" data-act="ptValidar" data-conj="${esc(a.conj)}" data-area="${esc(a.area)}">Validar</button>` : ''; } })}</div></div>`;
   }
   // 5. quem está na escala e não aparece no arquivo do ponto (matrícula errada ou faltando na ficha)
@@ -362,12 +361,10 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     const areas = areasDoDia(dt, ps, altas);
     const mats = new Set(ps.map(x => x.mat).filter(Boolean));
     const n = numerosDoDia({ p: Object.fromEntries(Object.entries(docDia.p || {}).filter(([m]) => mats.has(m))) });
-    const pend = altas.filter(x => x.dif.tipo !== 'semEntrada' && !x.resolvida && !liderOk(resp(x)) && !valDe(x)).length;
     const aval = altas.filter(aValidar);
     const quem = `<p class="muted small m0">Importado por ${esc(docDia.porNome || '—')}${docDia.gerado ? ` · arquivo gerado em ${dBR(docDia.gerado)}${docDia.hora ? ' às ' + esc(docDia.hora) : ''}` : ''}${docDia.parcial ? ' · <b>dia parcial</b>: só quem ainda não bateu a entrada' : ''}</p>`;
     const inds = indicadores([
       { rotulo: docDia.parcial ? 'Sem entrada até agora' : 'Diferenças', valor: String(altas.length), situacao: altas.length ? 'critico' : 'ok' },
-      { rotulo: 'Aguardando o líder', valor: String(pend), situacao: pend ? 'atencao' : 'ok' },
       { rotulo: 'A validar pelo RH', valor: String(aval.length), situacao: aval.length ? 'atencao' : 'ok' },
       { rotulo: 'Faltas no ponto', valor: String(n.FT), situacao: n.FT ? 'atencao' : 'ok' }
     ]);

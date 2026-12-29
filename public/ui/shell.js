@@ -9,11 +9,11 @@ import { AUTH, ME, SK, AREAS, UI, ultimoLogin, salvarUI, gravarUI, meses, isAdmi
 import { mensagem, abaLiberada } from '../contas/manutencao.js';
 import { acoes } from '../nucleo/acoes.js';
 import { I, MOD_IC } from './icones.js';
-import { atrasadasAll, aprovador, areasAprov, listaAprov } from '../calc/atividades.js';
+import { atrasadasAll } from '../calc/atividades.js';
 import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO } from '../nucleo/navegacao.js';
 import { senhaField, sheet, formSheet, toast } from './janelas.js';
 import { botaoAjuda } from './ajuda.js';
-import { vPainel, vAprovar, vEtiquetas, vProg, vPend, vImprimir } from '../telas/atividades.js';
+import { vPainel, seloAprov, vEtiquetas, vProg, vPend, vImprimir } from '../telas/atividades.js';
 import { vApontar } from '../telas/apontar.js';
 import { vMeuTurno } from '../telas/meu-turno.js';
 import { fecharSitPop, vEsDim, vEsBal, vEsDia } from '../telas/efetivo.js';
@@ -200,7 +200,7 @@ function renderTela() {
   renderNav(); renderTop();
   const needWeeks = filtrosDe(v).mes || !!aba(v).mesDados;
   if (needWeeks && !DB.cache.monthsLoaded.has(UI.mes)) { pintar('view', M.ESQUELETO); return; }
-  const fn = { painel: vPainel, prog: vProg, apontar: vApontar, meuturno: vMeuTurno, aprovar: vAprovar, pend: vPend, imprimir: vImprimir, resumo: () => modulo('RE').vResumo(), etiquetas: vEtiquetas, eshe: vEsHe, esjus: vEsJus, plano: comCF(m => m.vPlano()), gerador: comCF(m => m.vGerador()), config: comCF(m => m.vConfig()), esdia: vEsDia, esdim: vEsDim, esbal: vEsBal, esfun: vEsFun, quedazero: () => comModulo('QZ', m => m.vQuedaZero()), qpainel: () => comModulo('QZ', m => m.vQzPainel()) }[v];
+  const fn = { painel: vPainel, prog: vProg, apontar: vApontar, meuturno: vMeuTurno, pend: vPend, imprimir: vImprimir, resumo: () => modulo('RE').vResumo(), etiquetas: vEtiquetas, eshe: vEsHe, esjus: vEsJus, plano: comCF(m => m.vPlano()), gerador: comCF(m => m.vGerador()), config: comCF(m => m.vConfig()), esdia: vEsDia, esdim: vEsDim, esbal: vEsBal, esfun: vEsFun, esmcal: () => comModulo('EM', m => m.renderView('esmcal')), quedazero: () => comModulo('QZ', m => m.vQuedaZero()), qpainel: () => comModulo('QZ', m => m.vQzPainel()) }[v];
   pintar('view', fn ? fn() : '');
   afterRender();
 }
@@ -224,11 +224,12 @@ function renderNav() {
   const atr = ativOp ? atrasadasAll(myArea() || 'TODAS').length : 0;
   // selos aparecem quando a tela do módulo já chegou: fichas (Gestão) e paradas (Operação)
   const gb = ge ? (temFichas(ME) && GE ? GE.badge() : 0) : op && temEquipEm(ME, 'operacao') && EQ ? EQ.badge() : 0;
-  const apv = ativOp && aprovador() ? listaAprov(areasAprov()).length : 0;
+  // Apontar › Aprovação: quem aprova vê o que espera por ele; o líder, as reprovadas para corrigir.
+  const apv = ativOp ? seloAprov() : { n: 0 };
   // Avisos que pedem ação, por aba: o mesmo número no menu lateral, na barra de baixo e no "Mais".
   for (const k in SELOS) delete SELOS[k];
   if (atr) SELOS.pend = { n: atr, txt: 'atrasadas nos últimos 60 dias' };
-  if (apv) SELOS.aprovar = { n: apv, txt: 'aguardando aprovação' };
+  if (apv.n) SELOS.apontar = { n: apv.n, txt: apv.txt };
   if (gb) SELOS[ge ? 'gcolab' : 'elanc'] = { n: gb, txt: ge ? 'pendências com mais de 7 dias' : 'equipamentos parados' };
   // RH: efetivos enviados pelos líderes esperando validação (os meses que a Frequência já abriu)
   const efr = UI.modulo === 'rh' && editaAdm(ME) && DB.efDocs ? SET_KEYS.reduce((n, k) => n + aguardandoEf(DB.efDocs(k)).length, 0) : 0;
@@ -424,7 +425,7 @@ function renderTop() {
   if (v.id === 'ratest') { pintarTopo(v.nome, 'Atestados e declarações lançados na Escala e na Frequência: conferir, recusar, original, INSS e a lista da folha', atalhosDe(v)); return; }
   if (UI.modulo === 'rh' && !['eshe', 'esjus'].includes(v.id)) { pintarTopo(v.nome, SUB_A[v.id] || '', (AD ? AD.topo(v.id) : '') + atalhosDe(v)); return; }
   if (SUB_G[v.id] || SUB_E[v.id]) { pintarTopo(v.nome, SUB_G[v.id] || SUB_E[v.id], seletorJuntas(v) + atalhosDe(v)); return; }
-  const sub = { esmes: `Rota de cada pessoa no período · ${SETS[SK].nome}`, opmes: `Escala do período para aprovar · ${SETS[SK].nome}`, esjus: 'Faltas, atrasos e atestados do mês: o que já foi justificado e o que falta', esatest: 'Os atestados que você lançou, com a foto e a resposta do RH, e os dias de atestado por área', painel: 'Produtividade do período', qpainel: 'Material caído recolhido (coque e carvão)', quedazero: 'Material caído recolhido no dia (coque e carvão), por local e motivo', prog: 'Programado × realizado por atividade', apontar: 'Marque o que foi feito no dia', aprovar: 'Confira e aprove o que os líderes apontaram', causas: 'Por que as atividades não foram feitas, e o que está sendo feito', resumo: 'O dia, a semana ou o mês numa página, pronta para imprimir ou salvar em PDF', etiquetas: 'Cole no local: o líder aponta a câmera e abre a rota no Apontar', eshe: `Início, fim e horas de cada hora extra · ${SETS[SK].nome}`, pend: 'Atividades sem apontamento em dias que já passaram', imprimir: 'Folha semanal para marcação em campo', esdia: `Quem está em cada rota, presença e movimentações do dia · ${SETS[SK].nome}`, esdim: `Disponíveis × necessários por rota · ${SETS[SK].nome}`, esbal: `Quem está fora e o saldo da semana · ${SETS[SK].nome}`, esfun: `Quantas pessoas de cada função × o contratado da Medição · ${SETS[SK].nome}` }[UI.view] || '';
+  const sub = { esmcal: `Efetivo completo e a escala de cada pessoa dia a dia · ${SETS[SK].nome}`, esmes: `Rota de cada pessoa no período · ${SETS[SK].nome}`, opmes: `Escala do período para aprovar · ${SETS[SK].nome}`, esjus: 'Faltas, atrasos e atestados do mês: o que já foi justificado e o que falta', esatest: 'Os atestados que você lançou, com a foto e a resposta do RH, e os dias de atestado por área', painel: 'Produtividade do período', qpainel: 'Material caído recolhido (coque e carvão)', quedazero: 'Material caído recolhido no dia (coque e carvão), por local e motivo', prog: 'Programado × realizado por atividade', apontar: 'Marque o que foi feito no dia e acompanhe a aprovação', causas: 'Por que as atividades não foram feitas, e o que está sendo feito', resumo: 'O dia, a semana ou o mês numa página, pronta para imprimir ou salvar em PDF', etiquetas: 'Cole no local: o líder aponta a câmera e abre a rota no Apontar', eshe: `Início, fim e horas de cada hora extra · ${SETS[SK].nome}`, pend: 'Atividades sem apontamento em dias que já passaram', imprimir: 'Folha semanal para marcação em campo', esdia: `Quem está em cada rota, presença e movimentações do dia · ${SETS[SK].nome}`, esdim: `Disponíveis × necessários por rota · ${SETS[SK].nome}`, esbal: `Quem está fora e o saldo da semana · ${SETS[SK].nome}`, esfun: `Quantas pessoas de cada função × o contratado da Medição · ${SETS[SK].nome}` }[UI.view] || '';
   let ctr = '';
   const comFiltro = !!v.filtros; // filtros declarados na aba (VIEWS, navegacao.js)
   if (comFiltro && isMobile()) ctr = `<div class="fbar">${filtroCompacto()}</div>`;

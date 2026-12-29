@@ -11,6 +11,9 @@ import { baixarExcel, dataBR } from '../ui/exportar.js';
 import { lideresDasFichas, trocarNasFichas, chaveLider, nomeLider } from '../contas/lideres.js';
 import { canonLideres } from '../contas/planilhas-adm.js';
 import { modsDe, ME as EU } from '../nucleo/estado.js';
+import { atencao } from '../ui/padrao.js';
+import { atencaoFichas } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 import { registrarAcesso, botaoQuemAbriu } from '../ui/acessos-ficha.js';
 import { botaoLembrar } from '../ui/lembrar.js';
 import { dBR } from '../contas/formato.js';
@@ -127,8 +130,10 @@ export function criarGestao(X) {
     const f1n = tiposF1().map(t => t.tipo);
     const emDia = at.filter(x => x.status === 'Em dia').length;
     const pc = (a, b) => (b ? Math.round(a / b * 100) : 0);
+    const alP = alertas().filter(a => mats.has(String(a.mat)));
+    const aten = atencao(atencaoFichas({ velhas: velhas.length, aguard: aguard.length, recusas: noPer.filter(o => o.status === 'recusada').length, integInc: at.filter(x => !x.c.intAnt && !x.intOk).length, urgentes: alP.filter(a => a.t === 'bad' && a.prazo != null && a.prazo <= 3).length, disc }), { podeIr: podeAbrir });
     let h = `<div class="filters"><label class="sel"><span>De</span><input class="in" type="date" id="gDe" value="${U.de}"></label><label class="sel"><span>Até</span><input class="in" type="date" id="gAte" value="${U.ate}"></label>${selArea('gFaP')}</div>
-    <div class="kpis">
+    ${aten}<div class="kpis">
       <div class="kpi hero"><span class="lbl">Fichas em dia (ativos)</span><span class="v num">${pc(emDia, at.length)}%</span><span class="s num">${emDia} de ${at.length} colaboradores ativos</span><div class="meter"><i style="width:${pc(emDia, at.length)}%"></i></div></div>
       <div class="kpi"><span class="lbl">Aguardando assinatura</span><span class="v num" style="color:${velhas.length ? 'var(--st-nreal)' : aguard.length ? 'var(--st-atr)' : 'inherit'}">${aguard.length}</span><span class="s">${velhas.length} há mais de 7 dias</span></div>
       <div class="kpi"><span class="lbl">Ocorrências no período</span><span class="v num">${noPer.length}</span><span class="s">${pc(assinadas.length, noPer.length)}% assinadas</span></div>
@@ -150,7 +155,7 @@ export function criarGestao(X) {
       <div class="cols c12" role="img" aria-label="Ocorrências por mês">${porMes.map(x => `<div class="col" title="${MESES_L[+x.mm.slice(5) - 1]} ${x.mm.slice(0, 4)}: ${x.i} de integração, ${x.o} outras"><span class="tot num">${x.i + x.o || ''}</span>${x.o ? `<i style="height:${x.o / mx * 100}%;background:var(--accent)"></i>` : ''}${x.i ? `<i style="height:${x.i / mx * 100}%;background:var(--navy,var(--st-prog))"></i>` : ''}</div>`).join('')}</div>
       <div class="colx c12">${porMes.map(x => `<div><b>${MESES_L[+x.mm.slice(5) - 1].slice(0, 3)}</b></div>`).join('')}</div></div></div>
       <div class="card"><header><h2>Por tipo</h2><p>No período</p></header><div class="body">${pt.length ? `<div class="bars">${pt.map(([t, n]) => `<div class="barrow mot"><span class="n">${esc(t)}</span><div class="stack clear"><i style="width:${n / mt * 100}%;background:var(--accent)"></i></div><span class="p num">${n}</span></div>`).join('')}</div>` : '<div class="empty">Nenhuma ocorrência no período.</div>'}</div></div></div>`;
-    const al = alertas().filter(a => mats.has(String(a.mat)));
+    const al = alP;
     const antigas = aguard.slice().sort((a, b) => (a.data < b.data ? -1 : 1)).slice(0, 8);
     h += `<div class="grid2"><div class="card"><header><h2>Alertas</h2><p>Experiência, integração e assinaturas</p></header><div class="body">${al.length ? `<div class="plist">${al.slice(0, 12).map(a => `<div class="pitem"><div class="minw">${(u => `<span class="pill ${u ? 'bad' : 'warn'}">${u ? 'Urgente' : 'Atenção'}</span>`)(a.t === 'bad' && a.prazo != null && a.prazo <= 3)} <span>${esc(a.txt)}</span></div><button class="btn sm" data-g="ficha" data-mat="${a.mat}">Abrir ficha</button></div>`).join('')}</div>${al.length > 12 ? `<p class="muted small m0">+ ${al.length - 12} alertas</p>` : ''}` : '<div class="empty ok">Nenhum alerta.</div>'}</div></div>
       <div class="card"><header><h2>Assinaturas mais antigas</h2><p>Aguardando assinatura</p></header><div class="body">${antigas.length ? `<div class="plist">${antigas.map(o => `<div class="pitem"><div class="minw"><div class="t">${esc(title(o.nome))}</div><div class="l">${dBR(o.data)} · ${esc(o.tipo)}${o.desc ? ' · ' + esc(o.desc) : ''} · ${dias(o.data, TODAY)} ${dias(o.data, TODAY) === 1 ? 'dia' : 'dias'}</div></div>${podeEditar() ? `<button class="btn sm lin" data-g="assinar" data-mat="${o.mat}">Assinar</button>` : ''}</div>`).join('')}</div>` : '<div class="empty ok">Nenhuma assinatura pendente.</div>'}</div></div></div>`;
@@ -387,7 +392,8 @@ export function criarGestao(X) {
       <div class="row2"><label class="sel"><span>Turma / turno (ficha)</span><input class="in" id="ncTur" value="${esc(c.turma || '')}"></label><div class="sel"><span>Líder imediato</span>${campoBusca('ncLid', nomeLider(c.lider), () => opcoesLider(F), { livre: true, maiusculas: true, vazio: 'sem líder', placeholder: 'Escolha da lista ou digite' })}</div></div>
       <label class="sel"><span>Demissão</span><input class="in" type="date" id="ncDem" value="${c.dem || ''}"></label>
       <label class="sel"><span>Motivo do desligamento (se tiver demissão)</span><select class="in" id="ncDemMot"><option value="">—</option>${MOTIVOS_DEM.map(m => `<option ${c.demMot === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-      <label class="switch"><input type="checkbox" id="ncAnt" ${c.intAnt ? 'checked' : ''}><span>Integração feita antes do sistema ("Anterior")</span></label>`, 'Salvar', async () => {
+      <label class="switch"><input type="checkbox" id="ncAnt" ${c.intAnt ? 'checked' : ''}><span>Integração feita antes do sistema ("Anterior")</span></label>
+      ${mat ? '<label class="sel"><span>Motivo da alteração (opcional, fica na linha do tempo)</span><input class="in" id="ncJust" maxlength="300" autocomplete="off" placeholder="Ex.: promoção, mudança de turno a pedido do supervisor"></label>' : ''}`, 'Salvar', async () => {
       const n = { ...c, mat: $('ncMat').value.trim().replace(/\.0$/, ''), nome: $('ncNome').value.trim().toUpperCase().replace(/\s+/g, ' '), funcao: $('ncFun').value.trim().toUpperCase(), turma: $('ncTur').value.trim().toUpperCase(), lider: nomeLider($('ncLid').value), adm: $('ncAdm').value || null, dem: $('ncDem').value || null, demMot: $('ncDem').value ? $('ncDemMot').value : '', intAnt: $('ncAnt').checked, area: $('ncArea').value, setor: $('ncSetor').value.trim(), subsetor: $('ncSub').value.trim(), matArc: $('ncArc').value.trim().toUpperCase(), un: $('ncUn').value };
       if (!n.matArc) delete n.matArc;
       if (!n.un) delete n.un;
@@ -406,7 +412,14 @@ export function criarGestao(X) {
       if (!mat && itens.some(x => String(x.mat) === n.mat)) throw new Error('Já existe um colaborador com essa matrícula.');
       if (F && !F.pronto()) throw new Error('Os dados das áreas ainda estão chegando. Espere alguns segundos e salve de novo.');
       const i = itens.findIndex(x => x.mat === n.mat); if (i >= 0) itens[i] = n; else itens.push(n);
-      if (F) F.salvar(n, o.area); else DB.gSalvarColabs(itens);
+      // linha do tempo da ficha: rota, regime e escala ficam fora da ficha (Atividades e Equipamentos), vão junto no histórico
+      const ex = []; const ant = (L.patio && L.patio.rota) || '', antReg = (L.patio && L.patio.regime) || '';
+      if (mat && (ehAreaAtiv(o.area) || ehAreaAtiv(L.area)) && ant !== o.rota) ex.push({ c: 'rota', de: ant, para: o.rota });
+      if (mat && ehAreaAtiv(o.area) && antReg && antReg !== o.regime) ex.push({ c: 'regime', de: antReg, para: o.regime });
+      const opAnt = L.op ? `${L.op.escala || 'ADM'}${L.op.turma ? ' ' + L.op.turma : ''}` : '', opNovo = (o.op || o.area === AREA_OP) ? `${o.escala}${o.escala === '4x4' && o.turma ? ' ' + o.turma : ''}` : '';
+      if (mat && opAnt !== opNovo) ex.push({ c: 'escala', de: opAnt, para: opNovo });
+      const hop = { ori: F ? 'RH › Colaboradores' : 'Gestão › Efetivo', extra: ex.length ? { [n.mat]: ex } : null, just: ($('ncJust') && $('ncJust').value.trim()) || '' };
+      if (F) F.salvar(n, o.area, hop); else DB.gSalvarColabs(itens, hop);
       PES.sincronizar(mat ? c : null, n, o);
       const mud = [];
       if (mat && L.area !== n.area) mud.push(`área ${PES.areaNome(L.area)} → ${PES.areaNome(n.area)}`);
@@ -433,7 +446,7 @@ export function criarGestao(X) {
   // aqui elas aparecem separadas para dar para corrigir. Muda as fichas; a Frequência (da folha de 16/10 a 15/11/2026 em diante) monta os grupos por elas.
   // F: a mesma fonte do formulário (RH · Administrativo); sem F, as fichas da Gestão.
   const fichasDe = F => (F ? F.lista() : G().colabs);
-  const salvarFichas = (F, itens) => (F ? F.salvarVarios(itens) : DB.gSalvarColabs(itens));
+  const salvarFichas = (F, itens) => (F ? F.salvarVarios(itens, { ori: 'Troca de líder' }) : DB.gSalvarColabs(itens, { ori: 'Troca de líder' }));
   const lideres = F => lideresDasFichas(fichasDe(F), TODAY);
   const opcoesLider = F => lideres(F).map(l => ({ v: l.nome, t: title(l.nome), d: `${l.ativos} pessoa${l.ativos === 1 ? '' : 's'}` }));
   const pessoasTxt = n => `${n} pessoa${n === 1 ? '' : 's'}`;
@@ -520,7 +533,7 @@ export function criarGestao(X) {
     const set = new Set(mats.map(String));
     const removidos = G().colabs.filter(c => set.has(String(c.mat))); if (!removidos.length) return 0;
     const itens = G().colabs.filter(c => !set.has(String(c.mat)));
-    G().colabs = itens; DB.cache.gVersao++; DB.gSalvarColabs(itens);
+    const antes = G().colabs; G().colabs = itens; DB.cache.gVersao++; DB.gSalvarColabs(itens, { antes, ori: 'Gestão › Efetivo (exclusão)' });
     if (op.modulos) PES.sincronizarVarios(removidos.map(c => ({ antes: c, c, o: { area: AREA_GERAL, op: false } })));
     let nOc = 0;
     if (op.ocorr) { const ids = G().ocorr.filter(o => set.has(String(o.mat))).map(o => o.id); nOc = ids.length; if (ids.length) DB.gExcluirOcorrencias(ids); }

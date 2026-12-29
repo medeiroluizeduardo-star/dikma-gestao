@@ -117,6 +117,7 @@ td.mono{white-space:nowrap}
 .kpi .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
 .meter{height:6px;background:var(--line-2);border-radius:3px;overflow:hidden;margin-top:8px}
 .meter i{display:block;height:100%;background:var(--st-real);border-radius:3px}
+.meter{position:relative}.meter .meta-linha{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--ink)}
 
 /* stacked bars */
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:var(--t-12);color:var(--ink-2)}
@@ -1135,6 +1136,9 @@ table.freq tfoot td,table.freq tfoot th{background:var(--surface)}
 .seg.lpseg button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px}
 .seg.lpseg svg{width:15px;height:15px}
 .seg.lpseg .badge{background:var(--st-atr);color:#fff;font-size:var(--t-11);font-weight:700;border-radius:10px;padding:0 7px;line-height:18px}
+.seg.aprabas{grid-template-columns:repeat(4,minmax(0,1fr))}.seg.aprabas button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 6px}.seg.aprabas .num{font-weight:700;color:var(--st-atr)}
+@media (max-width:600px){.seg.aprabas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.apper .badge{background:var(--st-atr);color:#fff;font-size:var(--t-11);font-weight:700;border-radius:10px;padding:0 6px;line-height:16px;margin-left:2px}
 @media (max-width:860px){.seg.lpseg{width:100%;grid-template-columns:1fr 1fr}.seg.lpseg button{justify-content:center;padding:8px 6px;font-size:var(--t-12)}}
 table.freq tr.grp-row .gcount{float:none;margin-left:14px}
 #layer .opt .sit{display:inline-grid;place-items:center;flex:none;padding:0}
@@ -1812,6 +1816,9 @@ table.efd tr.grp-row .gp{display:inline-block;min-width:34px;text-align:center;p
 table.efd tr.grp-row .gp.ok{background:color-mix(in srgb,var(--st-real) 14%,transparent);color:var(--st-real)}
 table.efd tr.grp-row .gp.warn{background:color-mix(in srgb,var(--st-atr) 16%,transparent);color:var(--st-atr)}
 table.efd tr.grp-row .gp.bad{background:color-mix(in srgb,var(--st-nreal) 14%,transparent);color:var(--st-nreal)}
+table.efd tr.grp-row .gpend{float:right;margin-right:10px;display:inline-flex;gap:6px}table.efd tr.grp-row .gpend .gp{min-width:0;font-weight:600;text-transform:none;letter-spacing:0;white-space:nowrap}
+table.efd tr.grp-row.gpend-sem>th{box-shadow:inset 3px 0 0 var(--st-nreal)}
+@media (max-width:760px){table.efd tr.grp-row .gpend{float:none;display:flex;flex-wrap:wrap;margin:4px 0 0 20px}}
 table.efd tfoot b.cheio{color:var(--st-real)}
 table.efd tr.grp-row .efg{text-align:left;cursor:pointer}
 table.efd tr.grp-row:has(.efg):hover th{background:color-mix(in srgb,var(--ink) 5%,var(--surface-2))}
@@ -1856,6 +1863,7 @@ button.ic-card:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
 .ic-graf circle{stroke:var(--surface);stroke-width:2}
 .ic-graf circle.ok{fill:var(--ok)}.ic-graf circle.fora{fill:var(--critico)}
 .ic-nota{margin-top:var(--s4)}
+.ic-sec{font-size:var(--t-14);margin:var(--s5,20px) 0 var(--s2);color:var(--ink-2)}
 .ic-hv{font-weight:600;font-variant-numeric:tabular-nums}
 .ic-hv.ok{color:var(--ok)}.ic-hv.fora{color:var(--critico)}
 .p-recolhe .ic-grade{padding:var(--s3)}
@@ -2199,6 +2207,12 @@ button.ffase{cursor:pointer;min-height:22px}
   /* Tela comum (sem papel de resumo): o título da aba vai para o papel; busca e etiquetas do topo, não. */
   body:not(.om-imprimindo):not(:has(#view .paper)) .top{display:flex!important;position:static;background:none;backdrop-filter:none;border:0;border-bottom:2px solid #000;padding:0 0 8px;margin-bottom:12px}
   body:not(:has(#view .paper)) .top>:not(h1){display:none!important}
+  /* 29/12/2026: cabeçalho padrão no papel = logo + título da aba + "Impresso em ... · conjunto · por" (data-imp, nucleo/eventos.js). */
+  body:not(.om-imprimindo):not(:has(#view .paper)) .top{align-items:center;gap:14px}
+  body:not(.om-imprimindo):not(:has(#view .paper)) .top::before{content:'';flex:none;width:96px;height:30px;background:url(img/dikma-logo.png) left center/contain no-repeat;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body:not(.om-imprimindo):not(:has(#view .paper)) .top[data-imp]::after{content:attr(data-imp);margin-left:auto;font:9pt/1.3 var(--f-body);color:#444;text-align:right;max-width:45%}
+  /* Os alertas do topo de qualquer tela (Apuração de frequência, OMs, modo atualização) não vão para o papel. */
+  #view :is(.omav,.ptav,.manut){display:none!important}
   /* Quem usa o tema escuro imprime com as cores claras (senão o texto claro some no papel branco). */
   :root:not(#_){--bg:#FFFFFF;--surface:#FFFFFF;--surface-2:#F5F5F9;--line:#D9DAE4;--line-2:#E7E8EF;--ink:#16172E;--ink-2:#4A4B66;--ink-3:#666880;
     --accent:#F05A26;--st-prog:#5F6385;--st-real:#1E8A4C;--st-nreal:#D23B3B;--st-extra:#7A4FD6;--st-atr:#B98200;--shadow:none;color-scheme:light}
@@ -2289,6 +2303,16 @@ details.sgnums[open]>summary{margin-bottom:8px}
 .co-tempo li{display:flex;gap:14px;align-items:flex-start;padding-left:14px;position:relative}
 .co-tempo li::before{content:"";position:absolute;left:-7px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
 .co-tempo-d{flex:0 0 86px;font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:var(--t-13);padding-top:1px}
+.co-tempo-d small{display:block;color:var(--ink-3);font-size:var(--t-12)}
+.co-tempo li.co-tempo-alt::before{background:var(--focus)}
+.co-tempo-mud{margin:4px 0 2px;padding-left:18px;font-size:var(--t-13);display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.co-tempo-mud li{display:list-item;padding-left:0}
+.co-tempo-mud li::before{content:none}
+.co-tempo-topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.co-tempo-topo .p-abas{flex-wrap:wrap;border:0;gap:6px;overflow:visible}
+.co-tempo-topo .p-abas button{min-height:32px;padding:4px 12px;border:1px solid var(--line-2);border-radius:999px;margin:0;font-size:var(--t-13)}
+.co-tempo-topo .p-abas button[aria-selected="true"]{background:var(--marca);border-color:var(--marca);color:#fff}
+.co-tempo li>div{min-width:0}
 @media (max-width:640px){.co-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.co-card{padding:10px 12px}.co-card b{font-size:var(--t-28)}}
 /* RH › Frequência (telas/administrativo.js): Dia | Semana | Mês, cartões que filtram e conferência para fechar a folha. */
 .fq-modo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
@@ -2509,7 +2533,6 @@ button.em-p{cursor:pointer}
 .chat{margin-bottom:4px}
 @media (max-width:520px){.chbt .btn{padding:0 8px;font-size:var(--t-13)}.chrow{padding:10px 12px}}
 /* Folha de ponto na Escala do dia (telas/ponto-lider.js): no celular os botões descem para baixo do nome */
-@media (max-width:520px){.ptlider .chrow:not(.feito){flex-wrap:wrap}.ptlider .chrow:not(.feito) .minw{flex-basis:100%}.ptlider .chrow:not(.feito) .chbt{width:100%}.ptlider .chrow:not(.feito) .chbt .btn{flex:1}}
 /* Fora da programação: formulário (telas/fora-prog.js) e quadro do porquê no checklist e na Aprovação */
 .sheet:has(.fpf){width:min(560px,100%)}
 .fpf{display:flex;flex-direction:column;gap:12px}
@@ -3001,6 +3024,24 @@ html.rede-travada body::before{content:'Sistema em pausa das ' attr(data-pausa) 
 .pu-r{flex:0 0 30px;height:26px;border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:var(--t-12);background:var(--surface-2);color:var(--ink-3)}
 .pu-r.rC{background:color-mix(in srgb,var(--st-real) 15%,transparent);color:var(--st-real)}.pu-r.rN{background:var(--st-nreal);color:#fff}.pu-r.rX{color:var(--ink-2)}
 .pu-emerg{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:var(--t-13)}
+/* Pré-uso em SESMT e Segurança (29/12/2026): painel, categorias, não conformidades e equipamentos */
+.pu-sec{font-size:var(--t-13);font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin:14px 0 6px}
+.pu-at{list-style:none;margin:0;padding:0 16px 8px;display:flex;flex-direction:column}
+.pu-at li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0 8px 10px;border-bottom:1px solid var(--line-2);border-left:4px solid var(--st-atr)}
+.pu-at li.critico{border-left-color:var(--st-nreal)}.pu-at li:last-child{border-bottom:0}.pu-at li span{min-width:0}
+.pu-cat{display:flex;flex-direction:column;margin-top:6px}
+.pu-cat-t{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:2px solid var(--line)}
+.pu-cat-t>b{font-size:var(--t-14)}
+.pu-cat-c{display:flex;flex-direction:column;gap:8px}.pu-cat-c>.pu-cat-t{border-bottom:0;padding:4px 2px 0}
+.pu-txt-crit{color:var(--st-nreal);font-weight:700}.pu-txt-ok{color:var(--st-real);font-weight:600}
+.pu-prog{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}.pu-prog i{display:block;height:100%;background:var(--st-real);transition:width .2s}
+.pu-trat{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.pu-hist{border:1px solid var(--line-2);border-radius:var(--r-m);padding:8px 12px;margin:8px 0}.pu-hist ol{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.pu-hist li span{margin:0 4px}.pu-hist li small{display:block}
+.pu-barras{display:flex;flex-direction:column;gap:8px}
+.pu-barra{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 36px;gap:10px;align-items:center;font-size:var(--t-13)}
+.pu-barra i{display:block;height:12px;border-radius:6px;background:var(--navy);width:var(--w);min-width:2px}.pu-barra b{text-align:right}
+@media (max-width:640px){.pu-barra{grid-template-columns:minmax(0,1fr) 30px}.pu-barra i{grid-column:1/-1;grid-row:2}}
 .pu-scan video{width:100%;max-height:60vh;border-radius:var(--r-m);background:#000}
 @media (min-width:861px){.efpe{bottom:12px}}
 .pt-comp{margin-left:auto;gap:4px}.pt-folha{margin:8px 0}
@@ -3121,6 +3162,79 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 @media (max-width:640px){.mt-botoes{grid-template-columns:1fr}.mt-bt{flex-direction:row;align-items:center;min-height:0;padding:12px 14px}.mt-bt small{margin-left:auto;text-align:right}}
 .mt-recados{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
 .mt-recados li{border-left:3px solid var(--line);padding:4px 10px}
+/* RH › Férias (29/12/2026): status pendente, calendário do mês, disponibilidade e histórico da pessoa */
+.fpc-b.et-pendente,.fpc-leg i.et-pendente,.fpm-c.et-pendente{background:repeating-linear-gradient(45deg,var(--atencao) 0 3px,color-mix(in srgb,var(--atencao) 35%,#fff) 3px 6px)}
+.fpc-leg i.et-marcada{background:var(--info)}
+.fpm{display:flex;flex-direction:column;gap:2px;min-width:calc(170px + var(--nd) * 22px)}
+.fpm-l{display:grid;grid-template-columns:170px repeat(var(--nd),minmax(18px,1fr));gap:2px;align-items:center;min-height:20px}
+.fpm-n{font-size:var(--t-12);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:6px}
+.fpm-n .btn.link{display:inline;font-size:var(--t-12);font-weight:600;padding:0;min-height:0;height:auto;border:0;line-height:1.3;white-space:nowrap}
+.fpm-n small{color:var(--ink-3);font-size:var(--t-11)}
+.fpm-cab .fpm-n{font-size:var(--t-11);color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em}
+.fpm-d{display:flex;flex-direction:column;align-items:center;font-size:var(--t-10);color:var(--ink-2);line-height:1.1}
+.fpm-d small{color:var(--ink-3);font-size:9px}
+.fpm-d.fds{color:var(--ink-3)}.fpm-d.hoje b{color:var(--marca)}
+.fpm-c{display:block;height:16px;border:0;border-radius:2px;padding:0;background:#f6f7f9}
+.fpm-c.fds{background:#eceef2}
+.fpm-c.hoje{box-shadow:inset 0 0 0 1px var(--marca)}
+button.fpm-c{cursor:pointer}
+.fpm-c.et-marcada{background:var(--info)}.fpm-c.et-avisada{background:var(--ok)}.fpm-c.et-gozo{background:var(--atencao)}.fpm-c.et-gozada,.fpc-b.et-gozada,.fpc-leg i.et-gozada{background:color-mix(in srgb,var(--ink-3) 60%,#fff)}
+.fpm-tot{border-top:1px solid var(--line);padding-top:3px;margin-top:2px}
+.fpm-tot .fpm-n{font-weight:700}
+.fpm-tot .fpm-d{font-size:var(--t-11);font-weight:700;color:var(--ink-1,#111)}
+.fpm-tot .fpm-d.pico{color:var(--critico)}
+.fpm-area{margin:8px 0 2px;font-size:var(--t-12);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2)}
+.fpm-area span{font-weight:600;color:var(--ink-3)}
+.fpd{display:flex;flex-direction:column;gap:2px;min-width:calc(150px + var(--ns) * 46px)}
+.fpd-l{display:grid;grid-template-columns:150px repeat(var(--ns),minmax(40px,1fr));gap:2px;align-items:center}
+.fpd-cab span{font-size:var(--t-10);color:var(--ink-3);text-align:center}
+.fpd-n{font-size:var(--t-12);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpd-n small{color:var(--ink-3);font-weight:400}
+.fpd-c{height:24px;border:0;border-radius:3px;padding:0;font:inherit;font-size:var(--t-11);font-weight:700;cursor:pointer;color:var(--ink-1,#111)}
+.fpd-c.ok,.fpc-leg i.fpd-ok{background:color-mix(in srgb,var(--ok) 18%,#fff)}
+.fpd-c.meio,.fpc-leg i.fpd-meio{background:color-mix(in srgb,var(--atencao) 30%,#fff)}
+.fpd-c.bad,.fpc-leg i.fpd-bad{background:color-mix(in srgb,var(--critico) 22%,#fff);color:var(--critico);box-shadow:inset 0 0 0 2px var(--critico)}
+.fpd-c.vz{background:transparent;cursor:default}
+.fp-pls{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:10px;max-height:55vh;overflow:auto}
+.fp-pl{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.fp-hist{margin:6px 0 0;padding-left:18px;font-size:var(--t-12);display:flex;flex-direction:column;gap:2px}
+@media (max-width:640px){.fpm{min-width:calc(110px + var(--nd) * 18px)}.fpm-l{grid-template-columns:110px repeat(var(--nd),minmax(14px,1fr))}.fpd{min-width:calc(100px + var(--ns) * 34px)}.fpd-l{grid-template-columns:100px repeat(var(--ns),minmax(30px,1fr))}}
+/* Gestão › Efetivo e escala › Calendário do mês (29/12/2026) */
+.ecal-rol{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.ecal{display:flex;flex-direction:column;gap:2px;min-width:calc(190px + var(--nd) * 26px)}
+.ecal-l{display:grid;grid-template-columns:190px repeat(var(--nd),minmax(22px,1fr));gap:2px;align-items:center;min-height:22px}
+.ecal-n{font-size:var(--t-12);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:6px}
+.ecal-n .btn.link{display:inline;font-size:var(--t-12);font-weight:600;padding:0;min-height:0;height:auto;border:0;line-height:1.3;white-space:nowrap}
+.ecal-n small{color:var(--ink-3);font-size:var(--t-11)}
+.ecal-cab .ecal-n{font-weight:700;color:var(--ink-2)}
+.ecal-d{display:flex;flex-direction:column;align-items:center;font-size:var(--t-10);color:var(--ink-2);line-height:1.1;font-variant-numeric:tabular-nums}
+.ecal-d small{color:var(--ink-3);font-size:9px}
+.ecal-d.fds{color:var(--ink-3)}.ecal-d.hoje b{color:var(--marca)}
+.ecal-d.falta{color:var(--critico);font-weight:700;background:color-mix(in srgb,var(--critico) 12%,#fff);border-radius:3px}
+.ecal-c{display:flex;align-items:center;justify-content:center;height:20px;border-radius:3px;font-size:10px;font-weight:700;color:var(--ink-1,#111);background:var(--surface-2,#f3f4f6)}
+.ecal-c.hoje{box-shadow:inset 0 0 0 2px var(--marca)}
+.ecal-c.cd,.ecal-leg i.cd{background:color-mix(in srgb,var(--info) 22%,#fff)}
+.ecal-c.cn,.ecal-leg i.cn{background:color-mix(in srgb,#3b3f8f 30%,#fff)}
+.ecal-c.ca,.ecal-leg i.ca{background:color-mix(in srgb,var(--ok) 18%,#fff)}
+.ecal-c.cf,.ecal-leg i.cf{background:var(--surface-2,#eef0f3);color:var(--ink-3)}
+.ecal-c.cfe,.ecal-leg i.cfe{background:color-mix(in srgb,#7b4bb7 30%,#fff)}
+.ecal-c.cat,.ecal-leg i.cat{background:color-mix(in srgb,var(--atencao) 35%,#fff)}
+.ecal-c.cft,.ecal-leg i.cft{background:color-mix(in srgb,var(--critico) 28%,#fff);color:var(--critico)}
+.ecal-c.ctr{background:color-mix(in srgb,var(--ink-3) 18%,#fff)}
+.ecal-c.che,.ecal-leg i.che{background:color-mix(in srgb,var(--marca) 30%,#fff)}
+.ecal-c.cds{background:transparent}
+.ecal-c.par{box-shadow:inset 0 -3px 0 var(--atencao)}
+.ecal-leg{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:8px}
+.ecal-leg i{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:16px;border-radius:3px;font-style:normal;font-size:10px;font-weight:700;margin-right:4px}
+.ecal-area{margin:10px 0 2px;font-size:var(--t-12);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2)}
+.ecal-area span,.ecal-rota span{font-weight:600;color:var(--ink-3)}
+.ecal-rota{margin:6px 0 1px;font-size:var(--t-12);font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line)}
+.ecal-tot{border-top:1px solid var(--line);padding-top:2px}
+.ecal-tot .ecal-n{font-weight:700;font-size:var(--t-11)}
+.ecal-tot .ecal-d{font-size:var(--t-11);font-weight:700;color:var(--ink-1,#111)}
+.ecal-pr{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line);font-size:var(--t-13,14px)}
+.ecal-pr span{color:var(--ink-3)}
+@media (max-width:640px){.ecal{min-width:calc(120px + var(--nd) * 22px)}.ecal-l{grid-template-columns:120px repeat(var(--nd),minmax(20px,1fr))}}
 
 /* Central de pendências e Central de avisos (telas/central.js) */
 .pd-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:0 0 14px}
