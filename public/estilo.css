@@ -3278,3 +3278,7 @@ button.fpm-c{cursor:pointer}
 .lcard .p-etq{font-size:11px;padding:3px 7px}
 .fs-val .p-etq,.fvalid .p-etq{white-space:normal;line-height:1.35}
 .act .l .p-etq{padding:2px 7px;font-size:11px}
+table.efd tr.grp-row .gpend .gp.p-etq{min-width:0;padding:2px 8px;border-radius:999px;font-size:var(--t-12)}
+table.bal .p-etq{padding:1px 6px;font-size:var(--t-11)}
+table.efd tr.grp-row .gp.p-etq.critico{color:var(--critico);background:var(--critico-f)}
+table.efd tr.grp-row .gp.p-etq.atencao{color:var(--atencao);background:var(--atencao-f)}
