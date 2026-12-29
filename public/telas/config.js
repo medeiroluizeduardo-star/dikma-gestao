@@ -31,7 +31,8 @@ import { vLgpd } from './lgpd.js';
 import { vHistorico } from './historico.js';
 import { vCfFotos } from './fotos.js';
 import { saudeDoSistema } from '../contas/saude.js';
-import { etiqueta, tabela, recolhido } from '../ui/padrao.js';
+import { etiqueta, tabela, recolhido, indicadores } from '../ui/padrao.js';
+import { nomeColecao } from '../contas/colecoes.js';
 import { vArqFotos } from './fotos-arquivo.js';
 import * as FE from '../contas/feriados.js';
 import { linhasUso, semAcesso } from '../contas/uso-abas.js';
@@ -186,13 +187,31 @@ function vCfUso() {
   const em = u.em && u.em.toDate ? u.em.toDate() : null;
   const cols = Object.entries(u.colecoes || {}).sort((a, b) => b[1] - a[1]);
   const totalDocs = cols.reduce((n, [, v]) => n + v, 0);
+  const num = n => (n || 0).toLocaleString('pt-BR');
   const tam = b => (b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round((b || 0) / 1024)) + ' KB');
   const pctBanco = Math.min(100, ((u.pacoteBytes || 0) * 4) / (1024 ** 3) * 100);
-  return `<div class="mini"><div><b class="num">${totalDocs.toLocaleString('pt-BR')}</b><span>Documentos</span></div><div><b class="num">${tam((u.pacoteBytes || 0) * 4)}</b><span>Banco (estimado)</span></div><div><b class="num">${u.fotos ? u.fotos.n.toLocaleString('pt-BR') : '—'}</b><span>Fotos · ${u.fotos ? tam(u.fotos.bytes) : '—'}</span></div><div><b class="num">${u.contas ? u.contas.total : '—'}</b><span>Contas</span></div><div><b class="num">${(u.leiturasCopia || 0).toLocaleString('pt-BR')}</b><span>Leituras da cópia</span></div></div>
-  <div class="card"><header><h2>Banco de dados</h2><p>Medido ${em ? 'em ' + em.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'} · cópia ${esc(u.tipo || '')}</p></header><div class="body stackcol">
-    <div><div class="small">Espaço usado (estimado pelo tamanho da cópia): <b>${pctBanco < 1 ? 'menos de 1' : pctBanco.toFixed(0)}%</b> de 1 GiB</div><div class="barra"><i style="width:${Math.max(1, pctBanco)}%"></i></div></div>
-    ${u.contas && u.contas.semPerfil ? `<p class="small m0"><b>${u.contas.semPerfil} conta(s) sem usuário</b> (sobram quando a senha de alguém é redefinida). Não atrapalham nem gastam cota; podem ser apagadas no console do Firebase › Authentication.</p>` : ''}
-    <div class="tw"><table><thead><tr><th>Coleção</th><th class="r">Documentos</th></tr></thead><tbody>${cols.map(([c, n]) => `<tr><td class="mono">${esc(c)}</td><td class="r num">${n.toLocaleString('pt-BR')}</td></tr>`).join('')}</tbody></table></div>
+  const pctTxt = pctBanco < 1 ? 'menos de 1%' : pctBanco.toFixed(0) + '%';
+  const pctCopia = Math.round((u.leiturasCopia || 0) / 50000 * 100);
+  // 28/12/2026: a tela começa pelo que pode parar o sistema (leituras por dia); o espaço guardado está folgado.
+  const topo = `<div class="card"><header><h2>Onde está o risco</h2><p>Medido ${em ? 'em ' + em.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}, pela cópia de segurança ${esc(u.tipo || 'diária')}</p></header><div class="body"><dl class="cfkv">
+    <div><dt>${etiqueta('Ponto de atenção', 'atencao')} Leituras por dia</dt><dd>É o limite que costuma acabar: <b>50 mil leituras por dia</b>. Quando acaba, o banco para de responder até umas 5h (Brasília). Só a cópia de segurança gasta ${num(u.leiturasCopia)} leituras (${pctCopia}% do dia); o resto vem das telas abertas. <button class="btn sm" data-cfgo="cfabas">Ver as leituras de hoje e ontem</button></dd></div>
+    <div><dt>${etiqueta('Folgado', 'ok')} Espaço guardado</dt><dd>${tam((u.pacoteBytes || 0) * 4)} de 1 GiB (${pctTxt}). Não há risco de lotar tão cedo.</dd></div>
+  </dl></div></div>`;
+  const kp = indicadores([
+    { rotulo: 'Espaço usado', valor: pctTxt.replace('menos de ', '< '), situacao: pctBanco < 70 ? 'ok' : 'atencao' },
+    { rotulo: 'Registros no banco', valor: num(totalDocs) },
+    { rotulo: `Fotos (${u.fotos ? tam(u.fotos.bytes) : '—'})`, valor: u.fotos ? num(u.fotos.n) : '—' },
+    { rotulo: 'Contas de acesso', valor: u.contas ? num(u.contas.total) : '—' }
+  ]);
+  const linha = ([c, n]) => { const x = nomeColecao(c); return [`${esc(x.nome)}<div class="small muted mono">${esc(c)}</div>`, esc(x.grupo), num(n), totalDocs ? (n / totalDocs * 100 < 1 ? '< 1%' : Math.round(n / totalDocs * 100) + '%') : '—']; };
+  const colT = [{ t: 'Parte do sistema' }, { t: 'Módulo' }, { t: 'Registros', n: true }, { t: '% do total', n: true }];
+  const prim = cols.slice(0, 12), resto = cols.slice(12);
+  return `${topo}${kp}
+  <div class="card"><header><h2>O que mais ocupa o banco</h2><p>Registros guardados em cada parte do sistema, do maior para o menor</p></header><div class="body stackcol">
+    <div><div class="small">Espaço usado (estimado pelo tamanho da cópia): <b>${pctTxt}</b> de 1 GiB</div><div class="barra"><i style="width:${Math.max(1, pctBanco)}%"></i></div></div>
+    ${tabela(colT, prim.map(linha), { rotulo: 'O que mais ocupa o banco' })}
+    ${resto.length ? recolhido(`Ver as outras ${resto.length} partes`, tabela(colT, resto.map(linha), { rotulo: 'Outras partes do banco' })) : ''}
+    ${u.contas && u.contas.semPerfil ? `<p class="small muted m0">${u.contas.semPerfil} conta(s) de acesso sem usuário (sobram quando a senha de alguém é redefinida). Não atrapalham nem gastam cota; podem ser apagadas no console do Firebase › Authentication.</p>` : ''}
   </div></div>${lim}`;
 }
 // Saúde do sistema: cópia de segurança, ensaio de restauração, cópia mensal, cota e erros da semana (contas/saude.js).

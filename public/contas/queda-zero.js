@@ -67,7 +67,8 @@ export const valorQZ = r => (r && r.itens && r.itens.length ? { i: r.itens, t: r
 // Toneladas no formato brasileiro: "1,25 t". Abaixo de 1 t mostra também em kg ("0,15 t (150 kg)").
 export function fmtT(t) {
   const n = Number(t) || 0;
-  const s = n.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + ' t';
+  // Sempre 2 casas (28/12/2026): os números da tela batem com o resumo e o Excel (1.520,06 t; 80,00 t; 7,20 t).
+  const s = n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' t';
   return n > 0 && n < 1 ? `${s} (${Math.round(n * 1000).toLocaleString('pt-BR')} kg)` : s;
 }
 // Descrição curta de um registro: "2 Caçamba de caminhão (coque) + 3 Pá (carvão)".

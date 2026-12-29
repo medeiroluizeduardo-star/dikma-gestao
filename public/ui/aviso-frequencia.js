@@ -55,6 +55,12 @@ export function avisoFrequencia() {
       <small>${a.respondidas} falta${a.respondidas === 1 ? '' : 's'} do ponto (${esc(per)}) já respondida${a.respondidas === 1 ? '' : 's'} pela liderança; o RH confere e valida.</small></div>
       <div class="omav-b"><button type="button" class="btn sm" data-act="ptavAbrir">Abrir escala</button></div></div></div>`;
   }
+  // 28/12/2026: depois de visto, o alerta vira uma linha só (sem a lista de nomes), para não tomar o topo de todas as telas.
+  if (a.st === 'visualizada') {
+    return `<div class="omav ptav ptav-curto" role="status" aria-label="Apuração de frequência"><div class="omav-it"><div class="omav-tx"><b>Apuração de frequência <span class="ptav-st atencao">${ST_ALERTA.visualizada}</span></b>
+      <small><strong>${a.abertas} falta${a.abertas === 1 ? '' : 's'} em apuração</strong>${a.respondidas ? ` · ${a.respondidas} já respondida${a.respondidas === 1 ? '' : 's'}` : ''} · ${esc(local)} · dias ${esc(per)}${quando ? ` · folha de ${esc(quando)}` : ''}</small></div>
+      <div class="omav-b"><button type="button" class="btn sm" data-act="ptavAbrir">Abrir escala</button></div></div></div>`;
+  }
   const nomes = a.pessoas.slice(0, 6).map(p => `${esc(title(p.nome))} <span class="muted">(${esc(ddmm(p.dt))} · ${esc(AREA_S[p.area] || p.area)})</span>`).join(', ');
   const resto = a.pessoas.length > 6 ? ` e mais ${a.pessoas.length - 6}` : '';
   return `<div class="omav ptav" role="status" aria-label="Apuração de frequência"><div class="omav-it"><div class="omav-tx">
