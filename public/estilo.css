@@ -1851,6 +1851,23 @@ table.efdia1 .efsitn.bad{color:var(--st-nreal)}
 .ic-placar{margin:0 0 var(--s3);font-size:var(--t-14);color:var(--ink-2)}
 .ic-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--s3)}
 .ic-card{text-align:left;font:inherit;color:inherit;width:100%}
+.sm-mods{margin-top:var(--s5,20px)}
+.sm-tit{font-size:var(--t-16,16px);margin:0 0 var(--s3);display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s3)}
+.sm-tit small{font-size:var(--t-12);font-weight:400;color:var(--ink-3)}
+.sm-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:var(--s3)}
+.sm-card{background:var(--surface);border:1px solid var(--line-2);border-radius:10px;padding:var(--s3) var(--s4);min-width:0}
+.sm-card header{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s2)}
+.sm-card h3{font-size:var(--t-14,14px);margin:0}
+.sm-card ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--s2) var(--s3)}
+.sm-card li{display:flex;flex-direction:column;min-width:0;padding-left:var(--s2);border-left:3px solid var(--line-2)}
+.sm-card li.ok{border-left-color:var(--ok)}.sm-card li.atencao{border-left-color:var(--atencao)}.sm-card li.critico{border-left-color:var(--critico)}.sm-card li.info{border-left-color:var(--info)}
+.sm-rot{font-size:var(--t-12);color:var(--ink-3)}
+.sm-card li b{font-size:var(--t-20,20px);line-height:1.2;font-variant-numeric:tabular-nums}
+.sm-card li b small{font-size:var(--t-12);font-weight:600;margin-left:1px}
+.sm-card li b.sm-txt{font-size:var(--t-14,14px)}
+.sm-card li.critico b{color:var(--critico)}
+.sm-card li small{font-size:var(--t-12);color:var(--ink-3);overflow-wrap:anywhere}
+@media print{.sm-card{break-inside:avoid}}
 button.ic-card{cursor:pointer}
 button.ic-card:hover{border-color:var(--marca)}
 button.ic-card:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
@@ -3253,3 +3270,7 @@ button.fpm-c{cursor:pointer}
 .pd-n .num{font-size:var(--t-22)}
 .niv-tab td.c{text-align:center}
 @media (max-width:600px){.pd-it{flex-direction:column;align-items:stretch}.pd-n{flex-direction:row;justify-content:space-between;align-items:center}}
+.ig-partes{border:1px solid var(--line-2);border-radius:8px;padding:var(--s2) var(--s3);margin:0;display:grid;gap:var(--s1)}
+.ig-partes legend{font-size:var(--t-12);color:var(--ink-3);padding:0 4px}
+.ig-partes .chk{display:flex;gap:8px;align-items:center}
+.ig-partes .chk input{width:18px;height:18px;accent-color:var(--accent)}

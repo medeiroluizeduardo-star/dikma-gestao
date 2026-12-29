@@ -16,12 +16,19 @@ export const registrarExcel = (id, fn) => { EXTRAS[id] = fn; };
 // Com ele, "Imprimir resumo" sai no modelo do Resumo do dia e o Excel sai formatado, com gráficos.
 // Com { periodo: () => ({ tipo, data }) }, os dois botões perguntam antes o período (dia, semana ou mês) e a data;
 // a função recebe { tipo: 'dia'|'semana'|'mes', data: 'AAAA-MM-DD' }.
-const RELATORIOS = {}; const PERIODO = {};
-export const registrarRelatorio = (id, fn, o = {}) => { RELATORIOS[id] = fn; if (o.periodo) PERIODO[id] = o.periodo; };
+// Com { form: { frase, html: () => campos, ler: () => escolhas } }, os dois botões abrem a janela própria da aba (ex.: Visão geral:
+// meses, conjunto e partes do relatório) e a função recebe o que ler() devolveu (ler lança erro para avisar o que falta).
+const RELATORIOS = {}; const PERIODO = {}; const FORM = {};
+export const registrarRelatorio = (id, fn, o = {}) => { RELATORIOS[id] = fn; if (o.periodo) PERIODO[id] = o.periodo; if (o.form) FORM[id] = o.form; };
 const TIPOS_PER = [['dia', 'Dia'], ['semana', 'Semana (segunda a domingo)'], ['mes', 'Mês']];
 const ultimaEscolha = {};
 async function comPeriodo(oque, faz) {
   const id = UI.view;
+  if (FORM[id]) {
+    const { formSheet } = await import('./janelas.js'); const F = FORM[id];
+    formSheet(oque, F.frase || '', F.html(), oque, async () => { const o = F.ler(); setTimeout(() => faz(RELATORIOS[id](o)), 60); });
+    return;
+  }
   if (!PERIODO[id]) { faz(RELATORIOS[id]()); return; }
   const { formSheet } = await import('./janelas.js');
   const p = { ...PERIODO[id](), ...(ultimaEscolha[id] || {}) };
