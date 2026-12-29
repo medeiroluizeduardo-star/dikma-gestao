@@ -174,29 +174,16 @@ export function planejar(d) {
     }
   }
   // 2b) Folha de ponto (sets[k].pontoDifs, de avisos.mjs): diferenças do ponto do Senior × Escala do dia.
-  //     Líder e supervisor: a partir das 11h, as das áreas dele ainda sem resposta (uma vez por dia, quando houver).
-  //     RH · Administrativo (e administrador): a partir das 15h, as que os líderes ainda não responderam.
-  if (hora >= 11) {
-    for (const x of alvo) {
-      const chave = `ptl|${x.uid}|${hoje}`; if (!x.prefs.efetivo || d.enviados[chave]) continue;
-      let n = 0, mod = null;
-      for (const k of SET_KEYS) {
-        const S = d.sets[k]; if (!S || !(S.pontoDifs || []).length) continue; const areas = areasEfDe(x.op, k, S); if (!areas.length) continue;
-        const m = S.pontoDifs.filter(z => !z.resp && areas.includes(z.area)).length; if (m) { n += m; mod = mod || SETS[k].mod; }
-      }
-      if (!n) continue;
-      marcar.add(chave);
-      msgs.push({ uid: x.uid, titulo: `${n} diferença${n > 1 ? 's' : ''} do ponto para conferir`, corpo: 'O ponto do Senior não bate com a Escala do dia. Corrija a escala ou diga que ela está certa.', tag: 'ponto', url: `/?m=${mod}&v=esdia` });
-    }
-  }
+  //     Desde 29/12/2026 (pedido do Eduardo) o líder não confere mais o ponto na Escala do dia, então só o RH ·
+  //     Administrativo (e o administrador) recebe, a partir das 15h, as que ainda faltam validar na Folha de ponto.
   if (hora >= 15) {
-    const por = SET_KEYS.map(k => [k, d.sets[k] ? (d.sets[k].pontoDifs || []).filter(z => !z.resp).length : 0]).filter(([, n]) => n);
+    const por = SET_KEYS.map(k => [k, d.sets[k] ? (d.sets[k].pontoDifs || []).filter(z => !z.val).length : 0]).filter(([, n]) => n);
     const total = por.reduce((n, [, v]) => n + v, 0);
     if (total) for (const x of alvo) {
       const chave = `ptr|${x.uid}|${hoje}`;
       if (!x.prefs.efetivoRH || d.enviados[chave] || !['admin', 'administrativo'].includes(usuarioEm(x.u, 'rh').papel)) continue;
       marcar.add(chave);
-      msgs.push({ uid: x.uid, titulo: `${total} diferença${total > 1 ? 's' : ''} do ponto sem resposta dos líderes`, corpo: por.map(([k, n]) => `${SETS[k].curto} ${n}`).join(' · ') + '\nToque para ver na Folha de ponto.', tag: 'ponto', url: '/?m=rh&v=aponto' });
+      msgs.push({ uid: x.uid, titulo: `${total} diferença${total > 1 ? 's' : ''} do ponto para validar`, corpo: por.map(([k, n]) => `${SETS[k].curto} ${n}`).join(' · ') + '\nToque para validar na Folha de ponto.', tag: 'ponto', url: '/?m=rh&v=aponto' });
     }
   }
   // 2c) Medição › Equipamentos: vagas do contrato sem lançamento no último dia útil (d.eqOntem = { dt, cfg, frota, lanc },
