@@ -11,6 +11,9 @@ import { baixarExcel, dataBR } from '../ui/exportar.js';
 import { lideresDasFichas, trocarNasFichas, chaveLider, nomeLider } from '../contas/lideres.js';
 import { canonLideres } from '../contas/planilhas-adm.js';
 import { modsDe, ME as EU } from '../nucleo/estado.js';
+import { atencao } from '../ui/padrao.js';
+import { atencaoFichas } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 import { registrarAcesso, botaoQuemAbriu } from '../ui/acessos-ficha.js';
 import { botaoLembrar } from '../ui/lembrar.js';
 import { dBR } from '../contas/formato.js';
@@ -127,8 +130,10 @@ export function criarGestao(X) {
     const f1n = tiposF1().map(t => t.tipo);
     const emDia = at.filter(x => x.status === 'Em dia').length;
     const pc = (a, b) => (b ? Math.round(a / b * 100) : 0);
+    const alP = alertas().filter(a => mats.has(String(a.mat)));
+    const aten = atencao(atencaoFichas({ velhas: velhas.length, aguard: aguard.length, recusas: noPer.filter(o => o.status === 'recusada').length, integInc: at.filter(x => !x.c.intAnt && !x.intOk).length, urgentes: alP.filter(a => a.t === 'bad' && a.prazo != null && a.prazo <= 3).length, disc }), { podeIr: podeAbrir });
     let h = `<div class="filters"><label class="sel"><span>De</span><input class="in" type="date" id="gDe" value="${U.de}"></label><label class="sel"><span>Até</span><input class="in" type="date" id="gAte" value="${U.ate}"></label>${selArea('gFaP')}</div>
-    <div class="kpis">
+    ${aten}<div class="kpis">
       <div class="kpi hero"><span class="lbl">Fichas em dia (ativos)</span><span class="v num">${pc(emDia, at.length)}%</span><span class="s num">${emDia} de ${at.length} colaboradores ativos</span><div class="meter"><i style="width:${pc(emDia, at.length)}%"></i></div></div>
       <div class="kpi"><span class="lbl">Aguardando assinatura</span><span class="v num" style="color:${velhas.length ? 'var(--st-nreal)' : aguard.length ? 'var(--st-atr)' : 'inherit'}">${aguard.length}</span><span class="s">${velhas.length} há mais de 7 dias</span></div>
       <div class="kpi"><span class="lbl">Ocorrências no período</span><span class="v num">${noPer.length}</span><span class="s">${pc(assinadas.length, noPer.length)}% assinadas</span></div>
@@ -150,7 +155,7 @@ export function criarGestao(X) {
       <div class="cols c12" role="img" aria-label="Ocorrências por mês">${porMes.map(x => `<div class="col" title="${MESES_L[+x.mm.slice(5) - 1]} ${x.mm.slice(0, 4)}: ${x.i} de integração, ${x.o} outras"><span class="tot num">${x.i + x.o || ''}</span>${x.o ? `<i style="height:${x.o / mx * 100}%;background:var(--accent)"></i>` : ''}${x.i ? `<i style="height:${x.i / mx * 100}%;background:var(--navy,var(--st-prog))"></i>` : ''}</div>`).join('')}</div>
       <div class="colx c12">${porMes.map(x => `<div><b>${MESES_L[+x.mm.slice(5) - 1].slice(0, 3)}</b></div>`).join('')}</div></div></div>
       <div class="card"><header><h2>Por tipo</h2><p>No período</p></header><div class="body">${pt.length ? `<div class="bars">${pt.map(([t, n]) => `<div class="barrow mot"><span class="n">${esc(t)}</span><div class="stack clear"><i style="width:${n / mt * 100}%;background:var(--accent)"></i></div><span class="p num">${n}</span></div>`).join('')}</div>` : '<div class="empty">Nenhuma ocorrência no período.</div>'}</div></div></div>`;
-    const al = alertas().filter(a => mats.has(String(a.mat)));
+    const al = alP;
     const antigas = aguard.slice().sort((a, b) => (a.data < b.data ? -1 : 1)).slice(0, 8);
     h += `<div class="grid2"><div class="card"><header><h2>Alertas</h2><p>Experiência, integração e assinaturas</p></header><div class="body">${al.length ? `<div class="plist">${al.slice(0, 12).map(a => `<div class="pitem"><div class="minw">${(u => `<span class="pill ${u ? 'bad' : 'warn'}">${u ? 'Urgente' : 'Atenção'}</span>`)(a.t === 'bad' && a.prazo != null && a.prazo <= 3)} <span>${esc(a.txt)}</span></div><button class="btn sm" data-g="ficha" data-mat="${a.mat}">Abrir ficha</button></div>`).join('')}</div>${al.length > 12 ? `<p class="muted small m0">+ ${al.length - 12} alertas</p>` : ''}` : '<div class="empty ok">Nenhum alerta.</div>'}</div></div>
       <div class="card"><header><h2>Assinaturas mais antigas</h2><p>Aguardando assinatura</p></header><div class="body">${antigas.length ? `<div class="plist">${antigas.map(o => `<div class="pitem"><div class="minw"><div class="t">${esc(title(o.nome))}</div><div class="l">${dBR(o.data)} · ${esc(o.tipo)}${o.desc ? ' · ' + esc(o.desc) : ''} · ${dias(o.data, TODAY)} ${dias(o.data, TODAY) === 1 ? 'dia' : 'dias'}</div></div>${podeEditar() ? `<button class="btn sm lin" data-g="assinar" data-mat="${o.mat}">Assinar</button>` : ''}</div>`).join('')}</div>` : '<div class="empty ok">Nenhuma assinatura pendente.</div>'}</div></div></div>`;

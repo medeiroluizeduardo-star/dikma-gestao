@@ -24,6 +24,9 @@ import { execPorLocal, resumoExec, chipDoLocal } from '../contas/execucao.js';
 import { relatorioAtividades } from '../contas/ativ-relatorio.js';
 import { metaDe } from '../contas/contrato.js';
 import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
+import { atencao } from '../ui/padrao.js';
+import { atencaoAtividades } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 
 
 /* ---------------- PAINEL ---------------- */
@@ -38,13 +41,19 @@ export function vPainel() {
   const seg = `<div class="filters" role="group" aria-label="Período"><button class="btn ${UI.escopo === 'semana' ? 'dark' : ''}" data-esc="semana">Semana</button><button class="btn ${UI.escopo === 'mes' ? 'dark' : ''}" data-esc="mes">Mês inteiro</button></div>`;
   let h = `<div class="row-between">${seg}<span class="muted">${UI.escopo === 'semana' ? weekLabel(UI.ini) : monthLabel(UI.mes)} · ${area === 'TODAS' ? 'todas as áreas' : AREA_S[area]}</span></div>`;
   if (!docs.length) return h + '<div class="card"><div class="empty"><b>Nenhuma programação gerada para este período.</b><span>Gere os meses em Operação › Gerador de meses (ou escolha outro período acima).</span></div></div>';
+  // Pontos de atenção (planejado × realizado): meta de eficiência, queda contra o período anterior, atrasadas, rotas
+  // abaixo de 70%, fotos, apontamentos devolvidos ou aguardando e a causa principal das não realizadas.
+  const metaEf = metaDe((DB.cache.ind && DB.cache.ind.cfg) || {}, 'efic');
+  const rs = rotasDa(area).filter(r => r.carga > 0).map(r => ({ r, x: stats(docsFor({ ...scope, area: r.area }), { rota: r.rota }) })).sort((a, b) => b.x.A - a.x.A || pct(a.x.Rhoje, a.x.progHoje) - pct(b.x.Rhoje, b.x.progHoje));
+  const fotosInd = indicadorFotos(docs, area === 'TODAS' ? null : [area]);
+  const causas = contarCausas(docs);
   {
     const as = area === 'TODAS' ? AREAS : [area]; const ids = new Set(docs.map(d => d.id)); // só o período que o Painel mostra
     const pa = listaAprov(as).filter(x => ids.has(x.doc.id)).length, dv = listaAprov(as, 'dev').filter(x => ids.has(x.doc.id)).length;
-    if (pa || dv) h += `<div class="aprovbar"><span>${I.aprov}<span>${pa ? `<b class="num">${pa}</b> apontamento${pa > 1 ? 's' : ''} aguardando aprovação` : ''}${pa && dv ? ' · ' : ''}${dv ? `<b class="num">${dv}</b> devolvido${dv > 1 ? 's' : ''} ao líder para corrigir` : ''}<small>${UI.escopo === 'semana' ? 'Nesta semana' : 'Neste mês'} · já contam nos números abaixo.</small></span></span>${pa && aprovador() ? '<button class="btn pri sm" data-go="aprovar">Aprovar</button>' : dv && canEdit(as[0]) ? '<button class="btn sm" data-go="apontar">Abrir o Apontar</button>' : ''}</div>`;
+    h += atencao(atencaoAtividades({ ef: s.progHoje ? ef : null, efAnt, meta: metaEf, prog: s.progHoje, A: s.A, rotas: rs.map(({ r, x }) => ({ rota: r.rota, prog: x.progHoje, ef: x.progHoje ? pct(x.Rhoje, x.progHoje) : null })), fotos: fotosInd, pend: pa, dev: dv, causas: Object.entries(causas.por), naoReal: causas.total }), { podeIr: podeAbrir });
   }
   h += `<div class="kpis">
-   <div class="kpi hero"><span class="lbl">Eficiência até hoje</span><span class="v num">${ef}%${difEf}</span><span class="s num">${n0(s.Rhoje)} realizadas de ${n0(s.progHoje)} programadas até ${ddmm(TODAY)}</span><div class="meter"><i style="width:${ef}%"></i></div></div>
+   <div class="kpi hero"><span class="lbl">Eficiência até hoje</span><span class="v num">${ef}%${difEf}</span><span class="s num">${n0(s.Rhoje)} realizadas de ${n0(s.progHoje)} programadas até ${ddmm(TODAY)} · meta ≥ ${metaEf}% ${s.progHoje ? (ef >= metaEf ? '<b class="up">dentro da meta</b>' : '<b class="down">fora da meta</b>') : ''}</span><div class="meter"><i style="width:${ef}%"></i><b class="meta-linha" style="left:${Math.min(100, metaEf)}%" title="Meta ${metaEf}%"></b></div></div>
    <div class="kpi"><span class="lbl">Programadas</span><span class="v num">${n0(s.prog)}</span><span class="s">no período</span></div>
    <div class="kpi"><span class="lbl"><i class="dot" style="background:var(--st-real)"></i>Realizadas</span><span class="v num">${n0(s.R)}</span><span class="s">${pct(s.R, s.prog)}% do período</span></div>
    <div class="kpi"><span class="lbl"><i class="dot" style="background:var(--st-nreal)"></i>Não realizadas</span><span class="v num">${n0(s.N)}</span><span class="s">${pct(s.N, s.progHoje)}% até hoje</span></div>
@@ -52,7 +61,7 @@ export function vPainel() {
    <div class="kpi"><span class="lbl"><i class="dot" style="background:var(--st-extra)"></i>Fora da programação</span><span class="v num">${s.FP + s.E}</span><span class="s">incluídas pela supervisão · apontamento ${ap}%</span></div>
   </div>`;
   // Fotos das atividades: % das realizadas/extras do período (desde a regra) que têm foto.
-  { const f = indicadorFotos(docs, area === 'TODAS' ? null : [area]); const pf = f.total ? pct(f.comFoto, f.total) : null;
+  { const f = fotosInd; const pf = f.total ? pct(f.comFoto, f.total) : null;
     h += `<div class="fotoind" role="group" aria-label="Atividades com foto"><span class="fi-ic">${I.cam}</span><span class="fi-t"><b>Atividades com foto</b><small>${f.total ? `${n0(f.comFoto)} de ${n0(f.total)} realizadas/extras desde ${ddmm(f.desde)}${f.semFoto ? ` · <b class="semt">${n0(f.semFoto)} sem foto</b>` : ''}` : `foto ${cfgF().obrig ? 'obrigatória' : 'opcional'} desde ${ddmm(f.desde)} · nada no período`}</small></span><span class="fi-v num">${pf == null ? '—' : pf + '%'}</span>${pf == null ? '' : `<span class="meter fi-m"><i style="width:${pf}%;background:${pf >= 95 ? 'var(--st-real)' : pf >= 80 ? 'var(--st-atr)' : 'var(--st-nreal)'}"></i></span>`}</div>`; }
   const legend = `<div class="legend"><span><i style="background:var(--st-real)"></i>Realizada</span><span><i style="background:var(--st-nreal)"></i>Não realizada</span><span><i style="background:var(--st-atr)"></i>Atrasada</span><span><i style="background:var(--st-prog);opacity:.45"></i>A fazer</span></div>`;
   const bar = x => { const t = x.prog || 1; return `<div class="stack">${[['R', 'st-real', 1], ['N', 'st-nreal', 1], ['A', 'st-atr', 1], ['Pf', 'st-prog', 0.45]].map(([k, c, o]) => { const v = k === 'Pf' ? x.P - x.A : x[k]; return v ? `<i style="width:${v / t * 100}%;background:var(--${c});opacity:${o}" title="${ST_NOME[k === 'Pf' ? 'P' : k]}: ${v}"></i>` : ''; }).join('')}</div>`; };
@@ -73,7 +82,6 @@ export function vPainel() {
   }
   h += `<div class="grid2">${left}${right}</div>`;
   h += `<div class="grid2 g-ef">${cardAusencias(area)}${cardBalanco(area, UI.ini)}</div>`;
-  const rs = rotasDa(area).filter(r => r.carga > 0).map(r => ({ r, x: stats(docsFor({ ...scope, area: r.area }), { rota: r.rota }) })).sort((a, b) => b.x.A - a.x.A || pct(a.x.Rhoje, a.x.progHoje) - pct(b.x.Rhoje, b.x.progHoje));
   const todasRotas = !!UI.rotasTodas || rs.length <= 8;
   h += `<div class="card"><header><h2>Rotas que pedem atenção</h2><p>Ordenadas por atrasadas${todasRotas ? '' : ` · as 8 primeiras de ${rs.length}`}</p>${rs.length > 8 ? `<span class="r"><button class="btn sm" data-act="rotasTodas">${UI.rotasTodas ? 'Só as 8 primeiras' : `Ver todas (${rs.length})`}</button></span>` : ''}</header><div class="tw"><table><thead><tr><th>Rota</th><th>Área</th><th class="r">Programadas</th><th class="r">Realizadas</th><th class="r">Não realiz.</th><th class="r">Atrasadas</th><th>Eficiência até hoje</th></tr></thead><tbody>
   ${(todasRotas ? rs : rs.slice(0, 8)).map(({ r, x }) => { const e = pct(x.Rhoje, x.progHoje); return `<tr class="clicavel" data-progrota="${esc(r.area + '|' + r.rota)}" title="Abrir a Programação desta rota"><td><b>${esc(r.rota)}</b></td><td class="muted">${AREA_S[r.area]}</td><td class="r num">${x.prog}</td><td class="r num">${x.R}</td><td class="r num">${x.N}</td><td class="r num">${x.A ? `<span class="pill warn">${x.A}</span>` : '0'}</td><td><span class="ef"><i style="width:${e}%"></i></span><span class="num">${e}%</span></td></tr>`; }).join('')}
@@ -83,7 +91,7 @@ export function vPainel() {
     if (ls.length) h += `<div class="card"><header><h2>Locais que pedem atenção</h2><p>Execução = feitas ÷ previstas até hoje · menor primeiro${todos ? '' : ` · os 8 primeiros de ${ls.length}`}</p>${ls.length > 8 ? `<span class="r"><button class="btn sm" data-act="locaisTodos">${UI.locaisTodos ? 'Só os 8 primeiros' : `Ver todos (${ls.length})`}</button></span>` : ''}</header><div class="tw"><table><thead><tr><th>Local / equipamento</th><th>Rota</th><th>Área</th><th class="r">Previstas</th><th class="r">Feitas</th><th class="r">Não feitas</th><th class="r">A fazer</th><th>Execução</th></tr></thead><tbody>
     ${(todos ? ls : ls.slice(0, 8)).map(x => `<tr><td><b>${esc(x.local)}</b></td><td>${esc(x.rota)}</td><td class="muted">${AREA_S[x.area] || esc(x.area)}</td><td class="r num">${x.prev}</td><td class="r num">${x.feitas}</td><td class="r num">${x.nao}</td><td class="r num">${x.pend ? `<span class="pill warn">${x.pend}</span>` : '0'}</td><td><span class="ef ${x.faixa}"><i style="width:${x.pct}%"></i></span><span class="num">${x.pct}%</span></td></tr>`).join('')}
     </tbody></table></div></div>`; }
-  { const { por, total } = contarCausas(docs); const cs = Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 5); const mx = cs.length ? cs[0][1] : 1;
+  { const { por, total } = causas; const cs = Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 5); const mx = cs.length ? cs[0][1] : 1;
     h += `<div class="grid2"><div class="card"><header><h2>Por que não foi feito</h2><p>Principais causas no período</p></header><div class="body">${cs.length ? `<div class="bars">${cs.map(([c, n]) => `<div class="barrow"><span class="n">${esc(c)}<small>${pct(n, total)}% das não realizadas</small></span><div class="stack"><i style="width:${n / mx * 100}%;background:var(--st-nreal)"></i></div><span class="p num">${n}</span></div>`).join('')}</div>` : '<div class="empty">Nenhuma não realizada no período.</div>'}</div></div>
     ${veLog() ? `<div class="card"><header><h2>Últimos registros</h2><p>Quem apontou o quê, em tempo real</p></header><div class="body">${logHtml(8)}</div></div>` : ''}</div>`; }
   return h;

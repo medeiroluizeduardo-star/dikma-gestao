@@ -1,7 +1,7 @@
 // Queda zero (telas): aba própria em Operação › Queda zero (separada do Apontar e das fotos), janela para lançar ou
 // corrigir e o formulário com a tabela. As contas ficam em contas/queda-zero.js; a gravação, em data.js ›
 // salvarQuedaZero (mapa qz da semana).
-import { AREA_S, DAYS, ddmm, add, pd, setDaArea, monthLabel, SETS, weekOf, monthOfWeek } from '../contas/cal.js';
+import { AREA_S, DAYS, ddmm, add, pd, setDaArea, monthLabel, SETS, weekOf, monthOfWeek, addMonth } from '../contas/cal.js';
 import { DB, TODAY, esc, $ } from '../nucleo/base.js';
 import { PL, UI, AREAS, ME, SK, canEdit, areaScope, myArea, myAreas, isAdmin, modsDe } from '../nucleo/estado.js';
 import { acoes } from '../nucleo/acoes.js';
@@ -16,7 +16,10 @@ import { cfgF } from './fotos.js';
 import { campoBusca, semAcento } from '../ui/busca.js';
 import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
 import { QZ_EQUIP, QZ_PRODUTOS, QZ_MAX_LINHAS, calcQZ, valorQZ, resultadoQZ, fatorQZ, fmtT, textoQZ, qzDoDia, totalDiaQZ, chaveNovaQZ, QZ_LOCAIS, QZ_MOTIVOS, listaQZ, novoNomeQZ, pidFotoQZ, fotosQZ, lancamentosMesQZ, lancamentosFaixaQZ, quedaDaSemanaQZ, semanasDoMesQZ, resumoQZ } from '../contas/queda-zero.js';
-import { fotosCarregando } from '../ui/padrao.js';
+import { fotosCarregando, atencao, variacao } from '../ui/padrao.js';
+import { atencaoQZ } from '../contas/ind-atencao.js';
+import { metaDe } from '../contas/contrato.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 
 const num = v => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 // Campos com busca ao digitar (o mesmo modelo de Operador e Equipamento na aba Equipamentos): ui/busca.js.
@@ -431,10 +434,14 @@ export function vQzPainel() {
   const r = resumoQZ(lancamentosMesQZ(Object.values(DB.cache.semanas), UI.mes, area));
   const onde = area === 'TODAS' ? 'todas as áreas' : AREA_S[area];
   let h = `<div class="row-between"><span class="muted">${monthLabel(UI.mes)} · ${esc(onde)}</span>${modsDe(ME).includes('operacao') ? `<button class="btn sm" data-go="quedazero">${I.queda || ''} Lançamentos da queda zero</button>` : ''}</div>`;
-  if (!r.n) return h + `<div class="card"><div class="empty">Nenhuma queda zero lançada em ${monthLabel(UI.mes)} (${esc(onde)}).</div></div>`;
+  if (!r.n) return h + atencao([], { semNada: `Nenhuma queda lançada em ${monthLabel(UI.mes)} · dentro da meta` }) + `<div class="card"><div class="empty">Nenhuma queda zero lançada em ${monthLabel(UI.mes)} (${esc(onde)}).</div></div>`;
+  // Mês anterior: só compara quando as semanas dele já estão em memória (nenhuma leitura a mais no banco).
+  const mAnt = addMonth(UI.mes, -1); const semAnt = Object.values(DB.cache.semanas).filter(w => w && w.mes === mAnt);
+  const rAnt = semAnt.length ? resumoQZ(lancamentosMesQZ(semAnt, mAnt, area)) : null;
+  h += atencao(atencaoQZ({ r, ant: rAnt, meta: metaDe((DB.cache.ind && DB.cache.ind.cfg) || {}, 'queda') }), { podeIr: podeAbrir });
   const kp = (lbl, v, s, cor) => `<div class="kpi"><span class="lbl">${cor ? `<i class="dot" style="background:${cor}"></i>` : ''}${lbl}</span><span class="v num">${v}</span><span class="s">${s}</span></div>`;
   h += `<div class="kpis qzpainel">
-    <div class="kpi hero"><span class="lbl">Recolhido no mês</span><span class="v num">${esc(fmtCurto(r.total))}</span><span class="s num">${(() => { const [d, t] = Object.entries(r.porDia).sort((a, b) => b[1] - a[1])[0]; return `Maior dia: ${ddmm(d)} · ${esc(fmtCurto(t))}`; })()}</span></div>
+    <div class="kpi hero"><span class="lbl">Recolhido no mês</span><span class="v num">${esc(fmtCurto(r.total))}</span>${rAnt ? `<span class="s">${variacao(Math.round(r.total * 100) / 100, Math.round(rAnt.total * 100) / 100, { maiorMelhor: false, unidade: ' t' })} vs ${monthLabel(mAnt)} (${esc(fmtCurto(rAnt.total))})</span>` : ''}<span class="s num">${(() => { const [d, t] = Object.entries(r.porDia).sort((a, b) => b[1] - a[1])[0]; return `Maior dia: ${ddmm(d)} · ${esc(fmtCurto(t))}`; })()}</span></div>
     ${kp('Lançamentos', r.n, 'no mês')}
     ${kp('Dias com queda', r.dias, `de ${diasDoMes(UI.mes).length} dias do mês`)}
     ${kp('Média por dia', esc(fmtCurto(r.media)), 'nos dias com queda')}

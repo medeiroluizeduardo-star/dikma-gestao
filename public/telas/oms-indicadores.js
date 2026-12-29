@@ -6,7 +6,9 @@ import { PRIORIDADES, STATUS, COR, duracao, dataBR, docsResumo, diaDe, linhasExc
 import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
 import { AREA_S, SETS, MESES_L, DAYS, today, addMonth, pd, add, weekOf } from '../contas/cal.js';
 import { conjsInd, areasInd } from '../contas/acessos.js';
-import { indicadores, variacao, etiqueta, tabela, vazio, carregando, recolhido } from '../ui/padrao.js';
+import { indicadores, variacao, etiqueta, tabela, vazio, carregando, recolhido, atencao } from '../ui/padrao.js';
+import { atencaoOMs } from '../contas/ind-atencao.js';
+import { podeAbrir } from '../nucleo/navegacao.js';
 import { DB, esc } from '../nucleo/base.js';
 import { ME, UI, salvarUI, seguirConjunto } from '../nucleo/estado.js';
 import { acoes } from '../nucleo/acoes.js';
@@ -55,6 +57,10 @@ function vPainel() {
   const serie = k => p.serie.map(x => x[k]);
   const onde = [vista() === 'coq' ? 'Coqueria (Pátio e Bateria)' : SETS[vista()].nome, lim.length ? 'só a sua área' : ''].filter(Boolean).join(' · ');
   let h = `<p class="muted small m0">Contas de ${esc(mesNome(u.mes))} · ${esc(onde)}</p>`;
+  const px = p.proximas;
+  const pend = px.filter(o => { const r = docsResumo(o); return r && !r.completa; }).length;
+  // Pontos de atenção: atrasadas, aderência e prazo do cliente abaixo de 90%, documentação pendente e recusas.
+  h += atencao(atencaoOMs({ a, pendDocs: pend }), { podeIr: podeAbrir });
   h += indicadores([
     // O número que o cliente mais acompanha: da OM atribuída até o eletricista avisar a sala que liberou.
     { rotulo: 'Tempo de bloqueio', valor: a.bloqMedia == null ? '—' : esc(duracao(a.bloqMedia) || '0 min'), situacao: '', serie: serie('bloqMedia'),
@@ -69,8 +75,6 @@ function vPainel() {
       variacao: pe(a.comDocs ? `${a.docsProntos} de ${a.comDocs} enviadas com tudo pronto` : 'nenhuma enviada com a lista', 'PT, APR, bloqueio…') }
   ]);
   // O que vem por aí: para o cliente se preparar (documentação, bloqueios, acompanhamento).
-  const px = p.proximas;
-  const pend = px.filter(o => { const r = docsResumo(o); return r && !r.completa; }).length;
   h += cartao('Próximos 7 dias', px.length ? `${px.length} OM${px.length > 1 ? 's' : ''} prevista${px.length > 1 ? 's' : ''}${pend ? ` · ${pend} com documentação pendente` : ''}` : 'Para o cliente se preparar',
     px.length ? tabela([{ t: 'Dia' }, { t: 'Serviço' }, { t: 'Área' }, { t: 'Prioridade' }, { t: 'Situação' }, { t: 'Documentação' }],
       px.slice(0, 15).map(o => { const r = docsResumo(o); return [
