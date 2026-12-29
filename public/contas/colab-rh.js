@@ -61,11 +61,11 @@ export const CAMPOS_HIST = {
   adm: 'Admissão', dem: 'Demissão', demMot: 'Motivo do desligamento', intAnt: 'Integração anterior ao sistema',
   // férias (ferias/{id}): prefixo f_
   f_inicio: 'Início das férias', f_dias: 'Dias de férias', f_termino: 'Término das férias', f_retorno: 'Retorno das férias', f_limite: 'Data limite das férias',
-  f_mesPlanejado: 'Mês planejado das férias', f_avisoEm: 'Aviso de férias entregue em', f_substituto: 'Substituto / observação das férias', f_horario: 'Horário (férias)',
+  f_mesPlanejado: 'Mês planejado das férias', f_avisoEm: 'Aviso de férias entregue em', f_substituto: 'Substituto / observação das férias', f_horario: 'Horário (férias)', f_st: 'Situação das férias',
   // dados pessoais (dpessoais): prefixo dp_, só o nome do campo (o valor não vai para o histórico, LGPD)
   dp_cpf: 'CPF', dp_tel: 'Telefone', dp_end: 'Endereço', dp_rotaOn: 'Rota de ônibus',
 };
-const CAMPOS_FER = ['inicio', 'dias', 'termino', 'retorno', 'limite', 'mesPlanejado', 'avisoEm', 'substituto', 'horario'];
+const CAMPOS_FER = ['inicio', 'dias', 'termino', 'retorno', 'limite', 'mesPlanejado', 'avisoEm', 'substituto', 'horario', 'st'];
 /** Férias: o que mudou num período (antes = null: novo; depois = null: excluído). Campos com prefixo f_. */
 export function mudancasFerias(antes, depois) {
   if (antes && !depois) return [{ c: '_ferias', de: [antes.inicio, antes.termino].filter(Boolean).join(' a '), para: 'excluídas' }];
