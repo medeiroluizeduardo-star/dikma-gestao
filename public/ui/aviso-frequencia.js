@@ -72,7 +72,7 @@ export function avisoFrequencia() {
   return `<div class="omav ptav" role="status" aria-label="Apuração de frequência"><div class="omav-it"><div class="omav-tx">
     <b>APURAÇÃO DE FREQUÊNCIA · ${esc(ddmm(TODAY))}/${esc(TODAY.slice(0, 4))} <span class="ptav-st ${ST_TOM[a.st] || 'info'}">${ST_ALERTA[a.st]}</span></b>
     <small>Folha de ponto do Senior gerada em ${esc(quando)} · ${esc(local)} · ${esc(a.areas.map(x => AREA_S[x] || x).join(', '))} · dias ${esc(per)}</small>
-    <p>A folha de ponto foi disponibilizada para conferência. Existe${a.abertas === 1 ? '' : 'm'} <strong>${dois(a.abertas)} falta${a.abertas === 1 ? '' : 's'} em apuração</strong> ${a.respondidas ? ` (e ${a.respondidas} já respondida${a.respondidas === 1 ? '' : 's'})` : ''}. Confira e valide na Folha de ponto.</p>
+    <p>A folha de ponto foi disponibilizada para conferência. Existe${a.abertas === 1 ? '' : 'm'} <strong>${dois(a.abertas)} falta${a.abertas === 1 ? '' : 's'} em apuração</strong>${a.respondidas ? ` (e ${a.respondidas} já respondida${a.respondidas === 1 ? '' : 's'})` : ''}. Confira e valide na Folha de ponto.</p>
     <p class="ptav-nomes">${nomes}${resto}</p></div>
     <div class="omav-b"><button type="button" class="btn sm pri" data-act="ptavAbrir">${BT().toUpperCase()}</button>${a.st === 'nova' ? '<button type="button" class="btn sm ghost" data-act="ptavCiente">Ciente</button>' : ''}</div></div></div>`;
 }

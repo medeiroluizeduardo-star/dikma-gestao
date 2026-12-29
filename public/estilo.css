@@ -1812,6 +1812,9 @@ table.efd tr.grp-row .gp{display:inline-block;min-width:34px;text-align:center;p
 table.efd tr.grp-row .gp.ok{background:color-mix(in srgb,var(--st-real) 14%,transparent);color:var(--st-real)}
 table.efd tr.grp-row .gp.warn{background:color-mix(in srgb,var(--st-atr) 16%,transparent);color:var(--st-atr)}
 table.efd tr.grp-row .gp.bad{background:color-mix(in srgb,var(--st-nreal) 14%,transparent);color:var(--st-nreal)}
+table.efd tr.grp-row .gpend{float:right;margin-right:10px;display:inline-flex;gap:6px}table.efd tr.grp-row .gpend .gp{min-width:0;font-weight:600;text-transform:none;letter-spacing:0;white-space:nowrap}
+table.efd tr.grp-row.gpend-sem>th{box-shadow:inset 3px 0 0 var(--st-nreal)}
+@media (max-width:760px){table.efd tr.grp-row .gpend{float:none;display:flex;flex-wrap:wrap;margin:4px 0 0 20px}}
 table.efd tfoot b.cheio{color:var(--st-real)}
 table.efd tr.grp-row .efg{text-align:left;cursor:pointer}
 table.efd tr.grp-row:has(.efg):hover th{background:color-mix(in srgb,var(--ink) 5%,var(--surface-2))}
