@@ -68,6 +68,15 @@ Arquivos:
   (`refs = 'semana|QZ-<id>|k'`, `pidFotoQZ`), **sem** somar em `ft`; o lançamento guarda quantas tem em `qz[key].f`.
   Entram no arquivo de fotos e no relatório como as outras (título = texto da queda). Apagar foto ou lançamento com
   foto: quem aponta na área (foto não exportada) ou administrador (`DB.apagarFotosQZ`).
+- **Executante (fotos dos liderados, desde a v375)**: perfil da Operação "Executante (só fotos)", criado pelo
+  administrador em Usuários com 1 área e o escopo do conjunto. Abre só Operação › **Fotos da rota**
+  (`public/telas/exec-fotos.js`): escolhe Hoje ou Ontem e a rota, e manda as fotos de cada local (valem para todas as
+  atividades do local, dentro do mesmo máximo por local). Não marca feito/não feito nem justifica: o líder vê as fotos no
+  Apontar, com o nome de quem mandou, e pode apagá-las. A tela é leve: a abertura do sistema não liga programação,
+  pessoas nem meses (`data.js › startData`), e a tela lê só a semana e o plano da área (`DB.execDia`) e as fotos da
+  própria pessoa no dia (`DB.execMinhasFotos`). Regras (`execDa`): grava foto (leve + arquivo + `ft` da semana) só na
+  área dele e com a data de hoje ou ontem; lê só a semana e o plano da área e as fotos que mandou; apaga só a foto
+  dele ainda não exportada. Não lê colaboradores, presença, aprovação nem as fotos dos outros.
 - **Antes da regra** (dia anterior a `desde`): não pede foto; aparece "sem foto" discreto.
 - **Indicadores**: Gestão › Indicadores › Atividades mostra "Atividades com foto" (% das realizadas/extras do período,
   desde `desde`). O Meu dia do supervisor, coordenador, gestor e administrador mostra as realizadas sem foto dos últimos

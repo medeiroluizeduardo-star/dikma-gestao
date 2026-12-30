@@ -64,7 +64,8 @@ service cloud.firestore {
     function acAdm() { return ativo() && (admin() || pEm('rh') != ''); }
     function admEdita() { return acAdm() && (admin() || pEm('rh') == 'administrativo'); }
     // Lê as Atividades de um conjunto (e = patio | bateria | sinter): Operação ou Gestão com o escopo.
-    function lePB(e) { return ativo() && (admin() || ((pEm('operacao') != '' || pEm('gestao') != '') && esc(e))); }
+    // O Executante (só fotos) não lê o conjunto inteiro: vê só a semana e o plano da área dele (execLe, abaixo).
+    function lePB(e) { return ativo() && (admin() || (((pEm('operacao') != '' && pEm('operacao') != 'executante') || pEm('gestao') != '') && esc(e))); }
     // Indicadores: lê os dados do escopo e (e = patio | bateria | equipamentos). Só aparece em regras de leitura.
     function indE(e) { return ativo() && pEm('indicadores') != '' && esc(e); }
     function indAlgum() { return indE('patio') || indE('bateria') || indE('sinter'); }
@@ -81,6 +82,11 @@ service cloud.firestore {
     // Técnico de Processo (Operação): aprova e devolve em todas as áreas do escopo; não aponta. Ao devolver, a célula
     // volta a pendente na semana (só s e m mudam).
     function tecnicoEm(e) { return ativo() && esc(e) && pEm('operacao') == 'tecnico'; }
+    // Executante (30/12/2026; telas/exec-fotos.js): o liderado manda as fotos das atividades de hoje na área dele. Não
+    // marca feito/não feito, não lê pessoas nem presença: só a semana e o plano da área e as fotos que ele mesmo mandou.
+    function execDa(area, e) { return ativo() && esc(e) && pEm('operacao') == 'executante' && perfil().get('area', '') == area; }
+    // Foto de hoje ou de ontem (o turno da noite passa da meia-noite), pela data da foto.
+    function fotoRecente(dia) { let t = timestamp.date(int(dia[0:4]), int(dia[5:7]), int(dia[8:10])); return t > request.time - duration.value(2, 'd') && t < request.time + duration.value(1, 'd'); }
     // Atividade fora da programação (campo fp da semana): coordenador, supervisor e líder da área (e o administrador).
     // Líder desde 01/12/2026 (pedido do Eduardo): ele registra a atividade que fez fora da programação.
     function criaFora(area, e) { return apontaDa(area, e) && pEm('operacao') in ['coordenador', 'supervisor', 'lider']; }
@@ -322,11 +328,15 @@ service cloud.firestore {
       return (admin() && (!existsAfter(/databases/$(database)/documents/$(col)/$(id))
         || (getAfter(/databases/$(database)/documents/$(col)/$(id)).data.get('removidaEm', null) != null
           && getAfter(/databases/$(database)/documents/$(col)/$(id)).data.get('exportadoEm', null) != null)))
-        || (apontaDa(resource.data.area, e) && !existsAfter(/databases/$(database)/documents/$(col)/$(id)));
+        || ((apontaDa(resource.data.area, e) || (execDa(resource.data.area, e) && resource.data.por == request.auth.uid)) && !existsAfter(/databases/$(database)/documents/$(col)/$(id)));
     }
     // Quem aponta na área (Operação · líder, supervisor, coordenador ou gestor, na área e no escopo): apaga a foto ainda
     // não exportada (Apontar).
-    function fotoApontaApaga(e) { return apontaDa(resource.data.area, e) && resource.data.get('exportadoEm', null) == null; }
+    // O Executante apaga só a foto que ele mesmo mandou, ainda não exportada.
+    function fotoApontaApaga(e) { return (apontaDa(resource.data.area, e) || (execDa(resource.data.area, e) && resource.data.por == request.auth.uid)) && resource.data.get('exportadoEm', null) == null; }
+    // Executante lê a semana e o plano da área dele e só as fotos que ele mandou.
+    function execLe(e) { return execDa(resource.data.area, e); }
+    function execFoto(e) { return execDa(resource.data.area, e) && resource.data.por == request.auth.uid; }
     // ---------- Atividades por conjunto (escritas uma vez só; 08/12/2026, lote 8 da análise) ----------
     // A mesma regra vale para o Pátio (coleção sem prefixo), a Bateria (prefixo b_) e a Sinter (prefixo s_):
     function modCj(e) { return e == 'patio' ? 'operacao' : e; }   // módulo que administra o conjunto
@@ -341,22 +351,23 @@ service cloud.firestore {
     function semAltera(e) {
       return marcaOk() && (admMod(modCj(e)) || (apontaDa(resource.data.area, e) && soAltera(['s', 'm', 'ev', 'ft', 'qz', 'ml', 'atualizadoEm', 'atualizadoPor']))
         || (tecnicoEm(e) && soAltera(['s', 'm', 'atualizadoEm', 'atualizadoPor']))
+        || (execDa(resource.data.area, e) && soAltera(['ft', 'atualizadoEm', 'atualizadoPor']))
         || (criaFora(resource.data.area, e) && soAltera(['s', 'm', 'ev', 'ft', 'fp', 'qz', 'ml', 'atualizadoEm', 'atualizadoPor'])));
     }
     // vf = validação das fotos: só o Técnico de Processo (ou o administrador) mexe; o supervisor aprova as atividades (v).
     function vfIgual() { return resource == null ? !('vf' in request.resource.data) : request.resource.data.get('vf', null) == resource.data.get('vf', null); }
     function aprovGrava(e) { return aprova(request.resource.data.area, e) && (resource == null || resource.data.area == request.resource.data.area) && (tecnicoEm(e) || admin() || vfIgual()); }
-    function fotoCria(e) { return (admin() || apontaDa(request.resource.data.area, e)) && fotoOk(request.resource.data, preCj(e) + 'semanas'); }
+    function fotoCria(e) { return (admin() || apontaDa(request.resource.data.area, e) || (execDa(request.resource.data.area, e) && fotoRecente(request.resource.data.dia))) && fotoOk(request.resource.data, preCj(e) + 'semanas'); }
     function fotoAltera(e) { return (fotoAutor(e) && refsOk(request.resource.data)) || (fotoAdmin() && refsOuAntiga(request.resource.data)); }
-    function arqCria(e, id) { return (admin() || apontaDa(request.resource.data.area, e)) && arqOk(request.resource.data, preCj(e) + 'evidencias', id); }
+    function arqCria(e, id) { return (admin() || apontaDa(request.resource.data.area, e) || execDa(request.resource.data.area, e)) && arqOk(request.resource.data, preCj(e) + 'evidencias', id); }
 
     // config/sistema (rotas, tipos; he = horas extras, que o RH · Administrativo ajusta)
     match /config/sistema { allow read: if sisLe('patio'); allow write: if sisGrava('patio'); allow update: if heRH(); }
     match /b_config/sistema { allow read: if sisLe('bateria'); allow write: if sisGrava('bateria'); allow update: if heRH(); }
     match /s_config/sistema { allow read: if sisLe('sinter'); allow write: if sisGrava('sinter'); allow update: if heRH(); }
-    match /plano/{area} { allow read: if leCj('patio'); allow write: if sisGrava('patio'); }
-    match /b_plano/{area} { allow read: if leCj('bateria'); allow write: if sisGrava('bateria'); }
-    match /s_plano/{area} { allow read: if leCj('sinter'); allow write: if sisGrava('sinter'); }
+    match /plano/{area} { allow read: if leCj('patio') || execDa(area, 'patio'); allow write: if sisGrava('patio'); }
+    match /b_plano/{area} { allow read: if leCj('bateria') || execDa(area, 'bateria'); allow write: if sisGrava('bateria'); }
+    match /s_plano/{area} { allow read: if leCj('sinter') || execDa(area, 'sinter'); allow write: if sisGrava('sinter'); }
     match /colaboradores/{area} { allow read: if leCj('patio') || acAdm(); allow create: if colabGrava('patio', novos()); allow update: if colabGrava('patio', mudados()); allow delete: if admMod('operacao') || admMod('gestao'); }
     match /b_colaboradores/{area} { allow read: if leCj('bateria') || acAdm(); allow create: if colabGrava('bateria', novos()); allow update: if colabGrava('bateria', mudados()); allow delete: if admMod('bateria') || admMod('gestao'); }
     match /s_colaboradores/{area} { allow read: if leCj('sinter') || acAdm(); allow create: if colabGrava('sinter', novos()); allow update: if colabGrava('sinter', mudados()); allow delete: if admMod('sinter') || admMod('gestao'); }
@@ -378,15 +389,15 @@ service cloud.firestore {
       allow create, update: if id.split('_')[0] in ['patio', 'bateria', 'sinter'] && passOk(id, id.split('_')[0]) && (admin() || apontaDa(request.resource.data.area, id.split('_')[0]));
       allow delete: if admin(); }
     // Semanas: ft = fotos por célula; qz = queda zero; ml = melhorias; fp = fora da programação. Apagar: só o administrador.
-    match /semanas/{id} { allow read: if leCj('patio'); allow create: if sisGrava('patio') && marcaOk(); allow update: if semAltera('patio'); allow delete: if admin(); }
-    match /b_semanas/{id} { allow read: if leCj('bateria'); allow create: if sisGrava('bateria') && marcaOk(); allow update: if semAltera('bateria'); allow delete: if admin(); }
-    match /s_semanas/{id} { allow read: if leCj('sinter'); allow create: if sisGrava('sinter') && marcaOk(); allow update: if semAltera('sinter'); allow delete: if admin(); }
+    match /semanas/{id} { allow read: if leCj('patio') || execLe('patio'); allow create: if sisGrava('patio') && marcaOk(); allow update: if semAltera('patio'); allow delete: if admin(); }
+    match /b_semanas/{id} { allow read: if leCj('bateria') || execLe('bateria'); allow create: if sisGrava('bateria') && marcaOk(); allow update: if semAltera('bateria'); allow delete: if admin(); }
+    match /s_semanas/{id} { allow read: if leCj('sinter') || execLe('sinter'); allow create: if sisGrava('sinter') && marcaOk(); allow update: if semAltera('sinter'); allow delete: if admin(); }
     match /aprov/{id} { allow read: if leCj('patio'); allow create, update: if aprovGrava('patio'); allow delete: if admin(); }
     match /b_aprov/{id} { allow read: if leCj('bateria'); allow create, update: if aprovGrava('bateria'); allow delete: if admin(); }
     match /s_aprov/{id} { allow read: if leCj('sinter'); allow create, update: if aprovGrava('sinter'); allow delete: if admin(); }
-    match /evidencias/{id} { allow read: if lePB('patio'); allow create: if fotoCria('patio'); allow update: if fotoAltera('patio'); allow delete: if admin() || fotoApontaApaga('patio'); }
-    match /b_evidencias/{id} { allow read: if lePB('bateria'); allow create: if fotoCria('bateria'); allow update: if fotoAltera('bateria'); allow delete: if admin() || fotoApontaApaga('bateria'); }
-    match /s_evidencias/{id} { allow read: if lePB('sinter'); allow create: if fotoCria('sinter'); allow update: if fotoAltera('sinter'); allow delete: if admin() || fotoApontaApaga('sinter'); }
+    match /evidencias/{id} { allow read: if lePB('patio') || execFoto('patio'); allow create: if fotoCria('patio'); allow update: if fotoAltera('patio'); allow delete: if admin() || fotoApontaApaga('patio'); }
+    match /b_evidencias/{id} { allow read: if lePB('bateria') || execFoto('bateria'); allow create: if fotoCria('bateria'); allow update: if fotoAltera('bateria'); allow delete: if admin() || fotoApontaApaga('bateria'); }
+    match /s_evidencias/{id} { allow read: if lePB('sinter') || execFoto('sinter'); allow create: if fotoCria('sinter'); allow update: if fotoAltera('sinter'); allow delete: if admin() || fotoApontaApaga('sinter'); }
     match /evidenciasArquivo/{id} { allow read: if lePB('patio'); allow create: if arqCria('patio', id); allow update: if false; allow delete: if arqApagavel('evidencias', id, 'patio'); }
     match /b_evidenciasArquivo/{id} { allow read: if lePB('bateria'); allow create: if arqCria('bateria', id); allow update: if false; allow delete: if arqApagavel('b_evidencias', id, 'bateria'); }
     match /s_evidenciasArquivo/{id} { allow read: if lePB('sinter'); allow create: if arqCria('sinter', id); allow update: if false; allow delete: if arqApagavel('s_evidencias', id, 'sinter'); }

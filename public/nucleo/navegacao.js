@@ -67,6 +67,8 @@ export const VIEWS = [
   // Pré-uso (telas/preuso.js, 16/12/2026): o operador faz o checklist no celular de campo (perfil Pré-uso, que só vê
   // esta aba) lendo o QR do crachá e do equipamento. Desde 29/12/2026 a gestão do pré-uso (painel, não conformidades,
   // crachás) fica só em SESMT e Segurança › Pré-uso (segpreuso); aqui sobra só o celular de campo.
+  // Executante (30/12/2026): o liderado manda as fotos das atividades da rota de hoje (telas/exec-fotos.js); não aponta.
+  { id: 'efotos', nome: 'Fotos da rota', ic: 'cam', grp: 'Atividades', mod: 'operacao', req: () => perfil('operacao') === 'executante', tela: 'XF' },
   { id: 'epreuso', nome: 'Pré-uso', ic: 'ok', grp: 'Equipamentos', mod: 'operacao', req: () => perfil('operacao') === 'preuso', tela: 'PU' },
   { id: 'einsp', nome: 'Inspeção 5S do equipamento', ic: 'capacete', grp: 'Equipamentos', mod: 'operacao', req: opEq, tela: 'EQ', junto: 'opeq' },
   { id: 'esdia', nome: 'Escala do dia', ic: 'presenca', grp: 'Efetivo', mod: 'operacao', req: opSets, filtros: 'msa', conj: true },
@@ -332,7 +334,7 @@ export const aba = id => VIEWS.find(v => v.id === id) || {};
 export const filtrosDe = id => { const f = aba(id).filtros || ''; return { mes: f.includes('m'), semana: f.includes('s'), area: f.includes('a') }; };
 // Barra de baixo (celular): até 4 atalhos do módulo + Mais, na ordem de uso. Nome e ícone são os do menu lateral.
 const BARRA = {
-  operacao: () => (aprovador() && !isAdmin() ? ['meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe'] : ['meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
+  operacao: () => (aprovador() && !isAdmin() ? ['efotos', 'meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe'] : ['efotos', 'meuturno', 'apontar', 'pend', 'esdia', 'elanc', 'eequipe', 'einsp']),
   gestao: () => ['esmes', 'gcolab', 'esdim', 'gagenda', 'eaval'],
   seguranca: () => ['sespainel', 'sesacoes', 'sescam', 'sganom', 'sginter', 'sginsp', 'sgcartao', 'sgtrein'],
   rh: () => ['rcolab', 'rferias', 'afreq'],

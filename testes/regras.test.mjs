@@ -93,6 +93,8 @@ const USUARIOS = {
   medGestor: { papel: 'gestor', modulos: ['operacao', 'bateria'], acesso: { medicao: 'gestor', gestao: 'leitor' }, escopos: ['patio', 'bateria'], nome: 'Gestor Medição' },
   medConf: { papel: 'leitor', modulos: ['operacao', 'bateria'], acesso: { medicao: 'confere', operacao: 'tecnico' }, escopos: ['patio', 'bateria'], nome: 'Confere Medição' },
   medLeitor: { papel: 'leitor', modulos: ['operacao'], acesso: { medicao: 'leitor', operacao: 'leitor' }, escopos: ['patio'], nome: 'Leitor Medição' },
+  // Executante (30/12/2026): o liderado que só manda as fotos das atividades da área dele (telas/exec-fotos.js).
+  exec: { papel: 'leitor', area: 'RECEBIMENTO', modulos: ['operacao'], acesso: { operacao: 'executante' }, escopos: ['patio'], nome: 'Executante' },
   // Cadastro só no modelo antigo (sem o campo acesso): não vale mais nada. Os demais usuários escritos acima no
   // modelo antigo ganham o acesso por módulo como a conversão gravou nos cadastros reais (testes/legado.mjs).
   soAntigo: { papel: 'gestor', area: 'RECEBIMENTO', modulos: ['operacao', 'bateria', 'equipamentos', 'gestao', 'frequencia'], semConverter: true },
@@ -338,6 +340,37 @@ function gravarFoto(uid, id, { meta = fotoMeta(), arq = fotoArq(), pre = '', sem
   if (arq) b.set(doc(d, pre + 'evidenciasArquivo', id), arq);
   return b.commit();
 }
+test('Executante: manda foto de hoje na área dele sem apontar; não lê pessoas, presença nem a foto dos outros', async () => {
+  const hoje = new Date().toISOString().slice(0, 10); const m = { dia: hoje, mes: hoje.slice(0, 7), por: 'exec', porNome: 'Executante', sit: '' };
+  const foto = (id, extra = {}, sem = SEM, area = 'RECEBIMENTO', pid = 'REC-001') => { const d = db('exec'); const b = writeBatch(d);
+    b.update(doc(d, 'semanas', sem), { [`ft.${pid}|2`]: increment(1), atualizadoPor: 'exec' });
+    b.set(doc(d, 'evidencias', id), fotoMeta({ ...m, area, semana: sem, refs: [`${sem}|${pid}|2`], pid, ...extra }));
+    b.set(doc(d, 'evidenciasArquivo', id), fotoArq({ area, semana: sem, dia: extra.dia || hoje, por: 'exec' })); return b.commit(); };
+  await assertSucceeds(foto('x1'), 'foto de hoje na área dele');
+  await assertFails(foto('x2', { dia: '2026-10-07', mes: '2026-10' }), 'foto de dia antigo não');
+  await assertFails(foto('x3', {}, SEM_PREP, 'PREPARAÇÃO', 'PRE-001'), 'outra área não');
+  await assertFails(updateDoc(doc(db('exec'), 'semanas', SEM), { 's.REC-001': 'R______' }), 'não marca feito/não feito');
+  await assertFails(updateDoc(doc(db('exec'), 'semanas', SEM), { 'm.REC-001|0': 'Chuva' }), 'não justifica');
+  await assertFails(setDoc(doc(db('exec'), 'aprov', SEM), { area: 'RECEBIMENTO', mes: '2026-10', v: { 'REC-001|2': { s: 'A', c: 'R' } } }, { merge: true }), 'não aprova');
+  await assertSucceeds(getDoc(doc(db('exec'), 'semanas', SEM)), 'lê a semana da área dele');
+  await assertFails(getDoc(doc(db('exec'), 'semanas', SEM_PREP)), 'não lê a semana de outra área');
+  await assertSucceeds(getDoc(doc(db('exec'), 'plano', 'RECEBIMENTO')), 'lê o plano da área dele');
+  await assertFails(getDoc(doc(db('exec'), 'plano', 'PREPARAÇÃO')));
+  await assertFails(getDocs(collection(db('exec'), 'colaboradores')), 'não lê as pessoas');
+  await assertFails(getDoc(doc(db('exec'), 'situacao', '2026-10')), 'não lê a presença');
+  await assertFails(getDoc(doc(db('exec'), 'aprov', SEM)), 'não lê a aprovação');
+  await assertSucceeds(getDocs(query(collection(db('exec'), 'evidencias'), where('area', '==', 'RECEBIMENTO'), where('por', '==', 'exec'), where('dia', '==', hoje))), 'vê as fotos que mandou');
+  await assertFails(getDocs(query(collection(db('exec'), 'evidencias'), where('area', '==', 'RECEBIMENTO'))), 'não lista as fotos dos outros');
+  await assertSucceeds(gravarFoto('liderRec', 'xl'));
+  await assertFails(getDoc(doc(db('exec'), 'evidencias', 'xl')), 'não vê a foto do líder');
+  await assertSucceeds(getDoc(doc(db('liderRec'), 'evidencias', 'x1')), 'o líder vê a foto do executante');
+  // apaga a dele (com a contagem da semana); a do líder, não
+  const apagar = (uid, id) => { const d = db(uid); const b = writeBatch(d); b.delete(doc(d, 'evidencias', id)); b.delete(doc(d, 'evidenciasArquivo', id)); b.update(doc(d, 'semanas', SEM), { 'ft.REC-001|2': increment(-1), atualizadoPor: uid }); return b.commit(); };
+  await assertFails(apagar('exec', 'xl'), 'não apaga a foto do líder');
+  await assertSucceeds(foto('x4'));
+  await assertSucceeds(apagar('exec', 'x1'), 'apaga a foto que mandou');
+  await assertSucceeds(apagar('liderRec', 'x4'), 'o líder apaga a foto do executante');
+});
 test('Fotos: o líder grava o apontamento com a foto na área dele (um lote só) e todos que leem as semanas veem', async () => {
   await assertSucceeds(gravarFoto('liderRec', 'f1'));
   await assertSucceeds(getDoc(doc(db('liderRec'), 'evidencias', 'f1')));
