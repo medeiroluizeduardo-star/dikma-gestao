@@ -90,7 +90,7 @@ import { CHAVE_SITE } from './appcheck.js';
 import { ouvirIncremental as ouvirInc } from './incremental.js';
 import { SETS, SET_KEYS, ATIVOS, weeksOfMonth, novaSemana, seedParaBanco, setDaArea, today, addMonth, add, weekOf, monthOfWeek, aplicarAreasExtras } from '../contas/cal.js';
 import { chaveFicha, veTodasFichas, areasFichaDe, FICHA_GERAL } from '../contas/pessoas.js';
-import { temFreq, editaAdm, resumoFerias, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, conjsInd, eqInd } from '../contas/acessos.js';
+import { temFreq, editaAdm, resumoFerias, marcasDe, ehAdminU, modsHistorico, MODS_HIST, temIndU, conjsInd, eqInd, soExecutante } from '../contas/acessos.js';
 import { veTreinos } from '../contas/acessos.js';
 import { mudancasFichas, mudancasFerias, mudancasDP } from '../contas/colab-rh.js';
 import { juntarFalha, motivoFalha, lerGuardada } from '../contas/fila-envio.js';
@@ -463,6 +463,15 @@ export function ligarModulo(mod) { if (adiados.length) soltar(mod); }
 function startData() {
   const on = (q, fn) => dataSubs.push(onSnapshot(q, fn, e => cb.onError && cb.onError(e)));
   modInicial = (cb.modulo && cb.modulo()) || ''; adiados = [];
+  // Executante (só fotos): não liga programação, pessoas, presença nem meses. A tela dele lê a semana e o plano da área
+  // na hora (data-fotos.js › execDia). Assim, dezenas de liderados abrindo o sistema quase não gastam leituras.
+  if (soExecutante(me)) {
+    for (const k of SET_KEYS) { S[k].configLoaded = true; S[k].colabsLoaded = true; }
+    on(doc(db, 'config', 'areas'), s => { cache.areasCfg = s.exists() ? s.data() : {}; aplicarAreasExtras(cache.areasCfg); changed(); });
+    on(doc(db, 'config', 'fotos'), s => { cache.fotosCfg = s.exists() ? s.data() : null; cache.fotosCfgLoaded = true; changed(); });
+    on(doc(db, 'config', 'pausa'), s => { const x = s.exists() ? s.data() : null; cache.pausaCfg = x ? { on: !!x.on, ini: x.ini, fim: x.fim, aparelho: x.aparelho || '', aparelhoNome: x.aparelhoNome || '' } : null; try { localStorage.setItem(PAUSA_LS, JSON.stringify(cache.pausaCfg)); } catch (e) { /* sem espaço */ } verTrava(); changed(); });
+    changed(); return;
+  }
   // Áreas criadas pela tela (+ Nova área): entram nas listas de áreas de todos os módulos (contas/cal.js).
   on(doc(db, 'config', 'areas'), s => { cache.areasCfg = s.exists() ? s.data() : {}; aplicarAreasExtras(cache.areasCfg); changed(); });
   // Todos: férias de agora e dos próximos meses (marca FE sozinho no Efetivo diário).
@@ -594,7 +603,7 @@ export function watchMonths(meses) { watchSet(cur, meses); }
 export function watchMonthsDe(k, meses) { if (S[k]) watchSet(k, meses); }
 function watchSet(k, meses) {
   const st = S[k], key = m => k + '|' + m;
-  if (me && !temSet(me, k)) return;
+  if (me && (!temSet(me, k) || soExecutante(me))) return;
   const want = [...new Set([...mesesBase(), ...meses.filter(Boolean)])];
   if (!me || !ATIVOS.has(me.papel) || !db) { want.forEach(m => monthSubs.set(key(m), [])); return; }
   const agora = Date.now(); meses.filter(Boolean).forEach(m => usoMes.set(key(m), agora));

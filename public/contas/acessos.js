@@ -17,7 +17,7 @@ import { normNome } from './planilhas-adm.js';
 // (= Gestão com as Fichas de acompanhamento). A tela Usuários ainda grava os campos antigos tirados do acesso
 // (legadoDoAcesso); a rotina dos avisos e as telas não usam mais o papel único para dar permissão.
 export const MODULOS_ACESSO = [
-  { k: 'operacao', nome: 'Operação', sub: 'Apontar, Aprovação, Pendências, Equipamentos e Efetivo', perfis: ['lider', 'supervisor', 'tecnico', 'coordenador', 'gestor', 'leitor', 'preuso'] },
+  { k: 'operacao', nome: 'Operação', sub: 'Apontar, Aprovação, Pendências, Equipamentos e Efetivo', perfis: ['lider', 'supervisor', 'tecnico', 'coordenador', 'gestor', 'leitor', 'preuso', 'executante'] },
   { k: 'gestao', nome: 'Gestão', sub: 'Programação, Fichas, Dimensionamento, Indicadores e Resumos', perfis: ['lider', 'supervisor', 'coordenador', 'gestor', 'administrativo', 'leitor'] },
   { k: 'seguranca', nome: 'SESMT e Segurança', sub: 'SESMT (planos de ação, SOPSIF, inspeções, caminhadas, planejamento), interações, anomalias e treinamentos', perfis: ['registra', 'trata', 'gestor', 'leitor'] },
   { k: 'rh', nome: 'RH', sub: 'Frequência, Férias e Importar planilhas', perfis: ['administrativo', 'leitor'] },
@@ -30,7 +30,7 @@ export const MODULOS_ACESSO = [
 ];
 export const MODULO_ACESSO = Object.fromEntries(MODULOS_ACESSO.map(m => [m.k, m]));
 export const ESCOPOS = [['patio', 'Pátio'], ['bateria', 'Bateria'], ['sinter', 'Sinter'], ['equipamentos', 'Equipamentos']];
-export const PERFIL_NOME = { lider: 'Líder', supervisor: 'Supervisor', tecnico: 'Técnico de Processo', coordenador: 'Coordenador', gestor: 'Gestor', administrativo: 'Administrativo', leitor: 'Somente leitura', registra: 'Registra', trata: 'Trata', ve: 'Vê', confere: 'Confere', admin: 'Completa', modulo: 'Dos módulos', preuso: 'Pré-uso (celular de campo)' };
+export const PERFIL_NOME = { lider: 'Líder', supervisor: 'Supervisor', tecnico: 'Técnico de Processo', coordenador: 'Coordenador', gestor: 'Gestor', administrativo: 'Administrativo', leitor: 'Somente leitura', registra: 'Registra', trata: 'Trata', ve: 'Vê', confere: 'Confere', admin: 'Completa', modulo: 'Dos módulos', preuso: 'Pré-uso (celular de campo)', executante: 'Executante (só fotos)' };
 export const perfilNome = (mod, p) => (mod === 'administracao' ? { admin: 'Completa (administrador)', modulo: 'Só dos módulos (gestor)' }[p] : mod === 'indicadores' ? { ve: 'Vê', gestor: 'Gestor (metas)' }[p] : mod === 'medicao' ? { gestor: 'Gestor (fecha o mês)', confere: 'Confere', leitor: 'Somente leitura' }[p] : PERFIL_NOME[p]) || p;
 // Ordem usada para escolher o papel antigo (único) a partir dos perfis de cada módulo.
 export const ORDEM_PAPEL = ['admin', 'gestor', 'coordenador', 'supervisor', 'lider', 'administrativo', 'leitor'];
@@ -60,7 +60,7 @@ export function legadoDoAcesso(acesso, escopos, extras = {}) {
   if (extras.bloqueado) papel = 'bloqueado';
   // A área vale para quem é líder ou supervisor em algum módulo (Operação ou Gestão); as outras, para quem é supervisor.
   const pm = [a.operacao, a.gestao];
-  const comArea = pm.some(p => ['lider', 'supervisor'].includes(p)) || ['lider', 'supervisor'].includes(papel);
+  const comArea = pm.some(p => ['lider', 'supervisor', 'executante'].includes(p)) || ['lider', 'supervisor'].includes(papel);
   const comVarias = pm.includes('supervisor') || papel === 'supervisor';
   const areas = comVarias ? lista : comArea ? lista.slice(0, 1) : [];
   return { papel, modulos, acessos: ['operacao'], area: areas[0] || null, area2: comVarias ? areas[1] || null : null, areas };
@@ -74,6 +74,9 @@ export function acessoDe(u) {
   if (u && u.acesso && typeof u.acesso === 'object') return { acesso: { ...u.acesso }, escopos: Array.isArray(u.escopos) ? [...u.escopos] : [], fichas: (Array.isArray(u.modulos) && u.modulos.includes('gestao')) || u.acesso.administracao === 'admin', convertido: true };
   return { acesso: {}, escopos: [], fichas: false, convertido: false };
 }
+// Executante (30/12/2026): o liderado que só manda as fotos das atividades (telas/exec-fotos.js). Não tem outro módulo;
+// a abertura do sistema lê quase nada (data.js › startData).
+export const soExecutante = u => !!u && !!u.acesso && u.acesso.operacao === 'executante';
 // ---- Perfil por módulo (o que as telas usam) ----
 // Guardado por cadastro (o objeto do usuário) enquanto acesso, escopos, papel e modulos não mudam: as telas
 // perguntam o perfil muitas vezes a cada desenho.

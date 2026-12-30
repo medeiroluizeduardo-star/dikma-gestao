@@ -547,7 +547,7 @@ export function folhaPlanejamento() {
 // Ao salvar grava o modelo novo (acesso, escopos) E os campos antigos tirados dele (papel, modulos, áreas), que são o
 // que as telas e as regras ainda usam (gravação dupla; ver legadoDoAcesso em acessos.js).
 // Áreas em botões de marcar, um grupo por conjunto (Pátio, Bateria): o líder marca 1, o supervisor quantas precisar.
-const areaChips = (px, marcadas) => `<div class="sel uareas" role="group" aria-label="Áreas"><span>Áreas <small class="muted">(líder: 1 · supervisor: quantas precisar)</small></span>${Object.values(SETS).map(st => `<div class="uagrupo"><small class="muted">${st.curto}</small><div class="mchips">${(st.areas.length ? st.areas : st.gerais).map(a => `<label class="mchip"><input type="checkbox" name="${px}Areas" value="${a}" data-acf="${px}" ${marcadas.includes(a) ? 'checked' : ''}><span>${AREA_S[a]}</span></label>`).join('')}</div></div>`).join('')}</div>`;
+const areaChips = (px, marcadas) => `<div class="sel uareas" role="group" aria-label="Áreas"><span>Áreas <small class="muted">(líder e executante: 1 · supervisor: quantas precisar)</small></span>${Object.values(SETS).map(st => `<div class="uagrupo"><small class="muted">${st.curto}</small><div class="mchips">${(st.areas.length ? st.areas : st.gerais).map(a => `<label class="mchip"><input type="checkbox" name="${px}Areas" value="${a}" data-acf="${px}" ${marcadas.includes(a) ? 'checked' : ''}><span>${AREA_S[a]}</span></label>`).join('')}</div></div>`).join('')}</div>`;
 // px = prefixo dos ids (nu = novo usuário, ea = editar acesso), para os dois formulários não repetirem ids.
 export function formAcesso(px, st) {
   const a = st.acesso || {}; const esc_ = new Set(st.escopos || []);
@@ -579,9 +579,10 @@ export function validarAcesso(st, uid) {
   if (!Object.keys(a).length) throw new Error('Escolha o perfil em pelo menos um módulo.');
   if (a.operacao && !st.escopos.length) throw new Error('A Operação precisa de pelo menos um escopo: Pátio, Bateria ou Equipamentos.');
   if (a.indicadores && !st.escopos.length) throw new Error('Os Indicadores precisam de pelo menos um escopo: Pátio, Bateria, Sinter ou Equipamentos.');
+  if (a.operacao === 'executante' && Object.keys(a).some(k => k !== 'operacao')) throw new Error('O Executante só manda fotos: tire os outros módulos desta pessoa.');
   const v = legadoDoAcesso(a, st.escopos, st);
   const ativ = v.modulos.includes('operacao') || v.modulos.includes('bateria') || v.modulos.includes('sinter');
-  if (ativ && [a.operacao, a.gestao].some(p => ['lider', 'supervisor'].includes(p)) && !v.area) throw new Error('Escolha a área do líder ou supervisor.');
+  if (ativ && [a.operacao, a.gestao].some(p => ['lider', 'supervisor', 'executante'].includes(p)) && !v.area) throw new Error('Escolha a área do líder, supervisor ou executante.');
   if (v.area && v.areas.length < areasDoCadastro(st, true).length) throw new Error('O líder fica com uma área só. Para mais de uma área, escolha Supervisor na Operação ou na Gestão.');
   for (const [i, ar] of v.areas.entries()) { const k = setDaArea(ar); if ((ativ || i > 0) && k && !st.escopos.includes(k)) throw new Error(`A área ${AREA_S[ar]} é do escopo ${SETS[k].curto}. Marque esse escopo.`); }
   if (uid && uid === ME.uid) {
@@ -600,7 +601,7 @@ function selosDe(u) {
   const tags = u.papel === 'bloqueado' ? '<span class="pill bad">Bloqueado</span>' : '';
   return `<div class="selos">${tags}${selos.join('') || '<span class="muted small">Sem acesso</span>'}${esc_}</div>`;
 }
-const areaTxt = u => { const ps = ['operacao', 'gestao'].map(m => perfilDe(u, m)).filter(Boolean); const l = ps.some(p => ['lider', 'supervisor'].includes(p)) ? areasDoCadastro(u, ps.includes('supervisor')).map(a => AREA_S[a] || a) : []; return l.length ? l.join(' · ') : ps.some(p => ['admin', 'gestor', 'coordenador', 'tecnico', 'leitor', 'administrativo'].includes(p)) ? '<span class="muted small">Todas</span>' : '<span class="muted">—</span>'; };
+const areaTxt = u => { const ps = ['operacao', 'gestao'].map(m => perfilDe(u, m)).filter(Boolean); const l = ps.some(p => ['lider', 'supervisor', 'executante'].includes(p)) ? areasDoCadastro(u, ps.includes('supervisor')).map(a => AREA_S[a] || a) : []; return l.length ? l.join(' · ') : ps.some(p => ['admin', 'gestor', 'coordenador', 'tecnico', 'leitor', 'administrativo'].includes(p)) ? '<span class="muted small">Todas</span>' : '<span class="muted">—</span>'; };
 export function vUsuarios() {
   const us = DB.cache.usuarios.slice().sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
   const ativos = us.filter(u => u.papel !== 'bloqueado').length;

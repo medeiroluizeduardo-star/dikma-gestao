@@ -122,6 +122,7 @@ async function fresh() {
     { uid: 'admv', nome: 'Assistente Administrativo', login: 'administrativo', senha: '123456', papel: 'administrativo', area: null, modulos: ['operacao', 'gestao', 'frequencia'], ...ac({ operacao: 'leitor', gestao: 'administrativo', rh: 'administrativo' }, ['patio']) },
     ...usuariosSeguranca(), ...usuariosMistos(),
     { uid: 'novo', nome: 'Novo usuário', login: 'novo', senha: '123456', papel: 'leitor', area: null, modulos: ['operacao'], trocarSenha: true, ...ac({ operacao: 'leitor', gestao: 'leitor' }, ['patio']) },
+    { uid: 'exec', nome: 'Executante (demonstração)', login: 'executante', senha: '123456', papel: 'leitor', area: 'RECEBIMENTO', modulos: ['operacao'], ...ac({ operacao: 'executante' }, ['patio']) },
     { uid: 'preuso', nome: 'Pré-uso Pátio (celular de campo)', login: 'preuso', senha: '123456', papel: 'leitor', area: null, modulos: ['equipamentos'], ...ac({ operacao: 'preuso' }, ['equipamentos']) },
     { uid: 'bloq', nome: 'Usuário bloqueado', login: 'bloqueado', senha: '123456', papel: 'bloqueado', area: null, ...ac({}, []) }];
 }
@@ -839,6 +840,9 @@ export async function apagarFotosML(docId, area, key, fotos, apagarReg = false) 
 export async function listarFotosOM(conj, omId) { return EV.filter(e => e.pid === 'OM-' + omId && (!e.lixeiraEm || e.removidaEm)).map(leve).sort((a, b) => a.at - b.at); }
 export async function salvarFotosOM(conj, fotos) { await pausa(); for (const f of fotos) EV.push({ ...f.meta, id: 'ev' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), por: me.uid, porNome: me.nome, at: new Date(), dados: f.dados }); changed(); }
 export async function apagarFotoOM(conj, f) { await pausa(); const i = EV.findIndex(x => x.id === f.id); if (i >= 0) EV.splice(i, 1); changed(); }
+// Executante (telas/exec-fotos.js): a semana e o plano da área e as fotos que ele mandou no dia.
+export async function execDia(conj, area, ini) { const st = S[conj]; const w = st && st.semanas[area + '|' + ini]; return { sem: w ? { ...w, d: [...w.d], ft: { ...(w.ft || {}) } } : null, plano: (st && st.plano[area]) || [] }; }
+export async function execMinhasFotos(conj, dia) { return EV.filter(e => e.por === me.uid && e.dia === dia).map(e => ({ ...e })); }
 export async function apagarFotoAtividade(f) {
   await pausa(); const i = EV.findIndex(x => x.id === f.id); if (i < 0) throw new Error('Foto não encontrada');
   const e = EV[i]; EV.splice(i, 1);

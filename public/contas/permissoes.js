@@ -41,6 +41,8 @@ export function doPerfil(mod, papel, v, cfg) {
   if (papel === 'admin') return true;
   // Celular de campo do pré-uso (16/12/2026): só a tela do checklist, nada mais (nem por configuração).
   if (papel === 'preuso') return v.id === 'epreuso';
+  // Executante (30/12/2026): só a tela leve das fotos da rota (telas/exec-fotos.js), nada mais.
+  if (papel === 'executante') return v.id === 'efotos';
   if (v.livre) return !!papel;
   if (!papel || !configuravel(mod, papel, v)) return false;
   const c = valorCfg(cfg, mod, papel, v.id);
@@ -52,6 +54,7 @@ export function podeVer(u, v, cfg, mod) {
   const m = modDaAba(v, mod); const papel = perfilDe(u, m);
   if (papel === 'admin') return true;
   if (papel === 'preuso') return v.id === 'epreuso';
+  if (papel === 'executante') return v.id === 'efotos';
   if (v.livre) return !!papel;
   if (!papel || !configuravel(m, papel, v)) return false;
   const ex = u.abas && u.abas[v.id];

@@ -170,3 +170,15 @@ export async function apagarDefinitivo(conj, ids) {
 }
 // Configuração das fotos (só o administrador).
 export const salvarCfgFotos = c => I.track(setDoc(doc(I.db, 'config', 'fotos'), { obrig: c.obrig, min: c.min, max: c.max, maxQZ: c.maxQZ, maxOM: c.maxOM, situacoes: c.situacoes, desde: c.desde, atualizadoEm: serverTimestamp(), por: I.me.nome || I.me.login || '' }));
+// ---------- Executante (telas/exec-fotos.js): tela leve só de fotos ----------
+// Lê só a semana e o plano da área (2 leituras) e as fotos que a própria pessoa mandou no dia. As regras do banco
+// (execDa) deixam o Executante ler e gravar só isso.
+export async function execDia(conj, area, ini) {
+  const [w, p] = await Promise.all([I.getDoc(doc(I.db, I.C('semanas', conj), area + '|' + ini)), I.getDoc(doc(I.db, I.C('plano', conj), area))]);
+  return { sem: w.exists() ? I.toLocal(w.id, w.data()) : null, plano: p.exists() ? (p.data().itens || []) : [] };
+}
+// A consulta leva a área: as regras só liberam a lista com a área do Executante (firestore.rules › execFoto).
+export async function execMinhasFotos(conj, dia, area = I.me.area) {
+  const qs = await I.getDocs(query(collection(I.db, I.C('evidencias', conj)), where('area', '==', area), where('por', '==', I.me.uid), where('dia', '==', dia)));
+  return qs.docs.map(comoFoto).filter(f => !f.lixeiraEm).sort((x, y) => x.at - y.at);
+}
