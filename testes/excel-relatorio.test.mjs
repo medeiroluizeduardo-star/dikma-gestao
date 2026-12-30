@@ -27,9 +27,14 @@ test('abas, gráficos e referências', () => {
   assert.match(f['xl/charts/chart1.xml'], /A &amp; B/);
   assert.match(f['[Content_Types].xml'], /chart2\.xml/);
   // lista com filtro e cabeçalho congelado; porcentagem guardada como fração
-  assert.match(f['xl/worksheets/sheet3.xml'], /<autoFilter ref="A\d+:B\d+"\/>/);
-  assert.match(f['xl/worksheets/sheet3.xml'], /state="frozen"/);
-  assert.match(f['xl/worksheets/sheet2.xml'], /<v>0\.8<\/v>/);
+  assert.match(f['xl/worksheets/sheet4.xml'], /<autoFilter ref="A\d+:B\d+"\/>/);
+  assert.match(f['xl/worksheets/sheet4.xml'], /state="frozen"/);
+  assert.match(f['xl/worksheets/sheet3.xml'], /<v>0\.8<\/v>/);
+  // Identidade nova: página Como ler (2ª aba) com link para cada aba, cor nas abas, barras nas colunas de %
+  assert.match(f['xl/workbook.xml'], /name="Painel"[^>]*\/><sheet name="Como ler"/);
+  assert.match(f['xl/worksheets/sheet2.xml'], /<hyperlink ref="B\d+" location="'Lançamentos'!A1" display="Lançamentos"\/>/);
+  assert.match(f['xl/worksheets/sheet1.xml'], /<tabColor rgb="FFF05A26"\/>/);
+  assert.match(f['xl/worksheets/sheet3.xml'], /<conditionalFormatting sqref="D\d+:D\d+"><cfRule type="dataBar"/);
   assert.match(f['xl/worksheets/sheet1.xml'], /<drawing r:id="rId1"\/>/);
 });
 
@@ -39,8 +44,8 @@ test('lista com filtro embaixo de outras tabelas na mesma aba (OMs do mês: por 
     { id: 'lista', titulo: 'OMs do mês', aba: 'OMs do mês', lista: true, filtro: true, cols: [{ t: 'Dia' }, { t: 'Semana' }, { t: 'Mês' }], linhas: [['seg 10/11/2026', '09/11 a 15/11/2026', 'Novembro/2026']] }
   ] };
   const f = arquivosXlsx(r2);
-  assert.match(f['xl/worksheets/sheet2.xml'], /<autoFilter ref="A\d+:C\d+"\/>/);
-  assert.ok(!f['xl/worksheets/sheet2.xml'].includes('state="frozen"'));
+  assert.match(f['xl/worksheets/sheet3.xml'], /<autoFilter ref="A\d+:C\d+"\/>/);
+  assert.ok(!f['xl/worksheets/sheet3.xml'].includes('state="frozen"'));
   assert.match(f['xl/workbook.xml'], /_FilterDatabase/);
 });
 
@@ -76,8 +81,8 @@ test('listas do Exportar no modelo dos relatórios', () => {
   assert.match(f['xl/workbook.xml'], /<sheet name="Painel" sheetId="1"/);
   assert.match(f['xl/workbook.xml'], /name="Ocorrências"/);
   assert.match(f['xl/worksheets/sheet1.xml'], /tabSelected="1"/);
-  assert.match(f['xl/worksheets/sheet2.xml'], /<autoFilter ref="A5:E7"\/>/);
-  assert.match(f['xl/worksheets/sheet2.xml'], /<v>1.5<\/v>/);
+  assert.match(f['xl/worksheets/sheet3.xml'], /<autoFilter ref="A5:E7"\/>/);
+  assert.match(f['xl/worksheets/sheet3.xml'], /<v>1.5<\/v>/);
   const sem = arquivosXlsx(relDeListas('ocorrencias', [{ nome: 'Ocorrências', linhas: [['Data', 'Pessoa', 'Horas'], ['01/11/2026', 'A', 1.5]] }], new Date(), { painel: false }));
   assert.doesNotMatch(sem['xl/workbook.xml'], /name="Painel"/);
   assert.match(sem['xl/worksheets/sheet1.xml'], /<autoFilter ref="A5:C6"\/>/);

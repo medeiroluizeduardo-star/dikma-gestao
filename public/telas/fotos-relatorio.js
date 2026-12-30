@@ -18,6 +18,12 @@ const sufTipo = t => (t === 'qz' ? '-queda-zero' : t === 'om' ? '-oms' : t === '
 // rota: '' (todas), um nome ou a lista das rotas marcadas
 const sufFiltro = (area, rota) => { const rs = FA.listaRotas(rota); return [area, rs.length > 1 ? `${rs.length} rotas` : rs[0]].filter(Boolean).map(x => '-' + FA.limparNome(x, 30).replace(/ /g, '-').toLowerCase()).join(''); };
 
+// Modelo do PowerPoint: o atual (um registro por página, telas/fotos-pptx-limpeza.js) ou o álbum (dois por página,
+// telas/fotos-pptx-album.js, alternativa de 30/12/2026). Os dois recebem as mesmas opções.
+const gerador = async (o, mod) => (o.modelo === 'album' ? (await import('./fotos-pptx-album.js')).gerarPptxAlbum : mod.gerarPptxLimpeza);
+export const MODELOS_REL = [['atual', 'Atual: um registro por página'], ['album', 'Novo: álbum com dois registros por página']];
+const sufModelo = o => (o.modelo === 'album' ? '-album' : '');
+
 // Monta e baixa o .pptx. o = { k, de, ate, tipo, area, rota, fotos (do período, já lidas), fora (Set), dest (Set),
 //   obs, responsavel, semanas (opcional, já lidas), progresso(feito, total, texto) }. Devolve { nome, blob, lim }.
 export async function gerarArquivo(o) {
@@ -39,9 +45,9 @@ export async function gerarOM(o) {
   prog(0, 0, 'Carregando a biblioteca do PowerPoint…');
   const [img] = await Promise.all([base.imagensModelo(), base.carregarBiblioteca()]);
   const lim = FA.limitarFotos(regs, FA.MAX_FOTOS_PPTX);
-  const blob = await mod.gerarPptxLimpeza({ modo: 'om', grupos: lim.grupos, fora: lim.fora, capa: FA.destaques(lim.grupos, o.dest, 3).map(x => x.f), nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: '', de, ate,
+  const blob = await (await gerador(o, mod))({ modo: 'om', grupos: lim.grupos, fora: lim.fora, capa: FA.destaques(lim.grupos, o.dest, 3).map(x => x.f), nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: '', de, ate,
     responsavel: String(o.responsavel || '').trim(), geradoEm: new Date(), img, carregarFoto: f => DB.abrirEvidencia(f.id, k), progresso: prog });
-  const nome = `relatorio-fotos${sufTipo('om')}-${k}-${de}_a_${ate}${sufFiltro(area, '')}.pptx`;
+  const nome = `relatorio-fotos${sufTipo('om')}-${k}-${de}_a_${ate}${sufFiltro(area, '')}${sufModelo(o)}.pptx`;
   base.baixarBlob(blob, nome);
   DB.log(`Relatório fotográfico das OMs ${SETS[k].curto} ${FA.dBR(de)} a ${FA.dBR(ate)}${area ? ' · ' + nomeArea(area) : ''} (${regs.length} OMs, ${lim.total - lim.fora} fotos)`, isAdmin() ? 'administracao' : 'operacao');
   return { nome, blob, lim };
@@ -63,9 +69,9 @@ async function gerarLimpeza(o) {
   prog(0, 0, 'Carregando a biblioteca do PowerPoint…');
   const [img] = await Promise.all([base.imagensModelo(), base.carregarBiblioteca()]);
   const lim = FA.limitarFotos(regs, FA.MAX_FOTOS_PPTX);
-  const blob = await mod.gerarPptxLimpeza({ grupos: lim.grupos, fora: lim.fora, capa: FA.destaques(lim.grupos, o.dest, 3).map(x => x.f), nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: FA.rotasTxt(rota), de, ate,
+  const blob = await (await gerador(o, mod))({ grupos: lim.grupos, fora: lim.fora, capa: FA.destaques(lim.grupos, o.dest, 3).map(x => x.f), nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: FA.rotasTxt(rota), de, ate,
     responsavel: String(o.responsavel || '').trim(), geradoEm: new Date(), img, carregarFoto: f => DB.abrirEvidencia(f.id, k), progresso: prog });
-  const nome = `relatorio-fotos-${k}-${de}_a_${ate}${sufFiltro(area, rota)}.pptx`;
+  const nome = `relatorio-fotos-${k}-${de}_a_${ate}${sufFiltro(area, rota)}${sufModelo(o)}.pptx`;
   base.baixarBlob(blob, nome);
   const filtro = [area ? nomeArea(area) : '', FA.rotasTxt(rota)].filter(Boolean).join(' · ');
   DB.log(`Relatório fotográfico ${SETS[k].curto} ${FA.dBR(de)} a ${FA.dBR(ate)}${filtro ? ' · ' + filtro : ''} (${lim.total - lim.fora} fotos de atividades feitas)`, isAdmin() ? 'administracao' : 'operacao');
@@ -84,9 +90,9 @@ export async function gerarMelhorias(o) {
   prog(0, 0, 'Carregando a biblioteca do PowerPoint…');
   const [img] = await Promise.all([base.imagensModelo(), base.carregarBiblioteca()]);
   const lim = FA.limitarFotos(regs, FA.MAX_FOTOS_PPTX);
-  const blob = await mod.gerarPptxLimpeza({ modo: 'melhorias', grupos: lim.grupos, fora: lim.fora, capa: FA.destaques(lim.grupos, o.dest, 3).map(x => x.f), nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: '', de, ate,
+  const blob = await (await gerador(o, mod))({ modo: 'melhorias', grupos: lim.grupos, fora: lim.fora, capa: FA.destaques(lim.grupos, o.dest, 3).map(x => x.f), nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: '', de, ate,
     responsavel: String(o.responsavel || '').trim(), geradoEm: new Date(), img, carregarFoto: f => DB.abrirEvidencia(f.id, k), progresso: prog });
-  const nome = `relatorio-fotos-melhorias-${k}-${de}_a_${ate}${sufFiltro(area, '')}.pptx`;
+  const nome = `relatorio-fotos-melhorias-${k}-${de}_a_${ate}${sufFiltro(area, '')}${sufModelo(o)}.pptx`;
   base.baixarBlob(blob, nome);
   DB.log(`Relatório fotográfico de melhorias ${SETS[k].curto} ${FA.dBR(de)} a ${FA.dBR(ate)}${area ? ' · ' + nomeArea(area) : ''} (${regs.length} melhorias, ${lim.total - lim.fora} fotos)`, isAdmin() ? 'administracao' : 'operacao');
   return { nome, blob, lim };
@@ -106,9 +112,9 @@ export async function gerarQZ(o) {
   const lim = FA.limitarFotos(regs, FA.MAX_FOTOS_PPTX);
   // capa: as fotos das Quedas da semana primeiro (a última foto, o "depois"), depois as estrelas marcadas na lista
   const capa = [...lim.grupos.filter(g => g.semana).map(g => g.fotos[g.fotos.length - 1]), ...FA.destaques(lim.grupos, o.dest, 3).map(x => x.f)].filter((f, i, l) => f && l.indexOf(f) === i).slice(0, 3);
-  const blob = await mod.gerarPptxLimpeza({ modo: 'qz', grupos: lim.grupos, fora: lim.fora, capa, nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: FA.rotasTxt(rota), de, ate,
+  const blob = await (await gerador(o, mod))({ modo: 'qz', grupos: lim.grupos, fora: lim.fora, capa, nomeConj: SETS[k].nome, local: SETS[k].local, area: area ? nomeArea(area) : '', rota: FA.rotasTxt(rota), de, ate,
     responsavel: String(o.responsavel || '').trim(), geradoEm: new Date(), img, carregarFoto: f => DB.abrirEvidencia(f.id, k), progresso: prog });
-  const nome = `relatorio-fotos-queda-zero-${k}-${de}_a_${ate}${sufFiltro(area, rota)}.pptx`;
+  const nome = `relatorio-fotos-queda-zero-${k}-${de}_a_${ate}${sufFiltro(area, rota)}${sufModelo(o)}.pptx`;
   base.baixarBlob(blob, nome);
   const filtro = [area ? nomeArea(area) : '', FA.rotasTxt(rota)].filter(Boolean).join(' · ');
   DB.log(`Relatório fotográfico da queda zero ${SETS[k].curto} ${FA.dBR(de)} a ${FA.dBR(ate)}${filtro ? ' · ' + filtro : ''} (${regs.length} quedas, ${lim.total - lim.fora} fotos)`, isAdmin() ? 'administracao' : 'operacao');
@@ -148,6 +154,7 @@ export function abrirRelatorioArea(opc = {}) {
   const areaOpts = [...(areas.length > 1 && areas.length === SETS[k].areas.length ? [['', 'Todas as áreas']] : []), ...areas.map(a => [a, nomeArea(a)])];
   formSheet('Relatório fotográfico', `${esc(SETS[k].nome)} · PowerPoint no modelo da Dikma. Não muda nada no banco.`, `
     <label class="sel"><span>Relatório de</span><select class="in" id="rfTipo">${opts(Object.entries(FA.TIPOS_REL), u.tipo)}</select></label>
+    <label class="sel"><span>Modelo</span><select class="in" id="rfModelo">${opts(MODELOS_REL, u.modelo || 'atual')}</select></label>
     <label class="sel"><span>Período</span><select class="in" id="rfPer">${opts([['sem', `Esta semana (${FA.ddmm(sem.de)} a ${FA.ddmm(sem.ate)})`], ['ant', `Semana passada (${FA.ddmm(ant.de)} a ${FA.ddmm(ant.ate)})`]], u.per)}</select></label>
     <label class="sel"><span>Área</span><select class="in" id="rfArea">${opts(areaOpts, u.area)}</select></label>
     <div class="sel" role="group" aria-labelledby="rfRotasT"><span id="rfRotasT">Rotas (marque uma ou várias; nenhuma = todas)</span><div class="mchips" id="rfRotas">${chipsRotas(k, u.area, u.rotas)}</div></div>
@@ -156,7 +163,7 @@ export function abrirRelatorioArea(opc = {}) {
     <label class="sel"><span>Responsável na capa</span><input class="in" id="rfResp" maxlength="60" value="${esc(u.resp)}"></label>
     <p class="small muted m0" id="rfMsg" role="status"></p>`, 'Gerar relatório (.pptx)', async () => {
     if (!navigator.onLine && !DEMO) throw new Error('Sem sinal: o relatório precisa ler as fotos do servidor.');
-    const esc2 = { per: $('rfPer').value, area: $('rfArea').value, rotas: [...document.querySelectorAll('#rfRotas input:checked')].map(x => x.value), tipo: $('rfTipo').value, resp: $('rfResp').value, obs: $('rfObs').value };
+    const esc2 = { per: $('rfPer').value, area: $('rfArea').value, rotas: [...document.querySelectorAll('#rfRotas input:checked')].map(x => x.value), tipo: $('rfTipo').value, resp: $('rfResp').value, obs: $('rfObs').value, modelo: $('rfModelo').value };
     if (esc2.area && !areas.includes(esc2.area)) throw new Error('Área fora do seu acesso.');
     if (!esc2.area && areaOpts[0][0] !== '') throw new Error('Escolha a área.');
     ultimo = esc2;
@@ -165,7 +172,7 @@ export function abrirRelatorioArea(opc = {}) {
     progresso(0, 0, 'Lendo as fotos do período…');
     const fotos = (await DB.listarEvidenciasPeriodo(k, p.de, p.ate)).filter(f => (!esc2.area || f.area === esc2.area) && (!esc2.rotas.length || esc2.rotas.includes(f.rota || '')));
     if (!FA.doTipo(fotos, esc2.tipo).length) throw new Error('Nenhuma foto desse tipo no período e na área escolhidos.');
-    const r = await gerarArquivo({ k, de: p.de, ate: p.ate, tipo: esc2.tipo, area: esc2.area, rota: esc2.rotas, fotos, obs: esc2.obs, responsavel: esc2.resp, progresso });
+    const r = await gerarArquivo({ k, de: p.de, ate: p.ate, tipo: esc2.tipo, area: esc2.area, rota: esc2.rotas, fotos, obs: esc2.obs, responsavel: esc2.resp, modelo: esc2.modelo, progresso });
     toast(`Relatório baixado: ${r.lim.total - r.lim.fora} fotos${r.lim.fora ? ` (${r.lim.fora} de fora pelo limite; marque menos rotas)` : ''}`);
   });
   // Atividades: só as fotos (sem observações); Queda zero e OMs: com o campo de observações
