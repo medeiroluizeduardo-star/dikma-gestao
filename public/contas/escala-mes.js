@@ -232,3 +232,23 @@ export function emprestimos(docsPorConj) {
 }
 // Em que conjunto a pessoa conta no dia (Medição): o do empréstimo aprovado, senão o de origem.
 export const conjDoDia = (lista, k0, id, dt) => { const e = (lista || []).find(x => x.k0 === k0 && x.id === id && x.ini <= dt && dt <= x.fim); return e ? e.k : k0; };
+
+// Rota de antes nos dias anteriores ao período (30/12/2026, pedido do Eduardo): depois que o RH faz o ajuste da Escala do
+// mês, o cadastro passa a ter a rota nova; nos dias ANTES do início do período a pessoa continua aparecendo na rota de
+// antes (guardada em antes{} quando a escala foi enviada). Só escalas aprovadas. Volta de trás para frente: da escala
+// mais nova para a mais antiga com início depois do dia, desfazendo cada troca (ex.: A→B em jan e B→C em fev).
+// docs = documentos escmes do conjunto; dt = dia (AAAA-MM-DD); cs = cadastro. Devolve Map(id → rota naquele dia), só de
+// quem muda; sem troca feita no cadastro (rota diferente da planejada) nada muda.
+export function rotasAntesDoPeriodo(docs, dt, cs) {
+  const ds = (docs || []).filter(d => aprovada(d) && d.ini && d.ini > dt && d.rotas && d.antes).sort((a, b) => (a.ini < b.ini ? 1 : a.ini > b.ini ? -1 : 0));
+  const out = new Map(); if (!ds.length) return out;
+  for (const c of cs || []) {
+    let r = c.rota || '';
+    for (const d of ds) {
+      const pl = (d.rotas[c.area] || {})[c.id], an = (d.antes[c.area] || {})[c.id];
+      if (pl != null && an != null && pl === r && an !== pl) r = an;
+    }
+    if (r !== (c.rota || '')) out.set(c.id, r);
+  }
+  return out;
+}

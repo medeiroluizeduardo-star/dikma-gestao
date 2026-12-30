@@ -162,6 +162,23 @@ test('hora extra feita em outro conjunto conta no destino (origem → destino, s
   assert.equal(bat.diurnas.s, 3); // 2 h de A + 1 h de B (da própria Bateria)
   assert.equal(pat.diurnas.s + bat.diurnas.s, 3); // total do mês igual, só mudou de conjunto
   assert.deepEqual(bat.transf, [{ nome: 'A', mat: '77', dt: '2026-12-05', h: 2, de: 'patio', para: 'bateria' }]);
+  // quem fez a hora extra no dia, por função (aparece ao tocar no número)
+  assert.deepEqual(bat.diurnas.linhas.find(l => l.id === 'execA').quem['2026-12-05'].map(q => [q.nome, q.h]), [['A', 2], ['B', 1]]);
+});
+
+test('hora extra: na medição só a pedido da ArcelorMittal (30/12/2026); Dikma e sem pedido ficam fora', () => {
+  const dias = ['2026-12-05'];
+  const med = { '2026-12-05': new Map([['1', { cod: 'P', he: 120 }], ['2', { cod: 'P', he: 60 }], ['3', { cod: 'P', he: 30 }]]) };
+  const pessoas = [{ id: 'a', nome: 'A', mat: '1', cargo: 'Auxiliar' }, { id: 'b', nome: 'B', mat: '2', cargo: 'Auxiliar' }, { id: 'c', nome: 'C', mat: '3', cargo: 'Auxiliar' }];
+  const ped = { a: 'ARCELOR', b: 'DIKMA' };
+  const h = gradeHE({ cfgConj: {}, pessoas, med, dias, turnoDe: () => false, pedido: p => ped[p.id] });
+  assert.equal(h.diurnas.s, 2);
+  assert.deepEqual(h.fora.map(f => [f.nome, f.h, f.ped]), [['B', 1, 'DIKMA'], ['C', 0.5, '']]);
+  const todos = gradeHE({ cfgConj: {}, pessoas, med, dias, turnoDe: () => false });
+  assert.equal(todos.diurnas.s, 3.5); // sem a regra (mês fechado antes), conta tudo do ponto
+  const lanc = [{ eq: 'MP01', data: '2026-12-05', he: 2, status: 'HORA EXTRA', heOrigem: 'ARCELOR' }, { eq: 'MP01', data: '2026-12-05', he: 3, status: 'HORA EXTRA', heOrigem: 'DIKMA' }];
+  const q = gradeHEEquip({ frota: [{ id: 'MP01', tipo: 'Mini Pá' }], lanc, dias, soArcelor: true });
+  assert.equal(q.diurnas[0].tot, 2); assert.equal(q.fora.length, 1);
 });
 
 test('porArea: pessoa-dia, HE pela área onde foi feita e equipamento pela área do lançamento', async () => {
