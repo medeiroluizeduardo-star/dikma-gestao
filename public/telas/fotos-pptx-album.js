@@ -12,7 +12,9 @@ import { carregarBiblioteca } from './fotos-pptx.js';
 const COR = { navy: '272662', laranja: 'F15A24', creme: 'F7ECDA', cremeClaro: 'FBF6EE', tinta: '16172E', cinza: '666880', linha: 'E4D9C6', branco: 'FFFFFF', verde: '1E8A4C', fundo: 'F5F6FA' };
 const FONTE = 'Red Hat Display', FONTE_FORTE = 'Red Hat Display Heavy';
 const W = 13.333, H = 7.5;
-const FOTOS_REG = 3; // até 3 fotos por registro na página; mais que isso continua no registro seguinte
+// O espaço de cada registro segue quantas fotos (validadas) ele tem: até 3 fotos = meia página (dois registros por
+// página, fotos lado a lado); 4 a 8 = página inteira, fotos em grade; mais de 8 continua na página seguinte.
+const MEIA_ATE = 3, INTEIRA_ATE = 8;
 const DIAS_C = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const COR_MARCA = { Antes: COR.laranja, Durante: COR.navy, Depois: COR.verde };
 const corta = (s, n) => { const t = String(s || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
@@ -22,14 +24,31 @@ const nomeProprio = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (m
 const nomeArea = a => AREA_S[a] || nomeProprio(a);
 const hora = v => { const t = FA.ms(v); if (!t) return ''; const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-// Páginas do álbum: os registros (partidos em pedaços de até FOTOS_REG fotos) de dois em dois, sem misturar seções.
-export function paginasAlbum(secoes, n = FOTOS_REG) {
+// Páginas do álbum, na ordem dos registros e sem misturar seções: registros de até MEIA_ATE fotos vão de dois em dois;
+// os maiores ganham a página inteira (partidos de INTEIRA_ATE em INTEIRA_ATE fotos).
+export function paginasAlbum(secoes) {
   const out = [];
   secoes.forEach((rt, is) => {
-    const regs = FA.paginasRegistros(rt.grupos, n);
-    for (let i = 0; i < regs.length; i += 2) out.push({ secao: is, regs: regs.slice(i, i + 2) });
+    let meia = null;
+    for (const g of rt.grupos) {
+      const n = g.fotos.length;
+      if (n <= MEIA_ATE) {
+        const reg = { g, fotos: g.fotos, parte: null };
+        if (meia) { meia.regs.push(reg); meia = null; } else { meia = { secao: is, regs: [reg] }; out.push(meia); }
+        continue;
+      }
+      meia = null;
+      const partes = Math.ceil(n / INTEIRA_ATE), por = Math.ceil(n / partes); // 11 fotos = 6 + 5, não 8 + 3
+      for (let i = 0; i < partes; i++) out.push({ secao: is, inteira: true, regs: [{ g, fotos: g.fotos.slice(i * por, (i + 1) * por), parte: partes > 1 ? [i + 1, partes] : null }] });
+    }
   });
   return out;
+}
+// Grade das fotos na caixa: lado a lado (meia página) ou 2 × 2, 3 × 2 e 4 × 2 (página inteira).
+export function gradeAlbum(n, cx, inteira, gap = 0.12) {
+  const cols = !inteira ? Math.max(1, n) : n <= 4 ? 2 : n <= 6 ? 3 : 4; const rows = !inteira ? 1 : Math.ceil(n / cols);
+  const w = (cx.w - gap * (cols - 1)) / cols, h = (cx.h - gap * (rows - 1)) / rows;
+  return Array.from({ length: n }, (_, i) => ({ x: cx.x + (i % cols) * (w + gap), y: cx.y + Math.floor(i / cols) * (h + gap), w, h }));
 }
 
 // o: as mesmas opções de gerarPptxLimpeza (grupos, capa, nomeConj, local, area, rota, de, ate, responsavel, img,
@@ -82,7 +101,7 @@ export async function gerarPptxAlbum(o) {
     txt(s, assunto, 0.6, 2.1, 4.7, 0.9, { fontFace: FONTE_FORTE, fontSize: 36, bold: true, color: COR.branco, fit: 'shrink' });
     txt(s, [o.local || o.nomeConj, o.area, o.rota].filter(Boolean).join(' · '), 0.6, 3.0, 4.7, 0.45, { fontSize: 15, color: COR.creme, fit: 'shrink' });
     txt(s, FA.periodoExtenso(o.de, o.ate), 0.6, 3.5, 4.7, 0.4, { fontSize: 15, bold: true, color: COR.laranja, fit: 'shrink' });
-    const tres = [[nTxt(nFotos), nFotos === 1 ? 'foto' : 'fotos'], [nTxt(grupos.length), grupos.length === 1 ? 'registro' : 'registros'], [nTxt(nLocais), nLocais === 1 ? 'local' : 'locais']];
+    const tres = [[nTxt(nFotos), PA ? (nFotos === 1 ? 'foto' : 'fotos') : (nFotos === 1 ? 'foto validada' : 'fotos validadas')], [nTxt(grupos.length), grupos.length === 1 ? 'registro' : 'registros'], [nTxt(nLocais), nLocais === 1 ? 'local' : 'locais']];
     tres.forEach(([v, t], j) => {
       ret(s, 0.6 + j * 1.6, 4.25, 1.45, 1.15, '33326F', 0.06);
       txt(s, v, 0.6 + j * 1.6, 4.32, 1.45, 0.65, { fontFace: FONTE_FORTE, fontSize: 26, bold: true, color: j === 0 ? COR.laranja : COR.branco, align: 'center' });
@@ -107,7 +126,7 @@ export async function gerarPptxAlbum(o) {
     const s = pptx.addSlide(); s.background = { color: COR.branco };
     topo(s, 'Como ler este relatório', FA.periodoExtenso(o.de, o.ate));
     const passos = [
-      ['1', 'Cada página traz dois registros.', 'Um registro é o que foi feito num local, num dia, com as fotos.'],
+      ['1', 'O espaço segue as fotos.', `Até ${MEIA_ATE} fotos: dois registros por página. Com mais fotos${PA ? '' : ' validadas'}, o registro ganha a página inteira.`],
       ['2', 'À esquerda, os dados.', 'Data, local, o que foi feito e quem registrou.'],
       ['3', 'À direita, as fotos.', 'Etiqueta laranja = antes · verde = depois, com a hora da foto.'],
       ['4', 'No fim, o resumo e as assinaturas.', 'Quadro por seção e espaço para Dikma e cliente assinarem.']];
@@ -132,7 +151,7 @@ export async function gerarPptxAlbum(o) {
     const rt = secoes[pg.secao]; const s = pptx.addSlide(); s.background = { color: COR.branco };
     topo(s, nomeSecao(rt), `Seção ${pg.secao + 1} de ${secoes.length}`);
     for (let j = 0; j < pg.regs.length; j++) {
-      const { g, fotos, parte } = pg.regs[j]; const y = 0.85 + j * 3.3, hh = 3.1;
+      const { g, fotos, parte } = pg.regs[j]; const y = 0.85 + j * 3.3, hh = pg.inteira ? H - 0.85 - 0.3 : 3.1;
       const dt = new Date(g.dia + 'T12:00:00');
       // cartão de dados
       ret(s, 0.4, y, 3.7, hh, COR.fundo, 0.05); ret(s, 0.4, y, 0.08, hh, COR.laranja);
@@ -140,16 +159,17 @@ export async function gerarPptxAlbum(o) {
       txt(s, [{ text: `${MESES_L[dt.getMonth()].slice(0, 3).toUpperCase()} ${dt.getFullYear()}`, options: { bold: true, color: COR.laranja, breakLine: true } }, { text: DIAS_C[dt.getDay()], options: { color: COR.cinza } }], 1.5, y + 0.17, 2.4, 0.6, { fontSize: 11, valign: 'middle' });
       const local = corta(g.local || g.rota || '—', 80) + (parte ? ` (parte ${parte[0]} de ${parte[1]})` : '');
       txt(s, [{ text: 'LOCAL', options: { fontSize: 9, bold: true, color: COR.laranja, charSpacing: 2, breakLine: true } }, { text: local, options: { fontSize: local.length > 40 ? 11 : 13, bold: true, color: COR.navy } }], 0.65, y + 0.9, 3.3, 0.75, { valign: 'top', fit: 'shrink' });
-      const lista = g.feitas.map(x => x.ativ).filter(Boolean); const mostrar = lista.slice(0, 4);
-      const itens = [...mostrar.map((t, k) => ({ text: corta(t, 60), options: { bullet: { code: QZ ? '25A0' : '2713' }, breakLine: k < mostrar.length - 1 || lista.length > 4 || (PA && !!g.obs) } })),
-        ...(lista.length > 4 ? [{ text: `e mais ${lista.length - 4}`, options: { italic: true, breakLine: PA && !!g.obs } }] : []), ...(PA && g.obs ? [{ text: corta(g.obs, 110), options: { italic: true } }] : [])];
-      txt(s, [{ text: rotulo(g), options: { fontSize: 9, bold: true, color: COR.laranja, charSpacing: 2, breakLine: true } }, ...itens.map(t => ({ ...t, options: { fontSize: 10.5, color: COR.tinta, ...t.options } }))], 0.65, y + 1.7, 3.3, 1.0, { valign: 'top', fit: 'shrink', paraSpaceAfter: 1 });
+      const lista = g.feitas.map(x => x.ativ).filter(Boolean); const mostrar = lista.slice(0, pg.inteira ? 10 : 4);
+      const itens = [...mostrar.map((t, k) => ({ text: corta(t, 60), options: { bullet: { code: QZ ? '25A0' : '2713' }, breakLine: k < mostrar.length - 1 || lista.length > mostrar.length || (PA && !!g.obs) } })),
+        ...(lista.length > mostrar.length ? [{ text: `e mais ${lista.length - mostrar.length}`, options: { italic: true, breakLine: PA && !!g.obs } }] : []), ...(PA && g.obs ? [{ text: corta(g.obs, 110), options: { italic: true } }] : [])];
+      txt(s, [{ text: rotulo(g), options: { fontSize: 9, bold: true, color: COR.laranja, charSpacing: 2, breakLine: true } }, ...itens.map(t => ({ ...t, options: { fontSize: 10.5, color: COR.tinta, ...t.options } }))], 0.65, y + 1.7, 3.3, hh - 2.15, { valign: 'top', fit: 'shrink', paraSpaceAfter: 1 });
       const horas = [...new Set(fotos.map(f => hora(f.at)).filter(Boolean))];
       txt(s, `Registrado por ${corta(g.colabs.map(nomeProprio).join(', ') || '—', 48)}${horas.length ? ' · ' + horas.join(' · ') : ''}`, 0.65, y + hh - 0.38, 3.3, 0.3, { fontSize: 9, color: COR.cinza, fit: 'shrink' });
       // fotos lado a lado
-      const fx = 4.3, fw = W - fx - 0.4, gap = 0.12; const n = Math.max(1, fotos.length); const cw = (fw - gap * (n - 1)) / n;
+      const fx = 4.3, fw = W - fx - 0.4; const grade = gradeAlbum(fotos.length, { x: fx, y, w: fw, h: hh }, pg.inteira);
+      if (pg.inteira) txt(s, `${pl(g.fotos.length, PA ? 'foto' : 'foto validada', PA ? 'fotos' : 'fotos validadas')} neste registro`, 0.65, y + hh - 0.7, 3.3, 0.28, { fontSize: 9, bold: true, color: COR.navy });
       for (let i = 0; i < fotos.length; i++) {
-        const f = fotos[i]; const cx = { x: fx + i * (cw + gap), y, w: cw, h: hh };
+        const f = fotos[i]; const cx = grade[i];
         const d = await lerUma(f); feitas++;
         if (!d) { ret(s, cx.x, cx.y, cx.w, cx.h, COR.cremeClaro); txt(s, 'Foto não encontrada', cx.x, cx.y, cx.w, cx.h, { fontSize: 11, color: COR.cinza, align: 'center' }); continue; }
         foto(s, d, f, cx, `Foto: ${g.titulo || g.local || ''}`);
