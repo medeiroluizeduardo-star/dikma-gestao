@@ -31,6 +31,16 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   const conjN = k => (SETS[k] ? SETS[k].curto : '');
   const areaN = x => AREA_S[x.area] || x.area || title(x.grupo || '');
   const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+  // Período da tela (30/12/2026, pedido do Eduardo): competência (16 a 15, o fechamento do RH) ou mês (1º ao último dia).
+  // A chave é 'AAAA-MM' nos dois casos: na competência é o mês em que ela termina, no mês é o próprio mês.
+  const mensal = () => U().vis === 'mes';
+  const diasDoMes = ym => { const out = []; for (let d = ym + '-01'; d.slice(0, 7) === ym; d = add(d, 1)) out.push(d); return out; };
+  const chaveDe = dt => (mensal() ? dt.slice(0, 7) : competenciaDe(dt));
+  const diasDe = ch => (mensal() ? diasDoMes(ch) : diasDaCompetencia(ch));
+  const nomePer = () => (mensal() ? 'Mês' : 'Competência');
+  const MES_N = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const textoPer = ch => { if (mensal()) return `${MES_N[+ch.slice(5) - 1].replace(/^./, c => c.toUpperCase())}/${ch.slice(0, 4)}`; const ds = diasDaCompetencia(ch); return `${ddmm(ds[0])} a ${ddmm(ds[ds.length - 1])}/${ch.slice(0, 4)}`; };
+  const chaveVis = () => `<div class="seg pt-vis" role="tablist" aria-label="Período"><button type="button" role="tab" data-act="ptVis" data-v="comp" aria-selected="${!mensal()}">Competência (16 a 15)</button><button type="button" role="tab" data-act="ptVis" data-v="mes" aria-selected="${mensal()}">Mês (1 a 31)</button></div>`;
 
   // Pessoas da Frequência (todas as que têm matrícula) com o que a Escala do dia diz em cada data.
   function pessoasDe(datas, todosConj = false) {
@@ -206,7 +216,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   // quantidade), verde = tudo batido ou validado, traço = sem ponto do dia. Conta pelo resumo do mês (pontoMed), um
   // documento por mês; o dia aberto usa o ponto completo.
   function coresComp(dt) {
-    const todos = diasDaCompetencia(competenciaDe(dt)); const dias = todos.filter(d => d < TODAY);
+    const todos = diasDe(chaveDe(dt)); const dias = todos.filter(d => d < TODAY);
     const meds = {};
     for (const ym of new Set(dias.map(d => d.slice(0, 7)))) { if (DB.pontoMedWatch) DB.pontoMedWatch(ym); const pm = (DB.cache.pontoMed || {})[ym]; meds[ym] = (pm && pm.d) || null; }
     const { carr, pessoas } = pessoasDe(dias);
@@ -227,14 +237,16 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       return `<button type="button" class="cf-d ${c.st}" data-act="ptIrDia" data-v="${d}" aria-pressed="${d === dt}" aria-label="${diaSemCurto(d)} ${ddmm(d)}: ${c.st === 'dif' ? `${c.n} a validar` : c.st === 'sem' ? 'sem ponto' : 'bate'}">${ws(d)}${+d.slice(8)}<small>${c.st === 'dif' ? c.n : c.st === 'sem' ? '—' : 'ok'}</small></button>`;
     };
     const n = cores.filter(c => c.st === 'dif').length;
-    // Pular de competência (16 a 15) num toque; a próxima só quando já tem dia fechado
-    const comp = competenciaDe(dt); const proxIni = add(todos[todos.length - 1], 1);
-    const navC = `<span class="row-gap pt-comp"><button type="button" class="btn sm ghost" data-act="ptComp" data-v="-1" aria-label="Competência anterior">‹ Anterior</button>${proxIni < TODAY ? '<button type="button" class="btn sm ghost" data-act="ptComp" data-v="1" aria-label="Próxima competência">Próxima ›</button>' : ''}</span>`;
+    // Pular de competência (16 a 15) ou de mês num toque; a próxima só quando já tem dia fechado
+    const proxIni = add(todos[todos.length - 1], 1); const np = nomePer().toLowerCase(); const fem = !mensal();
+    const navC = `<span class="row-gap pt-comp"><button type="button" class="btn sm ghost" data-act="ptComp" data-v="-1" aria-label="${fem ? 'Competência anterior' : 'Mês anterior'}">‹ Anterior</button>${proxIni < TODAY ? `<button type="button" class="btn sm ghost" data-act="ptComp" data-v="1" aria-label="${fem ? 'Próxima competência' : 'Próximo mês'}">${fem ? 'Próxima' : 'Próximo'} ›</button>` : ''}</span>`;
     // Folha da Frequência desta competência ainda não aberta: sem ela não dá para validar nem corrigir os dias
-    // (conjunto sem folha nenhuma, nem a anterior, não usa a Frequência por folha: fica de fora)
+    // (conjunto sem folha nenhuma, nem a anterior, não usa a Frequência por folha: fica de fora). No mês, os dias até
+    // o dia aberto podem cair em duas competências: confere a do dia aberto.
+    const comp = competenciaDe(dt);
     const faltam = conjs().filter(k => estadoFolha(k, comp) === 'abrir'); const podeAbrir = faltam.length && pode();
-    const avisoF = faltam.length ? `<div class="cf-rh pt-folha"><p class="small m0"><b>A folha da Frequência desta competência ainda não foi aberta</b> (${faltam.map(conjN).join(' e ')}). Sem ela, não dá para validar nem corrigir estes dias.${podeAbrir ? '' : ' Peça ao RH Administrativo para abrir em RH › Frequência.'}</p>${podeAbrir ? `<button type="button" class="btn sm pri" data-act="ptAbrirFolha" data-v="${comp}">Abrir a folha agora</button>` : ''}</div>` : '';
-    return `<div class="card cf-mes"><div class="body"><div class="row-gap cf-mes-tit"><b>Competência ${ddmm(todos[0])} a ${ddmm(todos[todos.length - 1])}</b>${navC}${n ? etiqueta(`${n} ${n === 1 ? 'dia' : 'dias'} com diferença a validar`, 'atencao') : cores.length ? etiqueta('Tudo validado até ontem', 'ok') : ''}</div>
+    const avisoF = faltam.length ? `<div class="cf-rh pt-folha"><p class="small m0"><b>A folha da Frequência desta competência ainda não foi aberta</b> (${faltam.map(conjN).join(' e ')}). Sem ela, não dá para validar nem corrigir os dias dela${np === 'mês' ? ` (${ddmm(diasDaCompetencia(comp)[0])} a ${ddmm(diasDaCompetencia(comp).slice(-1)[0])})` : ''}.${podeAbrir ? '' : ' Peça ao RH Administrativo para abrir em RH › Frequência.'}</p>${podeAbrir ? `<button type="button" class="btn sm pri" data-act="ptAbrirFolha" data-v="${comp}">Abrir a folha agora</button>` : ''}</div>` : '';
+    return `<div class="card cf-mes"><div class="body"><div class="row-gap cf-mes-tit"><b>${mensal() ? `Mês ${esc(textoPer(dt.slice(0, 7)))}` : `Competência ${ddmm(todos[0])} a ${ddmm(todos[todos.length - 1])}`}</b>${navC}${n ? etiqueta(`${n} ${n === 1 ? 'dia' : 'dias'} com diferença a validar`, 'atencao') : cores.length ? etiqueta('Tudo validado até ontem', 'ok') : ''}</div>
       ${avisoF}<div class="cf-dias">${todos.map(chip).join('')}</div><span class="muted small">Verde bate · amarelo tem diferença a validar · traço sem ponto</span></div></div>`;
   }
   function navDias({ cores }, dt) {
@@ -344,7 +356,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     const cc = coresComp(dt);
     const nav = `<div class="row-gap"><b>${esc(semana(dt).replace(/^./, c => c.toUpperCase()))}, ${dBR(dt)}</b>
       <div class="seg setsw" role="tablist" aria-label="Conjunto"><button type="button" role="tab" data-act="ptConj" data-v="" aria-selected="${!u.conj}">Todos</button>${SET_KEYS.map(k => `<button type="button" role="tab" data-act="ptConj" data-v="${k}" aria-selected="${u.conj === k}">${SETS[k].curto}</button>`).join('')}</div>
-      ${botaoAcao('Excel da competência', 'data-act="expPonto"')}</div>${tiraDias(cc, dt)}`;
+      ${chaveVis()}${botaoAcao(mensal() ? 'Excel do mês' : 'Excel da competência', 'data-act="expPonto"')}</div>${tiraDias(cc, dt)}`;
     const nada = { docDia: null, altas: [], areas: [] };
     if (docDia === undefined) return { ...nada, h: nav + carregando() };
     if (docDia && docDia.erro) return { ...nada, h: nav + vazio('Não foi possível ler o ponto', `O servidor recusou a leitura (${docDia.erro}).`) };
@@ -389,9 +401,9 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     return pessoas.filter(p => p.mat).sort((a, b) => String(a.nome).localeCompare(String(b.nome)))
       .map(p => ({ v: p.mat, t: title(p.nome), d: `${p.mat} · ${conjN(p.conj)} · ${areaN(p)}` }));
   }
-  const abrirPessoa = mat => { const u = U(); if (!mat) return; const ae = /** @type {HTMLElement} */ (document.activeElement); if (ae && ae.blur) ae.blur(); u.pessoa = mat; u.pcomp ||= competenciaDe(u.dia); render(); scrollTo(0, 0); };
+  const abrirPessoa = mat => { const u = U(); if (!mat) return; const ae = /** @type {HTMLElement} */ (document.activeElement); if (ae && ae.blur) ae.blur(); u.pessoa = mat; u.pcomp ||= chaveDe(u.dia); render(); scrollTo(0, 0); };
   const buscaPessoa = (valor = '') => campoBusca('ptPessoaQ', valor, opcoesPessoas, { placeholder: 'Digite o nome ou a matrícula', aoEscolher: v => { if (v && v !== U().pessoa) abrirPessoa(v); } });
-  const cardBuscaPessoa = () => `<div class="card"><header><h2>Ponto de um colaborador</h2><p>Busque pelo nome ou pela matrícula para ver todos os registros de ponto da pessoa na competência (16 a 15), dia a dia, sem depender do dia aberto.</p></header>
+  const cardBuscaPessoa = () => `<div class="card"><header><h2>Ponto de um colaborador</h2><p>Busque pelo nome ou pela matrícula para ver todos os registros de ponto da pessoa na competência (16 a 15) ou no mês, dia a dia, sem depender do dia aberto.</p></header>
     <div class="body">${buscaPessoa()}<div class="row-gap">${botaoAcao('Ver por período (todas as pessoas)', 'data-act="ptPer"')}</div></div></div>`;
 
   /* ---------- Por período: uma linha por pessoa e dia, com filtros de área, pessoa e datas (17/12/2026) ---------- */
@@ -427,7 +439,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
     return l.filter(x => (!f.area || x.area === f.area) && (!q || semAc(x.nome).includes(q) || String(x.mat).includes(q))
       && (!f.so || (f.so === 'he' ? x.he > 0 : f.so === 'ft' ? x.falta : f.so === 'dif' ? !!x.esc && !!x.cod && x.esc !== nomeCod(x.cod) : true)));
   }
-  acoes.ptPer = () => { const u = U(); const comp = competenciaDe(u.dia); const ds = diasDaCompetencia(comp); u.per = { de: ds[0], ate: add(TODAY, -1) < ds[ds.length - 1] ? add(TODAY, -1) : ds[ds.length - 1], area: '', q: '', so: '' }; render(); scrollTo(0, 0); };
+  acoes.ptPer = () => { const u = U(); const ds = diasDe(chaveDe(u.dia)); u.per = { de: ds[0], ate: add(TODAY, -1) < ds[ds.length - 1] ? add(TODAY, -1) : ds[ds.length - 1], area: '', q: '', so: '' }; render(); scrollTo(0, 0); };
   acoes.ptPerSair = () => { U().per = null; render(); };
   acoes.ptPerExcel = async () => {
     const f = U().per; if (!f || !PER || !PER.docs) return;
@@ -439,19 +451,19 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
 
   /* ---------- 7. o mês da pessoa (competência 16 a 15) ---------- */
   // Dias da competência escolhida na tela da pessoa (anda sozinha, ‹ ›), até ontem.
-  const diasPessoa = comp => diasDaCompetencia(comp).filter(d => d < TODAY);
-  const compTexto = comp => { const ds = diasDaCompetencia(comp); return `${ddmm(ds[0])} a ${ddmm(ds[ds.length - 1])}/${comp.slice(0, 4)}`; };
+  const diasPessoa = comp => diasDe(comp).filter(d => d < TODAY);
+  const compTexto = textoPer;
   const sitHoras = pd => { const e = extratoDia(pd); return e.l.map(y => `${esc(y.nome)}${y.min ? ` <span class="muted">${horasTexto(y.min)}</span>` : ''}`).join('<br>'); };
   function vPessoa(mat) {
-    const u = U(); const comp = u.pcomp ||= competenciaDe(u.dia); const ds = diasPessoa(comp);
-    const compSeg = add(diasDaCompetencia(comp).slice(-1)[0], 16), compAnt = add(diasDaCompetencia(comp)[0], -1);
-    const navC = passo({ texto: `Competência ${compTexto(comp)}`, ant: `data-act="ptPComp" data-v="${competenciaDe(compAnt)}"`, prox: `data-act="ptPComp" data-v="${competenciaDe(compSeg)}"`, proxOff: diasDaCompetencia(competenciaDe(compSeg))[0] >= TODAY, rotAnt: 'Competência anterior', rotProx: 'Próxima competência' });
-    const volta = `<div class="row-gap"><button type="button" class="btn" data-act="ptVoltar">‹ Voltar ao dia</button>${navC}${botaoAcao('Excel do colaborador', `data-act="expPessoa" data-mat="${esc(mat)}"`)}</div>
+    const u = U(); const comp = u.pcomp ||= chaveDe(u.dia); const ds = diasPessoa(comp);
+    const compSeg = chaveDe(add(diasDe(comp).slice(-1)[0], 1)), compAnt = chaveDe(add(diasDe(comp)[0], -1));
+    const navC = passo({ texto: `${nomePer()} ${compTexto(comp)}`, ant: `data-act="ptPComp" data-v="${compAnt}"`, prox: `data-act="ptPComp" data-v="${compSeg}"`, proxOff: diasDe(compSeg)[0] >= TODAY, rotAnt: mensal() ? 'Mês anterior' : 'Competência anterior', rotProx: mensal() ? 'Próximo mês' : 'Próxima competência' });
+    const volta = `<div class="row-gap"><button type="button" class="btn" data-act="ptVoltar">‹ Voltar ao dia</button>${navC}${chaveVis()}${botaoAcao('Excel do colaborador', `data-act="expPessoa" data-mat="${esc(mat)}"`)}</div>
       <div class="ptbusca-p">${buscaPessoa(mat)}</div>`;
-    if (!ds.length) return volta + vazio('A competência ainda não tem dias fechados');
-    u.lidas ||= {};
-    if (!u.lidas[comp]) { u.lidas[comp] = 'lendo'; DB.pontoPeriodo(ds[0], ds[ds.length - 1]).then(() => { u.lidas[comp] = 'ok'; render(); }, () => { u.lidas[comp] = 'erro'; render(); }); }
-    if (u.lidas[comp] === 'lendo') return volta + carregando();
+    if (!ds.length) return volta + vazio(mensal() ? 'O mês ainda não tem dias fechados' : 'A competência ainda não tem dias fechados');
+    u.lidas ||= {}; const lk = (mensal() ? 'm' : 'c') + comp;
+    if (!u.lidas[lk]) { u.lidas[lk] = 'lendo'; DB.pontoPeriodo(ds[0], ds[ds.length - 1]).then(() => { u.lidas[lk] = 'ok'; render(); }, () => { u.lidas[lk] = 'erro'; render(); }); }
+    if (u.lidas[lk] === 'lendo') return volta + carregando();
     const { carr, pessoas } = pessoasDe(ds, true);
     const x = pessoas.find(p => p.mat === mat);
     if (!x) return volta + (carr ? carregando() : vazio('Pessoa não encontrada na Frequência'));
@@ -467,16 +479,16 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
         esc(nomeSis(sis)),
         df ? etiqueta(TIPOS_DIF[df.tipo] || df.tipo, tom(df.tipo)) + (rl ? `<br><span class="small">Líder: escala certa · ${esc(rl.mot || '')}</span>` : '') + (vd ? `<br>${etiqueta(LADO_VAL[vd.lado], 'ok')}` : df && df.nivel === 'alta' && x.ativ ? `<br>${etiqueta('A validar', 'atencao')}` : '') : vd ? etiqueta(LADO_VAL[vd.lado], 'ok') : doc ? etiqueta('bate', 'ok') : ''];
     });
-    return `${volta}<div class="card"><header><h2>${esc(title(x.nome))}</h2><p>${esc(x.mat)} · ${esc(conjN(x.conj))} · ${esc(areaN(x))} · competência de ${ddmm(ds[0])} a ${ddmm(ds[ds.length - 1])}${ds.length < diasDaCompetencia(comp).length ? ' (até ontem)' : ''}</p></header><div class="body stackcol">
+    return `${volta}<div class="card"><header><h2>${esc(title(x.nome))}</h2><p>${esc(x.mat)} · ${esc(conjN(x.conj))} · ${esc(areaN(x))} · ${mensal() ? 'mês' : 'competência'} de ${ddmm(ds[0])} a ${ddmm(ds[ds.length - 1])}${ds.length < diasDe(comp).length ? ' (até ontem)' : ''}</p></header><div class="body stackcol">
       ${indicadores([{ rotulo: 'Dias trabalhados (ponto)', valor: String(t.trab), situacao: 'neutro' }, { rotulo: 'Faltas (ponto)', valor: String(t.FT), situacao: t.FT ? 'atencao' : 'ok' }, { rotulo: 'Horas extras (ponto)', valor: horasTexto(t.he), situacao: 'neutro' }, { rotulo: 'Dias com diferença', valor: String(nd), situacao: nd ? 'critico' : 'ok' }])}
       ${tabela([{ t: 'Dia' }, { t: 'Situações do ponto' }, { t: 'Batidas' }, { t: 'Escala do dia' }, { t: 'Diferença' }], ls, { rotulo: 'Mês da pessoa: ponto e Escala do dia' })}</div></div>`;
   }
 
   /* ---------- Excel do fechamento (competência 16 a 15) ---------- */
   async function exportar() {
-    const comp = competenciaDe(U().dia); const ds = diasDaCompetencia(comp).filter(d => d < TODAY);
-    if (!ds.length) { toast('A competência ainda não tem dias fechados.'); return; }
-    toast('Lendo o ponto da competência…');
+    const comp = chaveDe(U().dia); const ds = diasDe(comp).filter(d => d < TODAY);
+    if (!ds.length) { toast(mensal() ? 'O mês ainda não tem dias fechados.' : 'A competência ainda não tem dias fechados.'); return; }
+    toast(mensal() ? 'Lendo o ponto do mês…' : 'Lendo o ponto da competência…');
     const docs = await DB.pontoPeriodo(ds[0], ds[ds.length - 1]);
     const { carr, pessoas } = pessoasDe(ds);
     if (carr) { toast('A Frequência ainda está carregando. Tente de novo em alguns segundos.'); return; }
@@ -506,13 +518,13 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
         for (const y of e.l.length ? e.l : [{ nome: 'sem situação', cat: '', min: 0 }]) ext.push([dataBR(d), x.mat, title(x.nome), conjN(x.conj), title(x.grupo || ''), pd.b || '', y.nome, SIT_PONTO[y.cat] || '', Math.round(y.min / 6) / 10, nomeCod(x.c[d] && x.c[d].v)]);
       } }
     const semDia = ds.filter(d => !docs[d]).map(ddmm);
-    await baixarExcel(`folha-de-ponto-${comp}`, [{ nome: 'Por pessoa', linhas: por }, { nome: 'Diferenças', linhas: dif }, { nome: 'Extrato', linhas: ext }]);
+    await baixarExcel(`folha-de-ponto-${mensal() ? 'mes-' : ''}${comp}`, [{ nome: 'Por pessoa', linhas: por }, { nome: 'Diferenças', linhas: dif }, { nome: 'Extrato', linhas: ext }]);
     if (semDia.length) toast(`Dias sem ponto importado: ${semDia.join(', ')}`);
   }
 
   // Excel só do colaborador na competência aberta na tela dele: um dia por linha, com situações, horas e a escala.
   async function exportarPessoa(mat) {
-    const comp = U().pcomp || competenciaDe(U().dia); const ds = diasPessoa(comp); if (!ds.length) return;
+    const comp = U().pcomp || chaveDe(U().dia); const ds = diasPessoa(comp); if (!ds.length) return;
     const docs = await DB.pontoPeriodo(ds[0], ds[ds.length - 1]);
     const x = pessoasDe(ds, true).pessoas.find(p => p.mat === mat); if (!x) { toast('Pessoa não encontrada na Frequência.'); return; }
     const l = [['Data', 'Dia', 'Batidas', 'Situações do ponto (horas)', 'Horas extras (h)', 'Escala do dia', 'Diferença', 'Validação do RH']];
@@ -522,7 +534,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
       l.push([dataBR(d), DIA_C[new Date(d + 'T12:00:00').getDay()], pd ? pd.b || '' : '', !doc ? 'não importado' : pd ? extratoDia(pd).l.map(y => y.nome + (y.min ? ' ' + horasTexto(y.min) : '')).join('; ') || 'sem situação' : 'sem registro',
         r && r.he ? Math.round(r.he / 6) / 10 : '', nomeSis(sis), df ? TIPOS_DIF[df.tipo] || df.tipo : doc ? 'bate' : '', vd ? textoValidacao(vd) : '']);
     }
-    await baixarExcel(`ponto-${mat}-${comp}`, [{ nome: 'Ponto do colaborador', linhas: [[`${title(x.nome)} · matrícula ${mat} · ${conjN(x.conj)} · competência ${compTexto(comp)}`], [], ...l] }]);
+    await baixarExcel(`ponto-${mat}-${mensal() ? 'mes-' : ''}${comp}`, [{ nome: 'Ponto do colaborador', linhas: [[`${title(x.nome)} · matrícula ${mat} · ${conjN(x.conj)} · ${mensal() ? 'mês' : 'competência'} ${compTexto(comp)}`], [], ...l] }]);
   }
 
   acoes.ptDia = (t, d) => { const u = U(); const n = add(u.dia, +d.v); if (n > TODAY) return; u.dia = n; render(); };
@@ -532,18 +544,20 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   acoes.ptLigar = (t, d) => ligarPonto(d.mat, d.mp, true);
   acoes.ptDesligar = (t, d) => ligarPonto(d.mat, d.mp, false);
   acoes.expPonto = () => exportar().catch(e => toast('Não foi possível gerar o Excel: ' + ((e && e.message) || e)));
-  acoes.ptPessoa = (t, d) => { U().pcomp = competenciaDe(U().dia); abrirPessoa(d.mat); };
+  acoes.ptPessoa = (t, d) => { U().pcomp = chaveDe(U().dia); abrirPessoa(d.mat); };
+  // Trocar entre competência (16 a 15) e mês (1 a 31): a tela da pessoa vai para o período do dia aberto.
+  acoes.ptVis = (t, d) => { const u = U(); const v = d.v === 'mes' ? 'mes' : ''; if ((u.vis || '') === v) return; u.vis = v; if (u.pessoa) u.pcomp = chaveDe(u.dia); render(); };
   acoes.ptVoltar = () => { U().pessoa = null; U().pcomp = ''; render(); };
-  acoes.ptPComp = (t, d) => { if (d.v && diasDaCompetencia(d.v)[0] < TODAY) { U().pcomp = d.v; render(); } };
+  acoes.ptPComp = (t, d) => { if (d.v && diasDe(d.v)[0] < TODAY) { U().pcomp = d.v; render(); } };
   acoes.expPessoa = (t, d) => exportarPessoa(d.mat).catch(e => toast('Não foi possível gerar o Excel: ' + ((e && e.message) || e)));
   acoes.ptValidar = (t, d) => { if (efAcao) efAcao(d.conj, U().dia, d.area, 'validado', '', 'Área validada'); };
   // Validar / Corrigir: a janela da situação (a mesma da Escala do dia). Sem a pessoa na Frequência, vai para a Frequência.
   const pessoaD = d => ({ ativ: d.ativ || '', mat: d.mat || '', nome: d.nome || '' });
-  // Competência anterior: o último dia dela · próxima: o último dia já fechado dela (até ontem)
+  // Competência (ou mês) anterior: o último dia dela · próxima: o último dia já fechado dela (até ontem)
   acoes.ptComp = (t, d) => {
-    const u = U(); const ds = diasDaCompetencia(competenciaDe(u.dia));
+    const u = U(); const ds = diasDe(chaveDe(u.dia));
     if (+d.v < 0) { u.dia = add(ds[0], -1); render(); return; }
-    const prox = diasDaCompetencia(competenciaDe(add(ds[ds.length - 1], 1))).filter(x => x < TODAY); if (!prox.length) return;
+    const prox = diasDe(chaveDe(add(ds[ds.length - 1], 1))).filter(x => x < TODAY); if (!prox.length) return;
     u.dia = prox[prox.length - 1]; render();
   };
   acoes.ptAbrirFolha = async (t, d) => {

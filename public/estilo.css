@@ -3302,3 +3302,4 @@ table.efd tr.grp-row .gp.p-etq.atencao{color:var(--atencao);background:var(--ate
   .ecal{min-width:calc(140px + var(--nd) * 24px)}.ecal-l{grid-template-columns:140px repeat(var(--nd),minmax(22px,1fr))}
   .fpm{min-width:calc(140px + var(--nd) * 20px)}.fpm-l{grid-template-columns:140px repeat(var(--nd),minmax(18px,1fr))}
 }
+.pt-vis{margin:0}.pt-vis button{white-space:nowrap}
