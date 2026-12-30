@@ -109,34 +109,40 @@ export function vCalendario() {
     <label class="p-campo"><span>Turma</span><select id="ecalTur"><option value="">Todas</option>${turmas.map(t => `<option value="${esc(t || '-')}" ${u.tur === (t || '-') ? 'selected' : ''}>${esc(turmaTxt(t))}</option>`).join('')}</select></label>
     <label class="p-campo"><span>Mostrar</span><select id="ecalSo"><option value="">Todos</option><option value="fe" ${u.so === 'fe' ? 'selected' : ''}>Só quem tem férias</option><option value="aus" ${u.so === 'aus' ? 'selected' : ''}>Só com afastamento, atestado ou falta</option></select></label>
     ${!framed ? `<button type="button" class="btn sm ghost" data-act="ecalXls">${I.dl} Excel</button>` : ''}</div>
-    <p class="ecal-leg muted small m0"><i class="cd">D</i>Turno de dia <i class="cn">N</i>Turno de noite <i class="ca">A</i>Administrativo <i class="cf">F</i>Folga <i class="cfe">FE</i>Férias <i class="cat">AT</i>Atestado, afastamento, atraso <i class="cft">FT</i>Falta <i class="che">HE</i>Hora extra</p></div></div>`;
+</div></div>`;
+  const legenda = `<div class="ecal-leg" aria-label="O que quer dizer cada letra"><span><i class="ecal-c cd">D</i>Turno de dia</span><span><i class="ecal-c cn">N</i>Turno de noite</span><span><i class="ecal-c ca">A</i>Administrativo</span><span><i class="ecal-c cf">F</i>Folga</span><span><i class="ecal-c cfe">FE</i>Férias</span><span><i class="ecal-c cat">AT</i>Atestado ou afastamento</span><span><i class="ecal-c cft">FT</i>Falta</span><span><i class="ecal-c che">HE</i>Hora extra</span><span><i class="ecal-c ca par">A</i>Atraso ou saída antes</span></div>`;
   if (!linhas.length) return topo + filtros + vazio('Ninguém com esses filtros', 'Troque a área, a rota, a turma ou apague a busca.');
 
   const wd = d => pd(d).getDay();
-  const cab = `<div class="ecal-l ecal-cab" aria-hidden="true"><span class="ecal-n">${esc(monthLabel(mes))}</span>${dias.map(d => `<span class="ecal-d${[0, 6].includes(wd(d)) ? ' fds' : ''}${d === hoje ? ' hoje' : ''}"><b>${+d.slice(8)}</b><small>${DSEM[wd(d)]}</small></span>`).join('')}</div>`;
+  // Classes de cada coluna do dia: fim de semana, hoje e o começo da semana (segunda, com um respiro à esquerda).
+  const colCls = d => `${[0, 6].includes(wd(d)) ? ' fds' : ''}${d === hoje ? ' hoje' : ''}${wd(d) === 1 && d !== dias[0] ? ' sem1' : ''}`;
+  // Cabeçalho dos dias, repetido no começo de cada área (fica perto das linhas na rolagem).
+  const cab = rot => `<div class="ecal-l ecal-cab" aria-hidden="true"><span class="ecal-n">${esc(rot)}</span>${dias.map(d => `<span class="ecal-d${colCls(d)}"><b>${+d.slice(8)}</b><small>${DSEM[wd(d)]}</small></span>`).join('')}</div>`;
+  const qtd = (n, um, varios) => `<span class="ecal-qt">${n} ${n === 1 ? um : varios}</span>`;
   const LIM = isMobile() ? 150 : 400; let n = 0;
   let corpo = '', grp = '';
   for (const a of areas) {
     const ls = linhas.filter(l => l.c.area === a); if (!ls.length) continue;
-    corpo += `<p class="ecal-area">${esc(AREA_S[a] || a)} <span>${ls.length}</span></p>`; grp = '';
+    corpo += `<div class="ecal-area"><b>${esc(AREA_S[a] || a)}</b>${qtd(ls.length, 'pessoa', 'pessoas')}</div>${cab(monthLabel(mes))}`; grp = '';
     for (const l of ls) {
       if (n++ >= LIM) break;
       const r = l.c.rota || 'Sem rota';
-      if (r !== grp) { grp = r; corpo += `<p class="ecal-rota">${esc(r)} <span>${ls.filter(x => (x.c.rota || 'Sem rota') === r).length}</span></p>`; }
+      if (r !== grp) { grp = r; corpo += `<div class="ecal-rota"><span>${esc(r)}</span>${qtd(ls.filter(x => (x.c.rota || 'Sem rota') === r).length, 'pessoa', 'pessoas')}</div>`; }
       const t = turmaDe(l.c, dias[0]);
-      corpo += `<div class="ecal-l"><span class="ecal-n"><button type="button" class="btn ghost link" data-act="ecalPessoa" data-id="${esc(l.c.id)}">${esc(title(l.c.nome))}</button><small> · ${esc(t || 'Adm.')}</small></span>${l.cel.map((x, k) => `<span class="ecal-c ${x.c}${[0, 6].includes(wd(dias[k])) ? ' fds' : ''}${dias[k] === hoje ? ' hoje' : ''}" title="${esc(title(l.c.nome))} · ${ddmm(dias[k])} · ${esc(x.n)}">${esc(x.t)}</span>`).join('')}</div>`;
+      const info = [t ? 'Turma ' + t : 'Administrativo', l.c.funcao ? title(l.c.funcao) : ''].filter(Boolean).join(' · ');
+      corpo += `<div class="ecal-l"><span class="ecal-n" title="${esc(title(l.c.nome))} · ${esc(info)}"><button type="button" class="btn ghost link" data-act="ecalPessoa" data-id="${esc(l.c.id)}">${esc(title(l.c.nome))}</button><small>${esc(info)}</small></span>${l.cel.map((x, k) => `<span class="ecal-c ${x.c}${colCls(dias[k])}" title="${esc(title(l.c.nome))} · ${ddmm(dias[k])} · ${esc(x.n)}">${esc(x.t)}</span>`).join('')}</div>`;
     }
     // Disponibilidade da área no dia (sem filtros: o quadro inteiro)
     if (semFiltro) {
       const nm = necPorArea.get(a);
       const tem = dias.some(d => nm.get(d).prog);
-      corpo += `<div class="ecal-l ecal-tot"><span class="ecal-n">Trabalham</span>${dias.map(d => `<span class="ecal-d">${ls.filter(l => !l.cel[dias.indexOf(d)].fora).length}</span>`).join('')}</div>`;
-      if (tem) corpo += `<div class="ecal-l ecal-tot"><span class="ecal-n">Disponíveis / necessário</span>${dias.map(d => { const o = nm.get(d); return `<span class="ecal-d${o.prog && o.disp < o.nec ? ' falta' : ''}" title="${ddmm(d)}: ${o.disp} disponíveis nas rotas, ${o.nec} necessários">${o.prog ? `${o.disp}<small>${o.nec}</small>` : ''}</span>`; }).join('')}</div>`;
+      corpo += `<div class="ecal-l ecal-tot"><span class="ecal-n">Trabalham no dia</span>${dias.map((d, k) => `<span class="ecal-d${colCls(d)}">${ls.filter(l => !l.cel[k].fora).length}</span>`).join('')}</div>`;
+      if (tem) corpo += `<div class="ecal-l ecal-tot"><span class="ecal-n">Disponíveis / necessário<small>nas rotas da área</small></span>${dias.map(d => { const o = nm.get(d); return `<span class="ecal-d${colCls(d)}${o.prog && o.disp < o.nec ? ' falta' : ''}" title="${ddmm(d)}: ${o.disp} disponíveis nas rotas, ${o.nec} necessários">${o.prog ? `${o.disp}<small>${o.nec}</small>` : ''}</span>`; }).join('')}</div>`;
     }
   }
   const mais = n > LIM ? `<p class="muted small">Mostrando ${LIM} pessoas. Use a rota, a turma ou a busca para ver as outras.</p>` : '';
   const leg2 = semFiltro ? '<p class="muted small m0">Embaixo de cada área: quantos trabalham no dia e, nas rotas, disponíveis em cima e necessários embaixo (vermelho = falta gente). Dias futuros seguem a escala da ficha e as férias marcadas.</p>' : '<p class="muted small m0">Com filtro, as linhas de disponível × necessário da área ficam escondidas (elas contam a área inteira).</p>';
-  return `${topo}${filtros}<div class="card"><div class="body"><div class="ecal-rol"><div class="ecal" style="--nd:${dias.length}">${cab}${corpo}</div></div>${mais}${leg2}</div></div>`;
+  return `${topo}${filtros}<div class="card"><header><h2>Escala de ${esc(monthLabel(mes))}</h2><p>${linhas.length} ${linhas.length === 1 ? 'pessoa' : 'pessoas'} · toque no nome para ver os dados</p></header><div class="body ecal-corpo">${legenda}<div class="ecal-rol"><div class="ecal" style="--nd:${dias.length}">${corpo}</div></div>${mais}${leg2}</div></div>`;
 }
 
 // Dados da pessoa e o resumo do mês (dias de trabalho, folgas, férias e ausências).
