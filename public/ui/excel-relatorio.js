@@ -15,7 +15,7 @@ import { painelAuto } from '../contas/painel-auto.js';
 // fmt: 'txt' (padrão) | 'int' | 'pct' (0 a 100) | 'pct1' (0 a 100, com uma casa: 97,3%) | 't' (toneladas) | 'h' (horas: número no Excel, "14h 40" no papel). Valor null fica em branco.
 
 // Cores da marca, as mesmas do site (estilo.css: --accent e --navy).
-export const COR = { marca: 'F05A26', escuro: '272662', tinta: '1F2328', cinza: '6B7280', linha: 'D0D4DA', zebra: 'F6F7F9', total: 'E9EBEE', claro: 'FDF0EB' };
+export const COR = { marca: 'F05A26', escuro: '272662', tinta: '1F2328', cinza: '6B7280', linha: 'D0D4DA', zebra: 'F6F7F9', total: 'E9EBEE', claro: 'FDF0EB', creme: 'F7ECDA', cartao: 'F3F4F7' };
 export const PALETA = ['272662', 'F05A26', '8A94A6', 'F2A65A', '2F7D6D', 'B4BAC5'];
 const COLS_PAINEL = 12; // a aba Painel tem 12 colunas iguais: os gráficos ficam alinhados, dois por linha
 
@@ -44,7 +44,7 @@ export function Estilos() {
   const xf = s => {
     const k = JSON.stringify(s); if (idx.has(k)) return idx.get(k);
     const f = fonte(s.fonte), fi = fundo(s.fundo), bo = borda(s.borda), nf = fmtId(s.fmt);
-    const al = `<alignment${s.h ? ` horizontal="${s.h}"` : ''} vertical="${s.v || 'center'}"${s.quebra ? ' wrapText="1"' : ''}/>`;
+    const al = `<alignment${s.h ? ` horizontal="${s.h}"` : ''} vertical="${s.v || 'center'}"${s.quebra ? ' wrapText="1"' : ''}${s.ind ? ` indent="${s.ind}"` : ''}/>`;
     const i = xfs.length + 1; xfs.push(`<xf numFmtId="${nf}" fontId="${f}" fillId="${fi}" borderId="${bo}" xfId="0"${nf ? ' applyNumberFormat="1"' : ''} applyFont="1"${fi ? ' applyFill="1"' : ''}${bo ? ' applyBorder="1"' : ''} applyAlignment="1">${al}</xf>`);
     idx.set(k, i); return i;
   };
@@ -54,14 +54,27 @@ export function Estilos() {
 }
 const SIT = { ok: ['E6F4EA', '1E7B34'], warn: ['FFF4E0', '9A5B00'], bad: ['FDE8E8', 'B42318'], neu: ['F1F2F4', '6B7280'] };
 const FINA = { l: 'thin', r: 'thin', t: 'thin', b: 'thin', c: COR.linha };
+const CART = { l: 'thick', r: 'thick', t: null, b: null, c: 'FFFFFF' };
 export function estilosPadrao(E) {
   const num = f => (f && f !== 'txt' ? 'right' : 'left');
   return {
-    titulo: E.xf({ fonte: { sz: 16, b: 1, cor: COR.tinta }, v: 'center' }),
-    marca: E.xf({ fonte: { sz: 12, b: 1, cor: COR.marca }, h: 'right' }),
-    meta: E.xf({ fonte: { sz: 10, cor: COR.cinza } }),
-    linhaMarca: E.xf({ borda: { b: 'medium', c: COR.tinta } }),
-    secao: E.xf({ fonte: { sz: 12, b: 1, cor: COR.marca } }),
+    // Identidade 2027: faixa azul-marinho com o título em branco, linha creme com os filtros e um fio laranja.
+    titulo: E.xf({ fonte: { sz: 16, b: 1, cor: 'FFFFFF' }, fundo: COR.escuro, h: 'left', ind: 1, v: 'center' }),
+    marca: E.xf({ fonte: { sz: 14, b: 1, cor: COR.marca }, fundo: COR.escuro, h: 'right', ind: 1 }),
+    meta: E.xf({ fonte: { sz: 10, cor: COR.escuro }, fundo: COR.creme, h: 'left', ind: 1 }),
+    linhaMarca: E.xf({ fundo: COR.marca }),
+    secao: E.xf({ fonte: { sz: 12, b: 1, cor: COR.escuro } }),
+    // Título de seção na largura toda, com fio laranja embaixo (Indicadores, Gráficos, Resumos, Como ler).
+    secaoL: E.xf({ fonte: { sz: 12, b: 1, cor: COR.escuro }, borda: { b: 'medium', c: COR.marca }, v: 'bottom' }),
+    // Números em cartões: fundo cinza claro e borda branca grossa (o espaço entre um cartão e outro).
+    cartRot: E.xf({ fonte: { sz: 9, b: 1, cor: COR.cinza }, fundo: COR.cartao, borda: CART, h: 'left', ind: 1, v: 'bottom', quebra: 1 }),
+    cartVal: f => E.xf({ fonte: { sz: 20, b: 1, cor: COR.escuro }, fundo: COR.cartao, borda: CART, fmt: f, h: 'left', ind: 1 }),
+    cartDet: E.xf({ fonte: { sz: 9, cor: '4B5563' }, fundo: COR.cartao, borda: CART, h: 'left', ind: 1, v: 'top', quebra: 1 }),
+    cartSit: k => E.xf({ fonte: { sz: 9, b: 1, cor: SIT[k][1] }, fundo: SIT[k][0], borda: CART, h: 'left', ind: 1, v: 'top', quebra: 1 }),
+    // Página "Como ler"
+    guiaTxt: E.xf({ fonte: { sz: 10, cor: '333333' }, borda: { b: 'thin', c: 'E5E7EB' }, quebra: 1, v: 'top' }),
+    guiaNum: E.xf({ fonte: { sz: 10, b: 1, cor: 'FFFFFF' }, fundo: COR.marca, h: 'center', v: 'top' }),
+    guiaLink: E.xf({ fonte: { sz: 10, b: 1, cor: '1D4ED8' }, borda: { b: 'thin', c: 'E5E7EB' }, v: 'top' }),
     sub: E.xf({ fonte: { sz: 9, i: 1, cor: COR.cinza } }),
     cab: f => E.xf({ fonte: { sz: 10, b: 1, cor: 'FFFFFF' }, fundo: COR.escuro, borda: { ...FINA, c: COR.escuro }, h: num(f) === 'right' ? 'right' : 'left', quebra: 1 }),
     cel: (f, z) => E.xf({ fonte: { sz: 10, cor: '333333' }, fundo: z ? COR.zebra : null, borda: FINA, fmt: f, h: num(f), quebra: f === 'txt' || !f ? 1 : 0 }),
@@ -91,7 +104,7 @@ export function Aba(nome) {
       return v == null ? `<c ${at}/>` : typeof v === 'number' ? `<c ${at}><v>${v}</v></c>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
     }).join('')}</row>`;
   }).join('');
-  return { nome, put, juntar, mescla, alturas, xmlDados, larguras: [], graficos: [], filtro: null, congela: 0 };
+  return { nome, put, juntar, mescla, alturas, xmlDados, larguras: [], graficos: [], filtro: null, congela: 0, links: [], barras: [], tab: null };
 }
 
 // Larguras pelo maior texto da coluna (entre 9 e 60 caracteres).
@@ -99,11 +112,15 @@ const largura = (l, c, min = 9) => Math.min(60, Math.max(min, ...l.map(x => Stri
 
 // Cabeçalho de cada aba: título, a marca e a linha com os filtros, igual ao papel impresso.
 export function cabecalho(A, S, rel, ncols) {
-  A.juntar(0, 0, Math.max(0, ncols - 2), rel.titulo, S.titulo); A.put(ncols - 1, 0, 'DIKMA', S.marca); A.alturas[0] = 30;
-  A.juntar(0, 1, ncols - 1, (rel.meta || []).join('   ·   '), S.meta); A.alturas[1] = 18;
-  for (let c = 0; c < ncols; c++) A.put(c, 2, null, S.linhaMarca); A.alturas[2] = 6;
+  A.juntar(0, 0, Math.max(0, ncols - 2), rel.titulo, S.titulo); A.put(ncols - 1, 0, 'DIKMA', S.marca); A.alturas[0] = 36;
+  A.juntar(0, 1, ncols - 1, (rel.meta || []).join('   ·   '), S.meta); A.alturas[1] = 20;
+  for (let c = 0; c < ncols; c++) A.put(c, 2, null, S.linhaMarca); A.alturas[2] = 4;
   return 4;
 }
+// Título de seção na largura toda da aba; devolve a próxima linha.
+export function secaoLarga(A, S, r, ncols, txt) { A.juntar(0, r, ncols - 1, txt, S.secaoL); A.alturas[r] = 24; return r + 1; }
+// Barras dentro das células de % (formatação condicional), para ler a proporção de relance.
+const barrasPct = (A, cols, ini, fim, mapa) => { if (fim < ini) return; cols.forEach((c, i) => { if (c.fmt === 'pct' || c.fmt === 'pct1') { const cc = mapa ? mapa[i] : i; A.barras.push(`${ref(cc, ini)}:${ref(cc, fim)}`); } }); };
 
 // Uma tabela a partir da linha r; devolve a próxima linha livre e onde ficaram os dados (para os gráficos).
 function tabelaNaAba(A, S, t, r) {
@@ -113,7 +130,7 @@ function tabelaNaAba(A, S, t, r) {
   const ini = r;
   t.linhas.forEach((l, j) => { t.cols.forEach((c, i) => A.put(i, r, valorCel(l[i], c.fmt), S.cel(c.fmt || 'txt', j % 2 === 1))); r++; });
   if (!t.linhas.length) { A.juntar(0, r, t.cols.length - 1, 'Nada no período.', S.cel('txt', false)); r++; }
-  const fim = r - 1;
+  const fim = r - 1; if (t.linhas.length) barrasPct(A, t.cols, ini, fim);
   if (t.total && t.linhas.length) { t.cols.forEach((c, i) => A.put(i, r, valorCel(t.total[i], c.fmt), S.tot(c.fmt || 'txt'))); r++; }
   return { prox: r + 2, pos: { aba: A.nome, cab, ini, fim: Math.max(ini, fim), n: t.linhas.length, cols: t.cols } };
 }
@@ -130,6 +147,7 @@ function tabelaNoPainel(A, S, t, r, c0) {
   const cab = r; for (let i = 0; i < n; i++) put(i, r, t.cols[i].t, S.cab(t.cols[i].fmt)); A.alturas[r] = 30; r++;
   const ini = r;
   t.linhas.forEach((l, j) => { for (let i = 0; i < n; i++) put(i, r, valorCel(l[i], t.cols[i].fmt), S.cel(t.cols[i].fmt || 'txt', j % 2 === 1)); r++; });
+  barrasPct(A, t.cols.slice(0, n), ini, r - 1, mapa);
   return { prox: r + 1, pos: { aba: A.nome, cab, ini, fim: Math.max(ini, r - 1), n: t.linhas.length, cols: t.cols, mapa } };
 }
 
@@ -173,7 +191,7 @@ function abaXml(A, rel, temDesenho) {
   const cols = A.larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
   const pane = A.congela ? `<pane ySplit="${A.congela}" topLeftCell="A${A.congela + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${A.congela + 1}" sqref="A${A.congela + 1}"/>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"${A.primeira ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${A.xmlDados()}</sheetData>${A.filtro ? `<autoFilter ref="${A.filtro}"/>` : ''}${A.mescla.length ? `<mergeCells count="${A.mescla.length}">${A.mescla.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>${xe(`&L&8Dikma Gestão · ArcelorMittal · Coqueria · ${rel.titulo}&R&8Página &P de &N`)}</oddFooter></headerFooter>${(A.quebras || []).length ? `<rowBreaks count="${A.quebras.length}" manualBreakCount="${A.quebras.length}">${A.quebras.map(q => `<brk id="${q}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}${temDesenho ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr>${A.tab ? `<tabColor rgb="FF${A.tab}"/>` : ''}<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"${A.primeira ? ' tabSelected="1"' : ''}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${A.xmlDados()}</sheetData>${A.filtro ? `<autoFilter ref="${A.filtro}"/>` : ''}${A.mescla.length ? `<mergeCells count="${A.mescla.length}">${A.mescla.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${A.barras.map((b, i) => `<conditionalFormatting sqref="${b}"><cfRule type="dataBar" priority="${i + 1}"><dataBar><cfvo type="num" val="0"/><cfvo type="num" val="1"/><color rgb="FFF2A65A"/></dataBar></cfRule></conditionalFormatting>`).join('')}${A.links.length ? `<hyperlinks>${A.links.map(l => `<hyperlink ref="${l.ref}" location="${xe(l.loc)}" display="${xe(l.txt)}"/>`).join('')}</hyperlinks>` : ''}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>${xe(`&L&8Dikma Gestão · ArcelorMittal · Coqueria · ${rel.titulo}&R&8Página &P de &N`)}</oddFooter></headerFooter>${(A.quebras || []).length ? `<rowBreaks count="${A.quebras.length}" manualBreakCount="${A.quebras.length}">${A.quebras.map(q => `<brk id="${q}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}${temDesenho ? '<drawing r:id="rId1"/>' : ''}</worksheet>`;
 }
 
 // Monta o .xlsx: { nome do arquivo no zip: texto }.
@@ -199,24 +217,22 @@ export function arquivosXlsx(rel) {
     });
   }
   let r = cabecalho(P, S, rel, nPainel);
+  // Uma frase para quem abre a planilha pela primeira vez.
+  if (!uma && (tabs.length || tabsP.length)) { P.juntar(0, r - 1, nPainel - 1, 'Como ler: os cartões trazem o principal; os gráficos e os resumos detalham. As listas completas estão nas abas seguintes (veja a aba "Como ler").', S.sub); P.alturas[r - 1] = 18; r++; }
   if ((rel.kpis || []).length) {
-    P.put(0, r, 'Indicadores', S.secao); P.alturas[r] = 20; r++;
-    // Com meta: colunas Meta, Situação e (se houver) o período anterior antes do detalhe.
-    const comMeta = rel.kpis.some(k => k.meta || k.sit); const comAnt = comMeta && rel.kpis.some(k => k.ant != null);
-    const cDet = comMeta ? (comAnt ? 7 : 6) : 4;
-    P.juntar(0, r, 2, 'Indicador', S.cab('txt')); P.put(3, r, 'Valor', S.cabC);
-    if (comMeta) { P.put(4, r, 'Meta', S.cabC); P.put(5, r, 'Situação', S.cabC); if (comAnt) P.put(6, r, rel.rotAnt || 'Anterior', S.cabC); }
-    P.juntar(cDet, r, nPainel - 1, 'Detalhe', S.cab('txt')); P.alturas[r] = 22; r++;
-    for (const k of rel.kpis) {
-      const f = k.fmt || 'int';
-      P.juntar(0, r, 2, k.rot, S.kpiRot); P.put(3, r, k.v == null ? '—' : valorCel(k.v, f), k.v == null ? S.kpiVal('txt') : S.kpiVal(f));
-      if (comMeta) {
-        P.put(4, r, k.meta || '—', S.kpiMeta);
-        P.put(5, r, k.sit ? k.sitTxt || '' : '—', k.sit && SIT[k.sit] ? S.sit(k.sit) : S.kpiMeta);
-        if (comAnt) P.put(6, r, k.ant == null ? '—' : valorCel(k.ant, f), S.kpiAnt(k.ant == null ? 'txt' : f));
-      }
-      P.juntar(cDet, r, nPainel - 1, k.det || '', S.kpiDet); P.alturas[r] = 26; r++;
-    }
+    // Números do topo em cartões, quatro por linha: o nome, o número grande e o detalhe (com a meta e a situação, se houver).
+    r = secaoLarga(P, S, r, nPainel, 'Indicadores'); r++;
+    const porLinha = 4, larg = Math.floor(nPainel / porLinha);
+    rel.kpis.forEach((k, i) => {
+      const f = k.fmt || 'int'; const c1 = (i % porLinha) * larg, c2 = c1 + larg - 1, rr = r + Math.floor(i / porLinha) * 4;
+      const meta = k.meta || k.sit ? [k.meta ? `Meta ${k.meta}` : '', k.sit ? k.sitTxt || '' : ''].filter(Boolean).join(' · ') : '';
+      const ant = k.ant != null ? `${rel.rotAnt || 'Anterior'}: ${fmtTexto(k.ant, f)}` : '';
+      P.juntar(c1, rr, c2, k.rot, S.cartRot); P.alturas[rr] = 26;
+      P.juntar(c1, rr + 1, c2, k.v == null ? '—' : valorCel(k.v, f), k.v == null ? S.cartVal('txt') : S.cartVal(f)); P.alturas[rr + 1] = 32;
+      P.juntar(c1, rr + 2, c2, [meta, ant, k.det].filter(Boolean).join(' · '), k.sit && SIT[k.sit] ? S.cartSit(k.sit) : S.cartDet); P.alturas[rr + 2] = 34;
+      P.alturas[rr + 3] = 8;
+    });
+    r += Math.ceil(rel.kpis.length / porLinha) * 4;
     r += 2;
   }
   const iniGraf = r;
@@ -233,13 +249,13 @@ export function arquivosXlsx(rel) {
   }
   if (c) r += ALT + 1;
   if (vagas.length) {
-    P.put(0, iniGraf - 1, 'Gráficos', S.secao); P.alturas[iniGraf - 1] = 20;
+    secaoLarga(P, S, iniGraf - 1, nPainel, 'Gráficos');
     // Na impressão: os gráficos começam numa página nova, duas faixas por página, sem cortar nenhum ao meio.
     P.quebras = [iniGraf - 1, ...faixas.filter((_, i) => i && i % 2 === 0).map(x => x)];
   }
   if (tabsP.length) {
     // Resumos do painel: dois por linha, cada um em meia largura, começando numa página nova na impressão.
-    r++; P.quebras = [...(P.quebras || []), r - 1]; P.put(0, r, 'Resumos', S.secao); P.alturas[r] = 20; r += 2;
+    r++; P.quebras = [...(P.quebras || []), r - 1]; r = secaoLarga(P, S, r, nPainel, 'Resumos') + 1;
     for (let i = 0; i < tabsP.length; i += 2) {
       const a = tabelaNoPainel(P, S, tabsP[i], r, 0); pos[tabsP[i].id] = a.pos; let prox = a.prox;
       if (tabsP[i + 1]) { const b = tabelaNoPainel(P, S, tabsP[i + 1], r, MEIA); pos[tabsP[i + 1].id] = b.pos; prox = Math.max(prox, b.prox); }
@@ -280,6 +296,33 @@ export function arquivosXlsx(rel) {
     };
     return { xml: graficoXml(g, d), ...v };
   });
+  if (abas[0] === P && !uma) P.tab = COR.marca;
+  // Página "Como ler" logo depois do Painel: o que tem em cada aba (com link), como usar e o que as cores querem dizer.
+  if (abas[0] === P && !uma && abas.length > 1 && rel.guia !== false) {
+    const G = Aba('Como ler'); G.tab = COR.escuro; G.larguras = [5, 30, 80];
+    let g = cabecalho(G, S, rel, 3);
+    g = secaoLarga(G, S, g, 3, 'O que tem nesta planilha') + 1;
+    const ts = new Map(); for (const t of tabs) { const n = nomeAba(t.aba || 'Quadros'); if (!ts.has(n)) ts.set(n, []); ts.get(n).push(t); }
+    const nK = (rel.kpis || []).length, nG = graf.length, nR = tabsP.length;
+    const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+    const desc = A => (A === P ? `Comece por aqui. ${[nK && pl(nK, 'número principal em cartão', 'números principais em cartões'), nG && pl(nG, 'gráfico', 'gráficos'), nR && pl(nR, 'quadro de resumo', 'quadros de resumo')].filter(Boolean).join(', ') || 'Resumo do assunto'}.`
+      : A === G ? 'Esta página: como ler e usar a planilha.'
+        : (ts.get(A.nome) || []).map(t => `${t.titulo || 'Lista completa'}: ${pl(t.linhas.length, 'linha', 'linhas')}`).join(' · ') + (A.filtro ? '. Tem filtro nas setas do cabeçalho.' : '.'));
+    [P, G, ...abas.slice(1)].forEach((A, i) => {
+      G.put(0, g, i + 1, S.guiaNum); G.put(1, g, A.nome, S.guiaLink); G.links.push({ ref: ref(1, g), loc: `${qAba(A.nome)}!A1`, txt: A.nome });
+      G.put(2, g, desc(A), S.guiaTxt); G.alturas[g] = 30; g++;
+    });
+    g = secaoLarga(G, S, g + 1, 3, 'Como usar') + 1;
+    ['Clique no nome de uma aba acima para ir direto a ela.',
+      'Os números, gráficos e resumos do Painel saem das listas das outras abas, com o período e os filtros escolhidos na tela do sistema.',
+      'Nas listas, use as setas do cabeçalho para filtrar ou ordenar. O cabeçalho fica parado quando você rola a página.',
+      'Para imprimir: a planilha já sai em A4 deitado, cabendo na largura da folha, com a marca e o número da página no rodapé.'
+    ].forEach((t, i) => { G.put(0, g, i + 1, S.guiaNum); G.juntar(1, g, 2, t, S.guiaTxt); G.alturas[g] = 30; g++; });
+    g = secaoLarga(G, S, g + 1, 3, 'O que as cores querem dizer') + 1;
+    [[S.cabC, 'Cabeçalho', 'Títulos das colunas de cada tabela.'], [S.cartVal('txt'), '123', 'Número principal (cartões do Painel).'], [S.sit('ok'), 'Na meta', 'Dentro do combinado.'], [S.sit('warn'), 'Atenção', 'Perto do limite: vale olhar.'], [S.sit('bad'), 'Fora da meta', 'Precisa de ação.']]
+      .forEach(([st, a, b]) => { G.put(1, g, a, st); G.put(2, g, b, S.guiaTxt); G.alturas[g] = 24; g++; });
+    abas.splice(1, 0, G);
+  }
   abas[0].primeira = true;
   // Arquivos do zip.
   const f = {};

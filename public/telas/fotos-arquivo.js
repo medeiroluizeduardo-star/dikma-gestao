@@ -89,7 +89,7 @@ async function gerarRelatorio() {
   iniciar('pptx', 'Lendo a programação do período…');
   try {
     const [semanas, FR] = await Promise.all([semanasDoPeriodo(k, p), import('./fotos-relatorio.js')]);
-    const { nome, blob, lim } = await FR.gerarArquivo({ k, de: p.de, ate: p.ate, tipo: A.tipo, area: A.area, rota: A.rotas, fotos: A.fotos, fora: REL.fora, dest: REL.dest, obs: A.obs, responsavel: responsavel(), semanas, progresso });
+    const { nome, blob, lim } = await FR.gerarArquivo({ k, de: p.de, ate: p.ate, tipo: A.tipo, area: A.area, rota: A.rotas, fotos: A.fotos, fora: REL.fora, dest: REL.dest, obs: A.obs, responsavel: responsavel(), modelo: A.modelo || 'atual', semanas, progresso });
     terminar('', `Relatório gerado: ${nome} (${FA.fmtBytes(blob.size)}, ${n0(lim.total - lim.fora)} fotos).${lim.fora ? ` ${plural(lim.fora, 'foto ficou', 'fotos ficaram')} de fora pelo limite de ${FA.MAX_FOTOS_PPTX}: escolha uma área, uma rota ou um período menor.` : ''}`);
     toast('Relatório em PowerPoint baixado');
   } catch (e) { terminar(msgErro(e)); toast('Não foi possível gerar o relatório'); }
@@ -245,6 +245,7 @@ function vPeriodo(k) {
         ${noRel > FA.MAX_FOTOS_PPTX ? `<p class="warn-t small m0"><b>${n0(noRel)} fotos no período:</b> entram ${FA.MAX_FOTOS_PPTX}, em rodízio entre as atividades do período. Para todas, escolha uma área, uma rota ou um período menor.</p>` : ''}
         ${marcadasRel(todas)}
         ${A.tipo === 'ativ' || A.tipo === 'ml' ? '' : `<label class="sel"><span>Observações do período (opcional)</span><textarea class="in" data-fa="obs" rows="3" maxlength="${FA.MAX_OBS}" placeholder="Ex.: chuva forte na quarta parou a limpeza da correia; área interditada pela Arcelor na sexta">${esc(A.obs)}</textarea></label>`}
+        <label class="sel"><span>Modelo do PowerPoint</span><select class="in" data-fa="modelo">${[['atual', 'Atual: um registro por página'], ['album', 'Novo: álbum com dois registros por página']].map(([v, t]) => `<option value="${v}" ${v === (A.modelo || 'atual') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="sel"><span>Responsável na capa</span><input class="in" data-fa="resp" maxlength="60" value="${esc(responsavel())}" placeholder="Nome do responsável"></label>
         <div class="row-gap"><button class="btn pri" data-act="faPptx" ${dis || !noRel ? 'disabled' : ''}>${I.dl} Gerar relatório (.pptx)</button></div></div>
       <div class="faacao"><b>${I.cam} Exportar fotos (.zip)</b><p class="small muted m0">Pastas por período, colaborador e atividade, com <span class="mono">indice.csv</span> e conferência do SHA-256 de cada foto. Depois de salvar, confirme para marcar como exportadas.</p>
@@ -331,6 +332,7 @@ document.addEventListener('change', e => {
   const t = e.target; const c = t && t.dataset && t.dataset.fa; if (!c) return;
   if (c === 'incluirExportadas' || c === 'incluirRecentes') { A[c] = t.checked; render(); return; }
   if (c === 'resp') { A.resp = t.value; return; }
+  if (c === 'modelo') { A.modelo = t.value === 'album' ? 'album' : 'atual'; return; }
   if (c === 'obs') { A.obs = t.value; try { localStorage.setItem(CHAVE_OBS, A.obs); } catch (e) { /* sem armazenamento */ } return; }
   if (ocupado()) return;
   if (c === 'per') { A.per = t.value; if (A.per === 'datas' && (!A.de || !A.ate)) { A.de = SEM.de; A.ate = SEM.ate; } }
