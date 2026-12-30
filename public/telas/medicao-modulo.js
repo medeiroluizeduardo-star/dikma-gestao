@@ -62,7 +62,7 @@ function conferencia(ym, ks = conjsDaVista(vista())) {
   let as = [];
   for (const x of xs) {
     as = as.concat(alertasConj({ k: x.k, nome: NOME_CJ[x.k], areasDias: x.areasDias, difsRH: x.difsRH, difsPonto: x.difsPonto, pessoas: x.contados, depara: x.depara,
-      equip: temEq() ? x.eqAlerta : [], paradasSemCausa: temEq() ? x.parSem : [], eqSemTipo: temEq() ? x.eqSemTipo || [] : [], cfgSalvo: x.cfgSalvo, escMes: escMesDe(x.k, ym), difsHE: x.difsHE || [], admFds: x.admFds || [] }));
+      equip: temEq() ? x.eqAlerta : [], paradasSemCausa: temEq() ? x.parSem : [], eqSemTipo: temEq() ? x.eqSemTipo || [] : [], cfgSalvo: x.cfgSalvo, escMes: escMesDe(x.k, ym), difsHE: x.difsHE || [], admFds: x.admFds || [], heSem: (x.heFora || []).filter(f => !f.ped) }));
     if (f.st === 'fechado' && f.snap && f.snap[x.k]) {
       const df = difFoto(f.snap[x.k], fotoConj(x));
       if (df.length) as.push({ id: `mudou|${x.k}`, nivel: 'critico', tipo: 'Fechamento', titulo: `${NOME_CJ[x.k]}: os números mudaram depois do fechamento`, det: df.slice(0, 8).join(' · '), ir: 'mpainel' });
