@@ -232,7 +232,7 @@ acoes.fpProgramar = () => {
 };
 
 // ---- Legenda das cores do status (a mesma no calendário do mês, no plano do ano e no histórico da pessoa) ----
-const legendaStatus = () => `<p class="fpc-leg muted small m0" aria-label="Cores das férias">${STATUS_FERIAS.filter(([k]) => k !== 'planejada').map(([k, t]) => `<i class="et-${k}"></i>${esc(t)}`).join(' ')}</p>`;
+const legendaStatus = () => `<div class="fpc-leg fpc-leg2" aria-label="Cores das férias">${STATUS_FERIAS.filter(([k]) => k !== 'planejada').map(([k, t]) => `<span><i class="et-${k}"></i>${esc(t)}</span>`).join('')}</div>`;
 
 // ---- Calendário do mês (29/12/2026): uma linha por pessoa, um quadrinho por dia, na cor do status ----
 // Embaixo, quantas pessoas estão de férias em cada dia (o dia mais cheio em destaque).
@@ -249,20 +249,30 @@ function calendarioMes(mes, ls) {
   const noDia = dias.map(d => new Set(comData.filter(l => l.f.inicio <= d && (l.termino || l.f.inicio) >= d).map(l => (l.p && l.p.mat) || l.f.mat || l.f.nome)).size);
   const maior = Math.max(0, ...noDia);
   const wd = d => new Date(d + 'T12:00:00').getDay();
-  const cab = `<div class="fpm-l fpm-cab" aria-hidden="true"><span class="fpm-n">Colaborador</span>${dias.map(d => `<span class="fpm-d${[0, 6].includes(wd(d)) ? ' fds' : ''}${d === TODAY ? ' hoje' : ''}"><b>${+d.slice(8)}</b><small>${DSEM[wd(d)]}</small></span>`).join('')}</div>`;
+  const colCls = d => `${[0, 6].includes(wd(d)) ? ' fds' : ''}${d === TODAY ? ' hoje' : ''}`;
+  const cab = `<div class="fpm-l fpm-cab" aria-hidden="true"><span class="fpm-n">Colaborador</span>${dias.map((d, i) => `<span class="fpm-d${colCls(d)}" style="grid-column:${i + 2}"><b>${+d.slice(8)}</b><small>${DSEM[wd(d)]}</small></span>`).join('')}</div>`;
+  const fundo = dias.map((d, i) => `<span class="fpm-c${colCls(d)}" style="grid-column:${i + 2}"></span>`).join('');
+  // Cada período é uma barra só, do primeiro ao último dia dentro do mês, com as datas escritas quando cabem.
+  const barra = (l, x) => {
+    const a = x.f.inicio < dias[0] ? dias[0] : x.f.inicio; const t = x.termino || x.f.inicio; const b = t > fim ? fim : t;
+    const i = +a.slice(8) + 1, j = +b.slice(8) + 2; const larga = j - i >= 6;
+    const txt = `${ddmm(x.f.inicio)} a ${ddmm(t)}`;
+    return `<button type="button" class="fpm-b et-${esc(x.etapa.k)}${x.f.inicio < dias[0] ? ' antes' : ''}${t > fim ? ' depois' : ''}" style="grid-column:${i} / ${j}" data-act="fpAbrir" data-id="${esc(x.f.id)}" title="${esc(nomePessoa(l.p, l.f))}: ${txt} · ${esc(x.etapa.t)}" aria-label="${esc(nomePessoa(l.p, l.f))}, férias de ${txt}, ${esc(x.etapa.t)}">${larga ? `<span>${txt}</span>` : ''}</button>`;
+  };
   let corpo = '';
   for (const [a, vs] of [...grupos.entries()].sort((x, y) => x[0].localeCompare(y[0]))) {
-    corpo += `<p class="fpm-area">${esc(a)} <span>${vs.length}</span></p>`;
+    corpo += `<div class="ecal-area"><b>${esc(a)}</b><span class="ecal-qt">${vs.length} ${vs.length === 1 ? 'pessoa' : 'pessoas'}</span></div>`;
     for (const { l, ps } of vs.sort((x, y) => nomePessoa(x.l.p, x.l.f).localeCompare(nomePessoa(y.l.p, y.l.f)))) {
-      const cel = dias.map(d => { const x = ps.find(q => q.f.inicio <= d && (q.termino || q.f.inicio) >= d);
-        return x ? `<button type="button" class="fpm-c et-${esc(x.etapa.k)}${[0, 6].includes(wd(d)) ? ' fds' : ''}" data-act="fpAbrir" data-id="${esc(x.f.id)}" title="${esc(nomePessoa(l.p, l.f))} · ${ddmm(d)} · ${esc(x.etapa.t)}" aria-label="${esc(nomePessoa(l.p, l.f))}, ${ddmm(d)}, ${esc(x.etapa.t)}"></button>` : `<span class="fpm-c${[0, 6].includes(wd(d)) ? ' fds' : ''}${d === TODAY ? ' hoje' : ''}"></span>`; }).join('');
-      corpo += `<div class="fpm-l"><span class="fpm-n" title="${esc(nomePessoa(l.p, l.f))}${l.g.turma ? ' · turma ' + esc(l.g.turma) : ''}">${l.p ? `<button type="button" class="btn ghost link" data-act="fpPessoa" data-mat="${esc(l.p.mat)}">${esc(nomePessoa(l.p, l.f))}</button>` : esc(nomePessoa(l.p, l.f))}${l.g.turma ? `<small> · ${esc(l.g.turma)}</small>` : ''}</span>${cel}</div>`;
+      const o = ps.slice().sort((x, y) => x.f.inicio.localeCompare(y.f.inicio));
+      const sub = [l.g.turma ? (l.g.turma === 'ADM' ? 'Administrativo' : 'Turma ' + l.g.turma) : '', o.map(x => x.etapa.t).filter((v, i, arr) => arr.indexOf(v) === i).join(' · ')].filter(Boolean).join(' · ');
+      const nome = l.p ? `<button type="button" class="btn ghost link" data-act="fpPessoa" data-mat="${esc(l.p.mat)}">${esc(nomePessoa(l.p, l.f))}</button>` : `<b>${esc(nomePessoa(l.p, l.f))}</b>`;
+      corpo += `<div class="fpm-l"><span class="fpm-n" title="${esc(nomePessoa(l.p, l.f))}${sub ? ' · ' + esc(sub) : ''}">${nome}<small>${esc(sub)}</small></span>${fundo}${o.map(x => barra(l, x)).join('')}</div>`;
     }
   }
-  const tot = `<div class="fpm-l fpm-tot"><span class="fpm-n">De férias no dia</span>${noDia.map(n => `<span class="fpm-d${n && n === maior ? ' pico' : ''}">${n || ''}</span>`).join('')}</div>`;
+  const tot = `<div class="fpm-l fpm-tot"><span class="fpm-n">De férias no dia</span>${noDia.map((n, i) => `<span class="fpm-d${colCls(dias[i])}${n && n === maior ? ' pico' : ''}" style="grid-column:${i + 2}">${n || ''}</span>`).join('')}</div>`;
   return `<section class="fpc-sec" aria-label="Calendário de férias do mês"><h3 class="p-t3 m0">Calendário de ${esc(nomeMes(mes))}</h3>${legendaStatus()}
     <div class="fpc-rol"><div class="fpm" style="--nd:${nd}">${cab}${corpo}${tot}</div></div>
-    <p class="muted small m0">Dia mais cheio: <b>${maior}</b> ${maior === 1 ? 'pessoa' : 'pessoas'} de férias ao mesmo tempo. Toque no quadrinho para abrir o período.</p></section>`;
+    <p class="muted small m0">Dia mais cheio: <b>${maior}</b> ${maior === 1 ? 'pessoa' : 'pessoas'} de férias ao mesmo tempo. Toque na barra para abrir o período e no nome para ver o histórico da pessoa.</p></section>`;
 }
 
 // ---- Disponibilidade do efetivo (29/12/2026): turma × semana, de hoje até 16 semanas ----

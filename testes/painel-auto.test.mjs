@@ -53,7 +53,7 @@ test('a aba Painel do arquivo: números, gráficos ligados aos resumos e as list
   const rel = relDeListas('justificativas', [{ nome: 'Justificativas', linhas: just }], new Date(2026, 11, 29));
   assert.equal(rel.semPainel, false);
   const f = arquivosXlsx(rel);
-  assert.match(f['xl/workbook.xml'], /<sheet name="Painel" sheetId="1"[^>]*\/><sheet name="Justificativas"/);
+  assert.match(f['xl/workbook.xml'], /<sheet name="Painel" sheetId="1"[^>]*\/><sheet name="Como ler"[^>]*\/><sheet name="Justificativas"/);
   assert.match(f['xl/worksheets/sheet1.xml'], /Registros na planilha/);
   assert.match(f['xl/worksheets/sheet1.xml'], /Resumos/);
   assert.match(f['xl/worksheets/sheet1.xml'], /<drawing r:id="rId1"\/>/);
@@ -62,7 +62,7 @@ test('a aba Painel do arquivo: números, gráficos ligados aos resumos e as list
   // O gráfico lê as células do resumo no Painel (nome na coluna A, quantidade na coluna C, que é a coluna do número).
   assert.match(f['xl/charts/chart1.xml'], /<c:f>'Painel'!\$A\$\d+:\$A\$\d+<\/c:f>/);
   assert.match(f['xl/charts/chart1.xml'], /<c:f>'Painel'!\$C\$\d+:\$C\$\d+<\/c:f>/);
-  assert.doesNotMatch(f['xl/worksheets/sheet2.xml'], /Resumos/);
+  assert.doesNotMatch(f['xl/worksheets/sheet3.xml'], /Resumos/);
   // Relatório pronto sem gráficos ganha os automáticos, mantendo os números dele.
   const r2 = completarPainel({ titulo: 'Férias', kpis: [{ rot: 'Períodos', v: 2 }], graficos: [], tabelas: [{ id: 'l', aba: 'Programação', lista: true, cols: [{ t: 'Colaborador' }, { t: 'Área' }, { t: 'Etapa' }], linhas: [['A', 'Pátio', 'Aviso'], ['B', 'Bateria', 'Aviso'], ['C', 'Pátio', 'Gozo']] }] });
   assert.deepEqual(r2.kpis, [{ rot: 'Períodos', v: 2 }]); assert.ok(r2.graficos.length >= 2);
