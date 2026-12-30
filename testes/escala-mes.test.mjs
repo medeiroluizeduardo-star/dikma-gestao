@@ -149,3 +149,18 @@ test('empréstimo para outro conjunto: não muda a presença e a Medição conta
   assert.equal(conjDoDia(e, 'patio', 'c1', '2026-12-06'), 'bateria');
   assert.equal(conjDoDia(e, 'patio', 'c1', '2026-12-08'), 'patio');
 });
+
+// 30/12/2026: dias antes do início do período mostram a rota de antes (depois do ajuste do RH no cadastro).
+test('rotasAntesDoPeriodo: desfaz as trocas das escalas aprovadas que começam depois do dia', async () => {
+  const { rotasAntesDoPeriodo } = await import('../public/contas/escala-mes.js');
+  const jan = { st: 'aprovado', ini: '2027-01-16', fim: '2027-02-15', rotas: { FP: { X: 'B', Y: 'B' } }, antes: { FP: { X: 'A', Y: 'A' } } };
+  const fev = { st: 'aprovado', ini: '2027-02-16', fim: '2027-03-15', rotas: { FP: { X: 'C' } }, antes: { FP: { X: 'B' } } };
+  const rasc = { st: 'rascunho', ini: '2027-01-20', rotas: { FP: { Z: 'Q' } }, antes: { FP: { Z: 'P' } } };
+  const cs = [{ id: 'X', area: 'FP', rota: 'C' }, { id: 'Y', area: 'FP', rota: 'A' }, { id: 'Z', area: 'FP', rota: 'Q' }];
+  const r1 = rotasAntesDoPeriodo([jan, fev, rasc], '2027-01-10', cs);
+  assert.equal(r1.get('X'), 'A'); // C → B (fev) → A (jan)
+  assert.equal(r1.has('Y'), false); // RH ainda não fez o ajuste: nada muda
+  assert.equal(r1.has('Z'), false); // escala não aprovada
+  assert.equal(rotasAntesDoPeriodo([jan, fev], '2027-02-01', cs).get('X'), 'B');
+  assert.equal(rotasAntesDoPeriodo([jan, fev], '2027-02-16', cs).size, 0); // do início em diante vale o cadastro
+});

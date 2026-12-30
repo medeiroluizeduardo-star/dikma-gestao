@@ -6,7 +6,7 @@ import { efetivoRota, coberturasDoDia, subDeOutroConjunto } from '../contas/hoje
 import { indiceFerias, indiceDesligados, areasDoCadastro } from '../contas/acessos.js';
 import { criarEscala, normRegime, letra, fatorRota, comoEra, escalaDaFicha } from '../contas/escala.js';
 import { aprovadasDoDia, movsDoDia, pessoasDaRota, pessoasDaArea } from '../contas/mover-rota.js';
-import { movsDoMesEscala, mesMais } from '../contas/escala-mes.js';
+import { movsDoMesEscala, mesMais, rotasAntesDoPeriodo } from '../contas/escala-mes.js';
 import { DB, title } from '../nucleo/base.js';
 import { ME, PL, COLABS, SK, DATAV, podeItem, setsDe, perfil } from '../nucleo/estado.js';
 
@@ -161,13 +161,25 @@ function movMesTudo(m) {
 export function movAprovDia(dt) { const m = movCache(); const ch = 'a|' + dt; if (!m.has(ch)) m.set(ch, aprovadasDoDia(movMesTudo(dt.slice(0, 7)), dt)); return m.get(ch); }
 export const movDoDia = dt => movsDoDia(movMesTudo(dt.slice(0, 7)), dt);
 export const movDe = (id, dt) => movMesTudo(dt.slice(0, 7))[id + '|' + dt] || null;
-// Pessoas na rota no dia (sem movimentação aprovada no dia, as do cadastro).
+// Cadastro como era no dia (30/12/2026): antes do início de uma Escala do mês aprovada, quem já teve a rota trocada pelo
+// RH aparece na rota de antes (contas/escala-mes.js › rotasAntesDoPeriodo). Sem troca, devolve o próprio COLABS.
+// Lê as escalas do mês do dia até o mês atual (no máximo 4 meses à frente).
+export function colabsNoDia(dt) {
+  const c = movCache(); const ch = 'h|' + dt + '|' + SK; if (c.has(ch)) return c.get(ch);
+  const hoje = today().slice(0, 7); const ms = []; for (let m = dt.slice(0, 7), i = 0; m <= hoje && i < 5; m = mesMais(m, 1), i++) ms.push(m);
+  if (DB.escMesWatch && ME) ms.forEach(m => DB.escMesWatch(SK, m));
+  const docs = ms.map(m => ((DB.cache.escmes || {})[SK + '_' + m] || {}).d).filter(Boolean);
+  const mud = dt < today() ? rotasAntesDoPeriodo(docs, dt, COLABS) : new Map();
+  const r = mud.size ? COLABS.map(x => (mud.has(x.id) ? { ...x, rota: mud.get(x.id) } : x)) : COLABS; c.set(ch, r); return r;
+}
+// Pessoas na rota no dia (sem movimentação aprovada no dia, as do cadastro como era no dia).
 export function colabsDaRotaNoDia(area, rota, dt, base) {
-  const ap = movAprovDia(dt); if (!ap.size) return base || COLABS.filter(c => c.area === area && c.rota === rota);
-  return pessoasDaRota(COLABS, area, rota, ap);
+  const L = colabsNoDia(dt);
+  const ap = movAprovDia(dt); if (!ap.size) return L === COLABS && base ? base : L.filter(c => c.area === area && c.rota === rota);
+  return pessoasDaRota(L, area, rota, ap);
 }
 // Pessoas da área no dia ('TODAS' = todas): quem foi para outra área sai, quem veio entra.
-export const colabsDaNoDia = (area, dt) => { const ap = movAprovDia(dt); return ap.size ? pessoasDaArea(COLABS, area, ap) : colabsDa(area); };
+export const colabsDaNoDia = (area, dt) => { const L = colabsNoDia(dt); const ap = movAprovDia(dt); return ap.size ? pessoasDaArea(L, area, ap) : L.filter(c => area === 'TODAS' || c.area === area); };
 let IDC = null, IDCv = null;
 const idsColabs = () => { if (IDCv !== COLABS) { IDC = new Set(COLABS.map(c => c.id)); IDCv = COLABS; } return IDC; };
 /* ---------------- NOMES DAS SITUAÇÕES ---------------- */

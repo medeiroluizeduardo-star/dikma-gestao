@@ -16,7 +16,7 @@ import { ME, COLABS, SK, AREAS, UI, salvarUI, isAdmin, myArea, areaScope, canEdi
 import { acoes } from '../nucleo/acoes.js';
 import { I } from '../ui/icones.js';
 import { rotasDa } from '../calc/atividades.js';
-import { fichaDe, escala, turmaDe, regimeDe, regimeNome, sitDia, fontesSit, sitTela, desligadoNoDia, contarDia, periodoDe, marcaPer, folgaEscala, escalaRota, SIT_NOME, SIT_TOM, colabsDa, HE_ORIG, HE_SIG, cobDoDia, cobertoPor, cobrindo, refSub, sitDoSub, folgaNoDia, nomeDe, curto, removerCobertura, areasSitDe, colabsDoSet, sitDoSet, movAprovDia, movDoDia, movDe, colabsDaNoDia } from '../calc/presenca.js';
+import { fichaDe, escala, turmaDe, regimeDe, regimeNome, sitDia, fontesSit, sitTela, desligadoNoDia, contarDia, periodoDe, marcaPer, folgaEscala, escalaRota, SIT_NOME, SIT_TOM, colabsDa, HE_ORIG, HE_SIG, cobDoDia, cobertoPor, cobrindo, refSub, sitDoSub, folgaNoDia, nomeDe, curto, removerCobertura, areasSitDe, colabsDoSet, sitDoSet, movAprovDia, movDoDia, movDe, colabsDaNoDia, colabsNoDia } from '../calc/presenca.js';
 import { pedirMov, decidirMov, podePedir, podeAprovar, partesRota, rotaK } from '../contas/mover-rota.js';
 import { sheet, formSheet, toast } from '../ui/janelas.js';
 import { render, isMobile, trocarTela } from '../ui/shell.js';
@@ -495,7 +495,9 @@ export function vEsDia() {
   // Gestão mostra só a gestão (coordenação, supervisão, liderança e segurança juntas); Rota mostra todo mundo na rota em que
   // foi destinado, inclusive líderes, supervisores e técnicos. Busca, período e líder mostram todos.
   const porRota = !plano && !porGrupo && !porGestao;
-  let cs = plano ? colabsDa(area).filter(c => (!q.trim() || casa(kC(c), q)) && (!doFil || doFil(c))) : UI.eRota === '*' || porGrupo || porGestao ? colabsDa(area) : COLABS.filter(c => c.area + '|' + c.rota === UI.eRota);
+  // Cadastro como era no dia: antes do início de uma Escala do mês aprovada vale a rota de antes (30/12/2026).
+  const LD = colabsNoDia(dia); const daArea = LD === COLABS ? colabsDa(area) : LD.filter(c => area === 'TODAS' || c.area === area);
+  let cs = plano ? daArea.filter(c => (!q.trim() || casa(kC(c), q)) && (!doFil || doFil(c))) : UI.eRota === '*' || porGrupo || porGestao ? daArea : LD.filter(c => c.area + '|' + c.rota === UI.eRota);
   // De férias (vêm da ficha): saem da rota, do líder e da gestão e ficam num bloco próprio no fim (não contam no efetivo)
   const ferDia = c => sitDia(c, dia).v === 'FE'; const FER = 'Z|FER';
   if (porGestao && !plano) cs = cs.filter(c => nivelG(c));
@@ -506,7 +508,7 @@ export function vEsDia() {
   cs = cs.map(c => { const v = movs.get(c.id); if (!v || v.de !== c.area + '|' + c.rota) return c; return v.st === 'aprovado' ? { ...c, _foi: v } : v.st === 'pendente' ? { ...c, _pend: v } : c; });
   const comVeio = porRota;
   if (comVeio) for (const v of ap.values()) {
-    const o = COLABS.find(x => x.id === v.id); const p = partesRota(v.para); if (!o || o.area + '|' + o.rota !== v.de) continue;
+    const o = LD.find(x => x.id === v.id); const p = partesRota(v.para); if (!o || o.area + '|' + o.rota !== v.de) continue;
     if (area !== 'TODAS' && p.area !== area) continue; if (UI.eRota !== '*' && UI.eRota !== v.para) continue;
     cs.push({ ...o, area: p.area, rota: p.rota, _veio: v });
   }
