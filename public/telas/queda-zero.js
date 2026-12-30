@@ -16,7 +16,7 @@ import { cfgF } from './fotos.js';
 import { campoBusca, semAcento } from '../ui/busca.js';
 import { registrarRelatorio, agoraTxt } from '../ui/indicadores-acoes.js';
 import { QZ_EQUIP, QZ_PRODUTOS, QZ_MAX_LINHAS, calcQZ, valorQZ, resultadoQZ, fatorQZ, fmtT, textoQZ, qzDoDia, totalDiaQZ, chaveNovaQZ, QZ_LOCAIS, QZ_MOTIVOS, listaQZ, novoNomeQZ, pidFotoQZ, fotosQZ, lancamentosMesQZ, lancamentosFaixaQZ, quedaDaSemanaQZ, semanasDoMesQZ, resumoQZ } from '../contas/queda-zero.js';
-import { fotosCarregando, atencao, variacao } from '../ui/padrao.js';
+import { fotosCarregando, atencao, variacao, indicadores, vazio } from '../ui/padrao.js';
 import { atencaoQZ } from '../contas/ind-atencao.js';
 import { metaDe } from '../contas/contrato.js';
 import { podeAbrir } from '../nucleo/navegacao.js';
@@ -296,12 +296,12 @@ acoes.qzSemFotos = (t, d) => { const doc = DB.cache.semanas[d.w] || docAtual(); 
 // Área (como no Apontar), semana do topo com o total de cada dia, o dia escolhido com os lançamentos e o total do mês.
 export function vQuedaZero() {
   if (UI.dia == null || UI.dia < 0 || UI.dia > 6) { const t = Math.round((pd(TODAY) - pd(UI.ini)) / 864e5); UI.dia = t >= 0 && t < 7 ? t : 0; }
-  const area = areaQZ(); if (!AREAS.length) return `<div class="card"><div class="empty">Este conjunto ainda não tem áreas com rota. Quando as áreas e rotas forem cadastradas, as atividades aparecem aqui.</div></div>`;
+  const area = areaQZ(); if (!AREAS.length) return vazio('Sem áreas com rota', 'Quando as áreas e rotas deste conjunto forem cadastradas, a Queda zero aparece aqui.');
   UI.apArea = area; const k = UI.dia;
   const lista = myArea() ? myAreas() : AREAS;
   const chips = !myArea() || myAreas().length > 1 ? `<div class="rchips linha" role="group" aria-label="Área">${lista.map(a => `<button class="rchip" data-aparea="${a}" aria-pressed="${a === area}">${AREA_S[a]}</button>`).join('')}</div>` : '';
   const doc = DB.cache.semanas[area + '|' + UI.ini];
-  if (!doc) return chips + `<div class="card"><div class="empty">Esta semana ainda não foi gerada para ${AREA_S[area]}.</div></div>`;
+  if (!doc) return chips + vazio('Semana não gerada', `Esta semana ainda não foi gerada para ${AREA_S[area]}.`);
   const dias = DAYS.map((d, j) => { const dt = add(UI.ini, j); const t = totalDiaQZ(doc, j); return `<button class="dbtn qzdia ${dt === TODAY ? 'hoje' : ''}" data-dia="${j}" aria-pressed="${j === k}" aria-label="${d} ${dt.slice(8)}${t ? ` · ${fmtT(t)}` : ''}"><small>${d}</small><b>${dt.slice(8)}</b><span class="num">${t ? esc(fmtCurto(t)) : '—'}</span></button>`; }).join('');
   const semana = DAYS.reduce((n, _, j) => n + totalDiaQZ(doc, j), 0);
   // Lançamentos do mês (semanas da área no mês escolhido, só os dias do mês): total e soma por local e por motivo.
@@ -317,7 +317,10 @@ export function vQuedaZero() {
   const rel = podeRelFotos() ? `<div class="row-gap"><button type="button" class="btn sm" data-act="relFotosQZ" data-relarea="${esc(area)}">${I.cam} Relatório fotográfico das quedas</button></div>` : '';
   return chips + cartaoSemanaQZ(qs.find(x => x.area === area), area, nSem) + rel
     + `<div class="dayscroll" role="group" aria-label="Dia">${dias}</div>
-    <div class="kpis qzkpis"><div class="kpi"><span class="lbl">Semana</span><span class="v num">${esc(fmtCurto(semana))}</span><span class="s">${nSem} lançamento${nSem === 1 ? '' : 's'}</span></div><div class="kpi"><span class="lbl">Mês ${esc(UI.mes.slice(5))}/${esc(UI.mes.slice(0, 4))}</span><span class="v num">${esc(fmtCurto(mes))}</span><span class="s">${doMes.length} lançamento${doMes.length === 1 ? '' : 's'}</span></div></div>`
+    ${indicadores([
+      { rotulo: 'Semana', valor: fmtCurto(semana), variacao: `<span>${nSem} lançamento${nSem === 1 ? '' : 's'}</span>` },
+      { rotulo: `Mês ${UI.mes.slice(5)}/${UI.mes.slice(0, 4)}`, valor: fmtCurto(mes), variacao: `<span>${doMes.length} lançamento${doMes.length === 1 ? '' : 's'}</span>` }
+    ])}`
     + cartaoQZ(doc, k, canEdit(area))
     + (lista.length > 1 ? areasSemanaQZ(qs, lista, area) : '')
     + resumoMes
