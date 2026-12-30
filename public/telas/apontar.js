@@ -15,6 +15,9 @@ import { exigeFoto, fotosDaCel, FASES_FOTO } from '../contas/fotos.js';
 import { motivoBase, lerMotivo, montarMotivo, faltaDetalhe, DETALHE_MOTIVO } from '../contas/justificativa.js';
 import { resumoExec, agruparLocais, mesmoLocal, fotosDoLocal, SITUACAO } from '../contas/execucao.js';
 import { vProg, vAprovar, seloAprov } from './atividades.js';
+import { indicadores, vazio } from '../ui/padrao.js';
+// Visual padrão (29/12/2026): selos da situação com as etiquetas de ui/padrao.js (cor + texto), no lugar das pílulas antigas.
+const ETQ = { ok: 'ok', bad: 'critico', warn: 'atencao', neu: 'neutro', ext: 'info' };
 import { ESQUELETO } from '../ui/movimento.js';
 import { abrirFora, editarFora } from './fora-prog.js';
 import { partesFP, textoFP } from '../contas/fora-prog.js';
@@ -33,7 +36,7 @@ export function vApontar() {
   let area = areaScope();
   const varias = !myArea() || myAreas().length > 1;
   if (area === 'TODAS') { area = AREAS.includes(UI.apArea) ? UI.apArea : AREAS.slice().sort((a, b) => pendDia(b, UI.dia) - pendDia(a, UI.dia))[0]; }
-  if (!AREAS.length) return `<div class="card"><div class="empty">Este conjunto ainda não tem áreas com rota. Quando as áreas e rotas forem cadastradas, as atividades aparecem aqui.</div></div>`;
+  if (!AREAS.length) return vazio('Sem áreas com rota', 'Este conjunto ainda não tem áreas com rota. Quando as áreas e rotas forem cadastradas, as atividades aparecem aqui.');
   UI.apArea = area;
   const per = perAp();
   // Aprovação (telas/atividades.js › vAprovar) fica aqui dentro: apontar, conferir e aprovar num lugar só.
@@ -46,7 +49,7 @@ export function vApontar() {
   if (per === 'melhorias') return segPer + chipsArea + vMelhorias(area);
   if (per !== 'dia' && !UI.apLocal) return segPer + chipsArea + vApPeriodo(area, per);
   const doc = DB.cache.semanas[area + '|' + UI.ini];
-  if (!doc) return segPer + chipsArea + `<div class="card"><div class="empty">Esta semana ainda não foi gerada para ${AREA_S[area]}.${admDe('ativ') ? ' <button class="btn sm" data-go="gerador">Abrir o Gerador de meses</button>' : ' O administrador gera os meses em Gerador de meses.'}</div></div>`;
+  if (!doc) return segPer + chipsArea + vazio('Semana ainda não gerada', `Esta semana ainda não foi gerada para ${AREA_S[area]}.${admDe('ativ') ? '' : ' O administrador gera os meses em Gerador de meses.'}`, admDe('ativ') ? '<button class="btn sm" data-go="gerador">Abrir o Gerador de meses</button>' : '');
   const k = UI.dia;
   const rts = rotasDa(area).filter(r => r.carga > 0).map(r => r.rota);
   const edit = canEdit(area);
@@ -74,7 +77,7 @@ export function vApontar() {
   ${edit || podeForaProg(area) ? `<div class="row-gap">${podeForaProg(area) ? `<button class="btn sm" data-act="foraProg">${I.plus} Fora da programação</button>` : ''}${apAqui ? `<button class="btn sm" data-act="aprvGrupo" data-k="${esc(add(UI.ini, k) + '|' + area + '|' + UI.aRota)}">${I.ok} Aprovar ${apAqui}</button>` : ''}</div>` : '<p class="muted small m0">Somente leitura nesta área.</p>'}</div>`;
   if (items.length && done === items.length) h += `<div class="card fimrota"><div class="body row-between"><span><b>Rota concluída.</b>${proxima ? ` Próxima com pendência: ${esc(proxima)} (${pendR(proxima)}).` : ' Nenhuma outra rota pendente neste dia.'}</span>${proxima ? `<button class="btn pri sm" data-arota="${esc(proxima)}">Ir para ${esc(proxima)}</button>` : ''}</div></div>`;
   if (ferDia(k)) h += `<p class="ferav"><b>Feriado · ${esc(ferDia(k))}</b> — dia sem operação. ${fers.length ? `${fers.length === 1 ? 'A atividade programada desta rota não conta' : `As ${fers.length} atividades programadas desta rota não contam`} como atrasada${fers.length === 1 ? '' : 's'} nem pendente${fers.length === 1 ? '' : 's'}.` : 'As atividades programadas não contam como atrasadas nem pendentes.'}</p>`;
-  if (!items.length && !fers.length) h += `<div class="card"><div class="empty">Nada programado para esta rota em ${DAYS[k]}.${podeForaProg(area) ? ' Use “Fora da programação” para incluir uma atividade.' : ''}</div></div>`;
+  if (!items.length && !fers.length) h += vazio('Nada programado', `Nada programado para esta rota em ${DAYS[k]}.${podeForaProg(area) ? ' Use “Fora da programação” para incluir uma atividade.' : ''}`);
   // extras que o supervisor devolveu (saíram da lista): o líder vê o motivo e registra de novo se for o caso
   const exDev = doc.ids.map((id, i) => ({ i, p: PL.get(id) })).filter(x => x.p && x.p.rota === UI.aRota && doc.d[x.i][k] === '_' && estAprov(doc, x.i, k) === 'dev');
   if (exDev.length) h += `<p class="aviso">${exDev.map(x => { const a = aprovDe(doc, x.p.id, k) || {}; return `Extra reprovada: <b>${esc(x.p.ativ)}</b> — ${esc(a.mot || '')}${a.nome ? ` (${esc(title(curto(a.nome)))})` : ''}`; }).join('<br>')}</p>`;
@@ -100,7 +103,7 @@ export function vApontar() {
     const ext = g.itens.filter(x => doc.d[x.i][k] === 'E').length;
     const nfp = g.itens.filter(x => doc.fp && doc.fp[x.p.id + '|' + k]).length; const urg = g.itens.some(x => { const f = doc.fp && doc.fp[x.p.id + '|' + k]; return f && f.urg && doc.d[x.i][k] === 'P'; });
     h += `<button type="button" class="lcard ${r.situ === 'afazer' || r.situ === 'vazio' ? 'neu' : r.faixa}${dev ? ' devolvida' : ''}" data-act="apLocal" data-k="${esc(g.local)}" aria-label="${esc(g.local)}: ${r.feitas} de ${r.prev} feitas${r.pct == null ? '' : `, ${r.pct}%`}, ${sit.t}">
-      <span class="lc-top"><b>${esc(g.local)}</b>${urg ? '<span class="pill bad">urgente</span>' : ''}<span class="pill ${sit.c}">${sit.t}</span></span>
+      <span class="lc-top"><b>${esc(g.local)}</b>${urg ? '<span class="p-etq critico">urgente</span>' : ''}<span class="p-etq ${ETQ[sit.c]}">${sit.t}</span></span>
       <span class="lc-sub">${r.prev} atividade${r.prev === 1 ? '' : 's'}${ext ? ` · ${ext} extra${ext > 1 ? 's' : ''}` : ''}${nfp ? ` · ${nfp} fora da programação` : ''}${nf ? ` · <span class="lc-foto">${I.cam}<span class="num">${nf}</span></span>` : ''}${pend ? ` · ${pend} aguardando aprovação` : ''}${dev ? ` · <b class="semt">${dev} reprovada${dev > 1 ? 's' : ''}</b>` : ''}</span>
       <span class="lc-bar"><span class="meter"><i style="width:${r.pct || 0}%"></i></span><span class="lc-p num">${r.pct == null ? '—' : r.pct + '%'}</span></span>
       <span class="lc-num num">${r.feitas} feita${r.feitas === 1 ? '' : 's'} · ${r.nao} não feita${r.nao === 1 ? '' : 's'} · ${r.pend} a fazer</span>
@@ -137,7 +140,7 @@ function vApPeriodo(area, per) {
 function vApMes(area, rota, rts) {
   const ws = weeksOfMonth(UI.mes);
   const docs = docsFor({ mes: UI.mes, area });
-  if (!docs.length) return `<div class="card"><div class="empty">${monthLabel(UI.mes)} ainda não foi gerado para ${AREA_S[area]}.${admDe('ativ') ? ' <button class="btn sm" data-go="gerador">Abrir o Gerador de meses</button>' : ''}</div></div>`;
+  if (!docs.length) return vazio('Mês ainda não gerado', `${monthLabel(UI.mes)} ainda não foi gerado para ${AREA_S[area]}.`, admDe('ativ') ? '<button class="btn sm" data-go="gerador">Abrir o Gerador de meses</button>' : '');
   const porIni = new Map(docs.map(d => [d.ini, d]));
   const nomeDe = p => (rota === 'TODAS' ? p.rota : String(p.local || '').trim() || 'Sem local');
   const linhas = new Map();
@@ -162,9 +165,16 @@ function vApMes(area, rota, rts) {
     return `<button type="button" class="pill ${r.prev ? PILL[r.faixa] : 'neu'} num apmes-c" data-act="apSemana" data-k="${esc(abre)}" title="${esc(tit)}" aria-label="${esc(tit)}, abrir a semana">${r.prev ? `${r.pct}%<small>${r.feitas}/${r.prev}</small>` : `${tudo.prev}<small>prog.</small>`}</button>`;
   };
   const semHoje = ini => TODAY >= ini && TODAY <= add(ini, 6);
-  let h = `<div class="mini compacta">${ate.pct == null ? '' : `<div><b class="num fx-${ate.faixa}">${ate.pct}%</b><span>Executado até hoje</span></div>`}<div><b class="num">${s.prog}</b><span>Programadas no mês</span></div><div><b class="num" style="color:var(--st-real)">${s.R}</b><span>Realizadas</span></div><div><b class="num" style="color:var(--st-nreal)">${s.N}</b><span>Não realizadas</span></div><div><b class="num" style="color:var(--st-atr)">${s.A}</b><span>Atrasadas</span></div></div>`;
+  // Até 4 números no topo (visual padrão): executado até hoje, realizadas (de quantas programadas), não realizadas e atrasadas.
+  const det = t => `<span>${esc(t)}</span>`;
+  let h = indicadores([
+    { rotulo: 'Executado até hoje', valor: ate.pct == null ? '—' : String(ate.pct), unidade: ate.pct == null ? '' : '%', situacao: ate.pct == null ? '' : ate.faixa, variacao: det('Feitas ÷ previstas até hoje') },
+    { rotulo: 'Realizadas', valor: String(s.R), situacao: 'ok', variacao: det(`de ${s.prog} programadas no mês`) },
+    { rotulo: 'Não realizadas', valor: String(s.N), situacao: s.N ? 'critico' : '', variacao: det('Com justificativa') },
+    { rotulo: 'Atrasadas', valor: String(s.A), situacao: s.A ? 'atencao' : 'ok', variacao: det('Sem apontamento') }
+  ]);
   h += `<p class="muted small m0">${monthLabel(UI.mes)} · ${rota === 'TODAS' ? 'cada linha é uma rota' : 'cada linha é um local da rota'}. Porcentagem = feitas ÷ previstas até hoje. Toque numa semana para ver os dias.</p>`;
-  if (!ordem.length) return h + `<div class="card"><div class="empty">Nada programado ${rota === 'TODAS' ? 'nesta área' : 'nesta rota'} em ${monthLabel(UI.mes)}.</div></div>`;
+  if (!ordem.length) return h + vazio('Nada programado', `Nada programado ${rota === 'TODAS' ? 'nesta área' : 'nesta rota'} em ${monthLabel(UI.mes)}.`);
   h += `<div class="card"><div class="tw"><table class="apmes"><thead><tr><th>${rota === 'TODAS' ? 'Rota' : 'Local / equipamento'}</th>${ws.map(w => `<th class="c${semHoje(w) ? ' today' : ''}">${ddmm(w)}<br><span class="thd">a ${ddmm(add(w, 6))}</span></th>`).join('')}</tr></thead><tbody>`;
   for (const L of ordem) h += `<tr><td><b>${esc(L.nome)}</b></td>${ws.map(w => `<td class="c${semHoje(w) ? ' today' : ''}">${celula(L, w)}</td>`).join('')}</tr>`;
   return h + '</tbody></table></div></div>';
@@ -213,7 +223,7 @@ function vLocal(doc, k, area, g, edit, varias, prox) {
   const nSalvas = temFotos(doc, k, g); const exig = fotosExigidas(doc, k, g, r); const cfg = cfgF();
   const faltaF = Math.max(0, exig - nSalvas - r.imgs.length); const mud = mudancas(doc, k, r); const dirty = mud.length > 0 || r.imgs.length > 0;
   const pendAp = g.itens.filter(x => efetivo(doc, k, r, x.i) === 'P').length;
-  let h = `<div class="apbar lchead"><div class="row-between"><button type="button" class="btn sm ckvoltar" data-act="ckVoltar">← Voltar aos locais</button><span class="pill ${sit.c}">${sit.t}</span></div>
+  let h = `<div class="apbar lchead"><div class="row-between"><button type="button" class="btn sm ckvoltar" data-act="ckVoltar">← Voltar aos locais</button><span class="p-etq ${ETQ[sit.c]}">${sit.t}</span></div>
     <div><h2 class="lc-tit">${esc(g.local)}</h2><p class="muted small m0">${esc(UI.aRota)}${varias ? ` · ${AREA_S[area]}` : ''} · ${DAYS[k]} ${ddmm(add(UI.ini, k))} · ${res.prev} atividade${res.prev === 1 ? '' : 's'} previstas</p></div>
     <div class="lc-bar ${res.situ === 'afazer' ? '' : res.faixa}"><span class="meter"><i style="width:${res.pct || 0}%"></i></span><span class="lc-p num ${res.situ === 'afazer' ? '' : res.faixa}">${res.pct == null ? '—' : res.pct + '%'}</span></div>
     <p class="muted small m0 num">Execução: ${res.feitas} feita${res.feitas === 1 ? '' : 's'} de ${res.prev} · ${res.nao} não feita${res.nao === 1 ? '' : 's'} · ${res.pend} a fazer</p>
@@ -224,9 +234,9 @@ function vLocal(doc, k, area, g, edit, varias, prox) {
     const raw = doc.d[i][k]; const v = efetivo(doc, k, r, i); const c = v === 'P' && passou ? 'A' : v; const m = motivoDe(doc, k, r, i);
     const ea = estAprov(doc, i, k); const av = ea ? aprovDe(doc, p.id, k) || {} : null; const fp = doc.fp && doc.fp[p.id + '|' + k];
     const alterada = r.v[i] != null && (v !== raw || (v === 'N' && m !== (doc.m[p.id + '|' + k] || '')));
-    const selo = alterada ? ' · <span class="pill neu">não salvo</span>' : ea === 'pend' ? ' · <span class="pill neu">aguardando aprovação</span>' : ea === 'ok' ? ' · <span class="pill ok">aprovada</span>' : ea === 'dev' ? ' · <span class="pill bad">devolvida</span>' : '';
-    h += `<div class="act ${c}${ea === 'dev' && !alterada ? ' devolvida' : ''}"><div class="minw"><div class="t">${esc(p.ativ)}</div><div class="l">${p.tipo ? esc(title(p.tipo)) + ' · ' : ''}<span class="mono">${p.id}</span>${raw === 'E' ? ' · <span class="pill ext">extra</span>' : ''}${fp ? ` · <span class="pill ext">fora da programação</span>${fp.urg && v === 'P' ? ' <span class="pill bad">urgente</span>' : ''}` : ''}${c === 'A' ? ' · <span class="pill warn">atrasada</span>' : ''}${selo}</div>${fp ? blocoFP(fp, i, k, raw === 'P' && v === 'P' && podeForaProg(area), podeForaProg(area)) : ''}${v === 'N' ? `<div class="m">${m ? `Justificativa: ${esc(m)}` : '<span class="semt">Sem justificativa</span>'}${edit ? ` <button class="btn ghost link" data-act="ckJust" data-k="${i}">${m ? 'editar' : 'justificar'}</button>` : ''}</div>` : ''}${ea === 'dev' && !alterada ? `<div class="m devm">Reprovada${av.nome ? ` por ${esc(title(curto(av.nome)))}` : ''}: ${esc(av.mot || '')}. Confira e aponte de novo.</div>` : ''}</div>
-    ${edit ? `<div class="bt">${raw === 'E' ? `<button class="no-btn" data-ap="${i}|${k}|rmE" aria-label="Remover extra" title="Remover extra">✕</button>` : `<button class="ok-btn" data-act="ckR" data-k="${i}" aria-pressed="${v === 'R'}" aria-label="Feita">✓</button><button class="no-btn" data-act="ckN" data-k="${i}" aria-pressed="${v === 'N'}" aria-label="Não feita">✕</button>`}</div>` : `<span class="pill ${{ R: 'ok', E: 'ok', N: 'bad', A: 'warn' }[c] || 'neu'}">${{ R: 'Feita', E: 'Extra', N: 'Não feita', A: 'Atrasada', P: 'A fazer' }[c] || ST_NOME[c] || ''}</span>`}</div>`;
+    const selo = alterada ? ' · <span class="p-etq neutro">não salvo</span>' : ea === 'pend' ? ' · <span class="p-etq neutro">aguardando aprovação</span>' : ea === 'ok' ? ' · <span class="p-etq ok">aprovada</span>' : ea === 'dev' ? ' · <span class="p-etq critico">devolvida</span>' : '';
+    h += `<div class="act ${c}${ea === 'dev' && !alterada ? ' devolvida' : ''}"><div class="minw"><div class="t">${esc(p.ativ)}</div><div class="l">${p.tipo ? esc(title(p.tipo)) + ' · ' : ''}<span class="mono">${p.id}</span>${raw === 'E' ? ' · <span class="p-etq info">extra</span>' : ''}${fp ? ` · <span class="p-etq info">fora da programação</span>${fp.urg && v === 'P' ? ' <span class="p-etq critico">urgente</span>' : ''}` : ''}${c === 'A' ? ' · <span class="p-etq atencao">atrasada</span>' : ''}${selo}</div>${fp ? blocoFP(fp, i, k, raw === 'P' && v === 'P' && podeForaProg(area), podeForaProg(area)) : ''}${v === 'N' ? `<div class="m">${m ? `Justificativa: ${esc(m)}` : '<span class="semt">Sem justificativa</span>'}${edit ? ` <button class="btn ghost link" data-act="ckJust" data-k="${i}">${m ? 'editar' : 'justificar'}</button>` : ''}</div>` : ''}${ea === 'dev' && !alterada ? `<div class="m devm">Reprovada${av.nome ? ` por ${esc(title(curto(av.nome)))}` : ''}: ${esc(av.mot || '')}. Confira e aponte de novo.</div>` : ''}</div>
+    ${edit ? `<div class="bt">${raw === 'E' ? `<button class="no-btn" data-ap="${i}|${k}|rmE" aria-label="Remover extra" title="Remover extra">✕</button>` : `<button class="ok-btn" data-act="ckR" data-k="${i}" aria-pressed="${v === 'R'}" aria-label="Feita">✓</button><button class="no-btn" data-act="ckN" data-k="${i}" aria-pressed="${v === 'N'}" aria-label="Não feita">✕</button>`}</div>` : `<span class="p-etq ${ETQ[{ R: 'ok', E: 'ok', N: 'bad', A: 'warn' }[c] || 'neu']}">${{ R: 'Feita', E: 'Extra', N: 'Não feita', A: 'Atrasada', P: 'A fazer' }[c] || ST_NOME[c] || ''}</span>`}</div>`;
   }
   h += '</div></div></div>';
   // Fotos do local: valem para todas as atividades do local no dia (guardadas uma vez só).
@@ -234,7 +244,7 @@ function vLocal(doc, k, area, g, edit, varias, prox) {
   // duas validações separadas: as atividades (supervisor) e as fotos (técnico de processo)
   const va = aprovacaoAtividadesLocal(g.itens.map(({ i, p }) => ({ est: estAprov(doc, i, k), a: aprovDe(doc, p.id, k) })));
   const vf = nSalvas ? validacaoFotosLocal(g.itens.filter(({ p }) => fotosDaCel(doc, p.id, k) > 0).map(({ p }) => valFotosDe(doc, p.id, k))) : null;
-  const pv = (rot, v) => `<span class="fv-l"><span class="muted">${rot}:</span> <span class="pill ${v.tom}">${v.tom === 'ok' ? '✓ ' : ''}${esc(v.texto)}</span></span>`;
+  const pv = (rot, v) => `<span class="fv-l"><span class="muted">${rot}:</span> <span class="p-etq ${ETQ[v.tom]}">${v.tom === 'ok' ? '✓ ' : ''}${esc(v.texto)}</span></span>`;
   h += `<div class="card"><header><h2>Fotos do local</h2><p>${exig ? `Obrigatória: pelo menos ${exig} foto${exig > 1 ? 's' : ''} do local` : 'Opcional: comprove o local com foto'} · máximo ${cfg.max}</p>${nSalvas ? `<span class="r"><button class="btn sm" data-act="ckVerFotos">${I.cam} Ver as ${nSalvas} salva${nSalvas > 1 ? 's' : ''}</button></span>` : ''}</header><div class="body">
     ${va || vf ? `<p class="m0 small fvalid">${va ? pv('Atividades (supervisor)', va) : ''}${vf ? pv('Fotos (técnico de processo)', vf) : ''}</p>` : ''}
     ${r.imgs.length ? `<div class="sgfotos">${r.imgs.map((f, j) => `<div class="sgfth"><img src="${f.thumb}" alt="Foto nova ${j + 1}"><button type="button" class="btn sm ghost" data-act="ckFotoRm" data-k="${j}" aria-label="Tirar a foto nova ${j + 1}">✕</button>${FASES_FOTO[f.fase] ? `<button type="button" class="ffase ${f.fase}" data-act="ckFotoFase" data-k="${j}" aria-label="Foto nova ${j + 1}: ${FASES_FOTO[f.fase]}. Tocar para trocar" title="Tocar para trocar">${FASES_FOTO[f.fase]}</button>` : ''}</div>`).join('')}</div>` : ''}
