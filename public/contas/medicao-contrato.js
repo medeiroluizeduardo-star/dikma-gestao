@@ -295,8 +295,10 @@ export function gradeEquip({ k, ym, cfgConj, frota, lanc, dias, util, statusHE =
 // foram para outro: [{ nome, mat, dt, h, de, para }] (de/para = conjunto), para mostrar a origem e o destino do custo.
 export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe, destino = null, k = null, origem = null }) {
   const dep = (cfgConj && cfgConj.depara) || {};
-  const D = {}, N = {}; const z = () => Object.fromEntries(FUNCOES.map(f => [f.id, {}]));
-  Object.assign(D, z()); Object.assign(N, z());
+  const D = {}, N = {}, QD = {}, QN = {}; const z = () => Object.fromEntries(FUNCOES.map(f => [f.id, {}]));
+  Object.assign(D, z()); Object.assign(N, z()); Object.assign(QD, z()); Object.assign(QN, z());
+  // Quem fez a hora extra no dia (nome e horas), por função: aparece ao tocar no número da grade.
+  const poe = (Q, id, dt, p, mat, min) => { (Q[id][dt] ||= []).push({ nome: p.nome || '', mat: String(mat), h: r2(min / 60) }); };
   const porMat = new Map((pessoas || []).filter(p => p.mat).map(p => [String(p.mat), p]));
   const transf = [];
   for (const dt of dias) {
@@ -310,13 +312,13 @@ export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe, destino = null, 
       }
       const id = linhaDe(p.cargo, !!turnoDe(p, dt), dep); if (!id) continue;
       const n = Math.min(x.he, x.heN || 0); const d = x.he - n;
-      if (d) D[id][dt] = r2((D[id][dt] || 0) + d / 60);
-      if (n) N[id][dt] = r2((N[id][dt] || 0) + n / 60);
+      if (d) { D[id][dt] = r2((D[id][dt] || 0) + d / 60); poe(QD, id, dt, p, mat, d); }
+      if (n) { N[id][dt] = r2((N[id][dt] || 0) + n / 60); poe(QN, id, dt, p, mat, n); }
     }
   }
-  const linhas = g => FUNCOES.map(f => ({ id: f.id, nome: f.nome, v: g[f.id], tot: r2(Object.values(g[f.id]).reduce((s, v) => s + v, 0)) }));
+  const linhas = (g, q) => FUNCOES.map(f => ({ id: f.id, nome: f.nome, v: g[f.id], quem: q[f.id], tot: r2(Object.values(g[f.id]).reduce((s, v) => s + v, 0)) }));
   const tot = g => Object.fromEntries(dias.map(dt => [dt, r2(FUNCOES.reduce((s, f) => s + (g[f.id][dt] || 0), 0))]));
-  const dl = linhas(D), nl = linhas(N), dt0 = tot(D), nt0 = tot(N);
+  const dl = linhas(D, QD), nl = linhas(N, QN), dt0 = tot(D), nt0 = tot(N);
   const soma = o => r2(Object.values(o).reduce((s, v) => s + v, 0));
   return { diurnas: { linhas: dl, tot: dt0, s: soma(dt0) }, noturnas: { linhas: nl, tot: nt0, s: soma(nt0) }, transf };
 }

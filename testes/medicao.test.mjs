@@ -162,6 +162,8 @@ test('hora extra feita em outro conjunto conta no destino (origem → destino, s
   assert.equal(bat.diurnas.s, 3); // 2 h de A + 1 h de B (da própria Bateria)
   assert.equal(pat.diurnas.s + bat.diurnas.s, 3); // total do mês igual, só mudou de conjunto
   assert.deepEqual(bat.transf, [{ nome: 'A', mat: '77', dt: '2026-12-05', h: 2, de: 'patio', para: 'bateria' }]);
+  // quem fez a hora extra no dia, por função (aparece ao tocar no número)
+  assert.deepEqual(bat.diurnas.linhas.find(l => l.id === 'execA').quem['2026-12-05'].map(q => [q.nome, q.h]), [['A', 2], ['B', 1]]);
 });
 
 test('porArea: pessoa-dia, HE pela área onde foi feita e equipamento pela área do lançamento', async () => {

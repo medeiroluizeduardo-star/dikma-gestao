@@ -223,12 +223,15 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const s = f => nd(Math.round(l.reduce((t, a) => t + a[f], 0) * 100) / 100);
     return `<div class="tw"><table class="mdcf"><thead><tr><th>Área</th><th class="n">Pessoa-dia presente</th><th class="n">Horas extras (h)</th><th class="n">Equipamentos (h operadas)</th><th class="n">Equip. em hora extra (h)</th></tr></thead><tbody>${l.map(a => `<tr><td>${esc(AREA_S[a.area] || a.area)}</td><td class="n">${nd(a.pd)}</td><td class="n">${nd(a.he)}</td><td class="n">${nd(a.eqh)}</td><td class="n">${nd(a.eqhe)}</td></tr>`).join('')}<tr class="mdg-tot"><th>TOTAL</th><td class="n">${s('pd')}</td><td class="n">${s('he')}</td><td class="n">${s('eqh')}</td><td class="n">${s('eqhe')}</td></tr></tbody></table></div><p class="muted small">De onde vem: presença pela área da ficha; horas extras do ponto do Senior, na área onde foram feitas (RH › Banco de horas extras); equipamentos pela área do lançamento do dia.</p>`;
   }
-  function tabHE(g, eqs, dias, rot) {
+  // Número da hora extra vira botão (dia com hora): toca e vê quem fez. f = função ou '*' (todas do dia).
+  const celHE = (v, k, f, d, t) => (v ? `<td class="n${util(d) ? '' : ' mdg-fds'}"><button type="button" class="mdg-c" data-act="mdHE" data-k="${k}" data-f="${f}" data-d="${d}" data-t="${t}">${nd(v)}</button></td>` : `<td class="n${util(d) ? '' : ' mdg-fds'}">${nd(v)}</td>`);
+  function tabHE(g, eqs, dias, rot, k) {
+    const t = rot === 'noturnas' ? 'n' : 'd';
     const vis = g.linhas.filter(l => l.tot);
-    const ls = (vis.length ? vis : []).map(l => `<tr><th class="mdg-f">${esc(l.nome)}</th>${dias.map(d => `<td class="n${util(d) ? '' : ' mdg-fds'}">${nd(l.v[d])}</td>`).join('')}<td class="n mdg-t">${nd(l.tot)}</td></tr>`).join('');
+    const ls = (vis.length ? vis : []).map(l => `<tr><th class="mdg-f">${esc(l.nome)}</th>${dias.map(d => celHE(l.v[d], k, l.id, d, t)).join('')}<td class="n mdg-t">${nd(l.tot)}</td></tr>`).join('');
     const le = eqs.map(l => `<tr class="mdg-eq"><th class="mdg-f">${esc(l.nome)} <span class="muted small">(equipamento)</span></th>${dias.map(d => `<td class="n">${nd(l.v[d])}</td>`).join('')}<td class="n mdg-t">${nd(l.tot)}</td></tr>`).join('');
     if (!vis.length && !eqs.length) return `<p class="muted small">Nenhuma hora extra ${rot} no mês.</p>`;
-    return `<div class="mdg-wrap"><table class="mdg" aria-label="Horas extras ${rot}"><thead>${cab(dias)}</thead><tbody>${ls}<tr class="mdg-tot"><th class="mdg-f">REALIZADO (pessoas)</th>${dias.map(d => `<td class="n">${nd(g.tot[d])}</td>`).join('')}<td class="n mdg-t">${nd(g.s)}</td></tr>${le}</tbody></table></div>`;
+    return `<div class="mdg-wrap"><table class="mdg" aria-label="Horas extras ${rot}"><thead>${cab(dias)}</thead><tbody>${ls}<tr class="mdg-tot"><th class="mdg-f">REALIZADO (pessoas)</th>${dias.map(d => celHE(g.tot[d], k, '*', d, t)).join('')}<td class="n mdg-t">${nd(g.s)}</td></tr>${le}</tbody></table></div>`;
   }
   // Pessoas por função em resumo (uma linha por função, com a cor do %); o dia a dia abre no botão ou ao tocar na função.
   function tabResumo(x) {
@@ -254,7 +257,7 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     return `<section class="mdc-conj"><h3 class="mdc-tit">Coqueria · ${NOME_CJ[k]} · FATURAMENTO</h3>${inds}
       <div class="card"><header class="mdg-hd"><h2>Pessoas por função</h2>${seg}</header><div class="body">${dia ? tabPessoas(x) : tabResumo(x)}${fora}<p class="muted small">${dia ? `Amarelo: abaixo do previsto; vermelho: abaixo de 90%. Toque num número para ver quem foi contado${editaMedicao() ? ' e lançar gordura ou desconto' : ''}.` : 'Toque numa função para ver o dia a dia. Funções sem contrato e sem ninguém contado ficam de fora.'}</p></div></div>
       ${recolhido(`Equipamentos e glosa${eqPct == null ? '' : ` · ${fmtNum(eqPct)}%`}`, (ex.eq || '') + `<h4 class="mdg-sub">Dia a dia (horas)</h4><p class="muted small">Toque num número para ver os equipamentos do dia.</p>` + tabEquip(x))}
-      ${recolhido(`Horas extras · ${nHE} h`, `<h4 class="mdg-sub">Diurnas</h4>${tabHE(he.diurnas, x.heq.diurnas, x.dias, 'diurnas')}<h4 class="mdg-sub">Noturnas</h4>${tabHE(he.noturnas, x.heq.noturnas, x.dias, 'noturnas')}${transfHE(x)}`)}
+      ${recolhido(`Horas extras · ${nHE} h`, `<h4 class="mdg-sub">Diurnas</h4>${tabHE(he.diurnas, x.heq.diurnas, x.dias, 'diurnas', x.k)}<h4 class="mdg-sub">Noturnas</h4>${tabHE(he.noturnas, x.heq.noturnas, x.dias, 'noturnas', x.k)}${transfHE(x)}`)}
       ${recolhido('Por área (centro de custo)', tabAreas(x))}
       ${ex.ef ? recolhido('Efetivo real: quadro de fichas × contratado', ex.ef) : ''}${fte}</section>`;
   }
@@ -297,6 +300,17 @@ export function criarMedContrato({ U, conjs, vista, docMes, editaMedicao, nomeMe
     const g = new Map(); for (const a of ls) (g.get(a.v) || g.set(a.v, []).get(a.v)).push(a.nome);
     const ord = [...g.keys()].sort((a, b) => ((ORD_AUS.indexOf(a) + 1) || 50) - ((ORD_AUS.indexOf(b) + 1) || 50) || a.localeCompare(b));
     return `<p class="small m0"><b>Ausências (${ls.length}):</b></p>${ord.map(c => { const ns = g.get(c).sort(); return `<p class="small"><b>${esc(c === 'HE' ? 'Só hora extra' : NOMES_CODIGO[c] || c)} (${ns.length}):</b> ${ns.map(n => esc(n)).join(' · ')}</p>`; }).join('')}`;
+  };
+  // Quem fez hora extra no dia (do ponto do Senior), por função; na linha REALIZADO, todas as funções do dia.
+  acoes.mdHE = (t, d) => {
+    const x = dadosConj(d.k, U().mes); if (!x) return;
+    const dt = d.d; const dBR = `${dt.slice(8, 10)}/${dt.slice(5, 7)}`; const g = d.t === 'n' ? x.he.noturnas : x.he.diurnas;
+    const ls = d.f === '*' ? g.linhas.filter(l => l.quem && l.quem[dt]) : g.linhas.filter(l => l.id === d.f);
+    const bloco = l => { const qs = (l.quem[dt] || []).slice().sort((a, b) => b.h - a.h || a.nome.localeCompare(b.nome)); const h = r2(qs.reduce((s2, q) => s2 + q.h, 0));
+      return `${d.f === '*' ? `<h4 class="mdg-sub">${esc(l.nome)} · ${nd(h)} h</h4>` : ''}<table class="mdcf"><thead><tr><th>Colaborador</th><th class="n">Horas</th></tr></thead><tbody>${qs.map(q => `<tr><td>${esc(q.nome)}</td><td class="n">${nd(q.h)}</td></tr>`).join('')}</tbody></table>`; };
+    const nP = new Set(ls.flatMap(l => (l.quem[dt] || []).map(q => q.mat))).size; const tot = r2(ls.reduce((s2, l) => s2 + (l.v[dt] || 0), 0));
+    const tit = d.f === '*' ? 'Horas extras' : (ls[0] ? ls[0].nome : 'Horas extras');
+    sheet(`${tit} ${d.t === 'n' ? 'noturnas' : 'diurnas'} · ${dBR}`, `<p>Pessoas: <b>${nP}</b> · horas: <b>${nd(tot)} h</b></p>${ls.length ? ls.map(bloco).join('') : '<p class="muted small">Ninguém com hora extra no dia.</p>'}<p class="muted small">Do ponto do Senior. Hora extra feita em outro conjunto conta onde o serviço foi feito (RH › Banco de horas extras).</p>`, [], () => {}, { fechar: 'Fechar' });
   };
   acoes.mdCel = (t, d) => {
     const x = dadosConj(d.k, U().mes); if (!x) return;
