@@ -293,18 +293,24 @@ export function gradeEquip({ k, ym, cfgConj, frota, lanc, dias, util, statusHE =
 // HE em outro conjunto (17/12/2026): destino(p, dt) diz o conjunto onde a hora extra foi feita (RH › Banco de horas
 // extras, campo "onde foi feita"); com k, só conta a hora extra feita em k. transf = as que vieram de outro conjunto ou
 // foram para outro: [{ nome, mat, dt, h, de, para }] (de/para = conjunto), para mostrar a origem e o destino do custo.
-export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe, destino = null, k = null, origem = null }) {
+// pedido(p, dt) (30/12/2026, Eduardo): na medição só entra a hora extra feita A PEDIDO DA ARCELORMITTAL ('ARCELOR', o
+// "a pedido de" da Escala do dia, Frequência, Chamada ou RH). A pedido da Dikma não é faturada; sem "a pedido de" fica
+// fora até alguém classificar. Os dois vão para fora: [{ nome, mat, dt, h, ped: 'DIKMA' | '' }]. As horas são as do ponto.
+// Sem pedido (mês fechado antes da regra), tudo do ponto conta, como antes.
+export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe, destino = null, k = null, origem = null, pedido = null }) {
   const dep = (cfgConj && cfgConj.depara) || {};
   const D = {}, N = {}, QD = {}, QN = {}; const z = () => Object.fromEntries(FUNCOES.map(f => [f.id, {}]));
   Object.assign(D, z()); Object.assign(N, z()); Object.assign(QD, z()); Object.assign(QN, z());
   // Quem fez a hora extra no dia (nome e horas), por função: aparece ao tocar no número da grade.
   const poe = (Q, id, dt, p, mat, min) => { (Q[id][dt] ||= []).push({ nome: p.nome || '', mat: String(mat), h: r2(min / 60) }); };
   const porMat = new Map((pessoas || []).filter(p => p.mat).map(p => [String(p.mat), p]));
-  const transf = [];
+  const transf = [], fora = [];
   for (const dt of dias) {
     const m = med && med[dt]; if (!m) continue;
     for (const [mat, x] of m) {
       const p = porMat.get(String(mat)); if (!p || !x.he) continue;
+      const ped = pedido ? pedido(p, dt) || '' : 'ARCELOR';
+      if (ped !== 'ARCELOR') { if (!destino || !k || (destino(p, dt) || k) === k) fora.push({ nome: p.nome || '', mat: String(mat), dt, h: r2(x.he / 60), ped }); continue; }
       if (destino && k) {
         const para = destino(p, dt) || k, de = (origem && origem(p)) || k;
         if (para !== de) transf.push({ nome: p.nome || '', mat: String(mat), dt, h: r2(x.he / 60), de, para });
@@ -320,18 +326,20 @@ export function gradeHE({ cfgConj, pessoas, med, dias, turnoDe, destino = null, 
   const tot = g => Object.fromEntries(dias.map(dt => [dt, r2(FUNCOES.reduce((s, f) => s + (g[f.id][dt] || 0), 0))]));
   const dl = linhas(D, QD), nl = linhas(N, QN), dt0 = tot(D), nt0 = tot(N);
   const soma = o => r2(Object.values(o).reduce((s, v) => s + v, 0));
-  return { diurnas: { linhas: dl, tot: dt0, s: soma(dt0) }, noturnas: { linhas: nl, tot: nt0, s: soma(nt0) }, transf };
+  return { diurnas: { linhas: dl, tot: dt0, s: soma(dt0) }, noturnas: { linhas: nl, tot: nt0, s: soma(nt0) }, transf, fora };
 }
 // Horas extras dos equipamentos por tipo (Mini Pá, Retro, Caminhão...): lançamentos em hora extra (diurna ou noturna).
-export function gradeHEEquip({ frota, lanc, dias, statusDiurna = 'HORA EXTRA', statusNoturna = 'HE NOTURNA' }) {
+// soArcelor (30/12/2026): só a hora extra do equipamento a pedido da ArcelorMittal (heOrigem 'ARCELOR'); o resto vai para fora.
+export function gradeHEEquip({ frota, lanc, dias, statusDiurna = 'HORA EXTRA', statusNoturna = 'HE NOTURNA', soArcelor = false }) {
   const tipo = new Map((frota || []).map(f => [f.id, f.tipo || f.id]));
-  const D = {}, N = {};
+  const D = {}, N = {}; const fora = [];
   for (const l of lanc || []) {
     if (!dias.includes(l.data)) continue; const t = tipo.get(l.eq) || l.eq || '—'; const h = Number(l.he) || Number(l.hoper) || 0; if (!h) continue;
+    if (soArcelor && (l.status === statusNoturna || l.status === statusDiurna) && l.heOrigem !== 'ARCELOR') { fora.push({ eq: l.eq, tipo: t, dt: l.data, h: r2(h), ped: l.heOrigem || '' }); continue; }
     if (l.status === statusNoturna) { (N[t] ||= {})[l.data] = r2(((N[t] || {})[l.data] || 0) + h); } else if (l.status === statusDiurna) { (D[t] ||= {})[l.data] = r2(((D[t] || {})[l.data] || 0) + h); }
   }
   const lin = g => Object.keys(g).sort().map(t => ({ nome: t, v: g[t], tot: r2(Object.values(g[t]).reduce((s, v) => s + v, 0)) }));
-  return { diurnas: lin(D), noturnas: lin(N) };
+  return { diurnas: lin(D), noturnas: lin(N), fora };
 }
 // ICCP / ICCC do mês em %: realizado ÷ previsto (pessoas). null sem previsto.
 export const indiceMes = g => (g && g.tot && g.tot.sPrev ? Math.round(g.tot.sReal / g.tot.sPrev * 1000) / 10 : null);
@@ -340,7 +348,7 @@ export const fteLinha = l => r2((l.tot ? l.tot.real : 0) / (l.turno ? 16 : 19));
 // Quebra por área (centro de custo = área, resposta do Eduardo no plano de 17/12/2026): pessoa-dia presente pela área da
 // ficha, horas extras do ponto pela área onde foram feitas (RH › Banco de horas extras › "onde foi feita") e horas
 // operadas dos equipamentos pela área do lançamento do dia. Só entram as áreas do conjunto k (conjDe(area) === k).
-export function porArea({ k, pessoas, dias, presente, med, areaHE, lanc, conjDe, areaDe = null }) {
+export function porArea({ k, pessoas, dias, presente, med, areaHE, lanc, conjDe, areaDe = null, contaHE = null, contaEqHE = null }) {
   const A = new Map();
   const g = a => { const n = a || '—'; if (!A.has(n)) A.set(n, { area: n, pd: 0, he: 0, eqh: 0, eqhe: 0 }); return A.get(n); };
   const doK = a => !conjDe || !a || conjDe(a) === k;
@@ -352,7 +360,7 @@ export function porArea({ k, pessoas, dias, presente, med, areaHE, lanc, conjDe,
   for (const dt of dias) {
     const m = med && med[dt]; if (!m) continue;
     for (const [mat, x] of m) {
-      const p = porMat.get(String(mat)); if (!p || !x.he) continue;
+      const p = porMat.get(String(mat)); if (!p || !x.he || (contaHE && !contaHE(p, dt))) continue;
       const a = (areaHE && areaHE(p, dt)) || (p.c && p.c.area) || '';
       if (!doK(a)) continue; if (p.k0 && p.k0 !== k && !(areaHE && areaHE(p, dt))) continue;
       g(a).he += x.he / 60;
@@ -360,7 +368,7 @@ export function porArea({ k, pessoas, dias, presente, med, areaHE, lanc, conjDe,
   }
   for (const l of lanc || []) {
     if (!dias.includes(l.data) || !doK(l.area)) continue;
-    const x = g(l.area || ''); x.eqh += Number(l.hoper) || 0; x.eqhe += Number(l.he) || 0;
+    const x = g(l.area || ''); x.eqh += Number(l.hoper) || 0; x.eqhe += contaEqHE && !contaEqHE(l) ? 0 : Number(l.he) || 0;
   }
   return [...A.values()].map(x => ({ ...x, he: r2(x.he), eqh: r2(x.eqh), eqhe: r2(x.eqhe) }))
     .filter(x => x.pd || x.he || x.eqh || x.eqhe).sort((a, b) => a.area.localeCompare(b.area));

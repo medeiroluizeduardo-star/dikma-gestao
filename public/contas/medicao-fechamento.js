@@ -38,7 +38,7 @@ const semAc = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/
 //   paradasSemCausa: [{ dt, eq }] · cfgSalvo: o contratado do conjunto já foi conferido e salvo
 //   escMes: { st } da Escala do mês (null = não montada)
 // Devolve [{ id, nivel, tipo, titulo, det, ir }]. O id não muda de um dia para o outro (a justificativa fica presa a ele).
-export function alertasConj({ k, nome, areasDias = [], difsRH = [], difsPonto = [], pessoas = [], depara = {}, equip = [], paradasSemCausa = [], eqSemTipo = [], cfgSalvo = true, escMes, difsHE = [], admFds = [] }) {
+export function alertasConj({ k, nome, areasDias = [], difsRH = [], difsPonto = [], pessoas = [], depara = {}, equip = [], paradasSemCausa = [], eqSemTipo = [], cfgSalvo = true, escMes, difsHE = [], admFds = [], heSem = [] }) {
   const out = []; const N = nome || k;
   // 1) Dias sem validação do RH (dias antigos, de antes do Efetivo do dia, ficam num alerta amarelo só)
   const porDia = new Map(); const antigos = new Set();
@@ -107,6 +107,10 @@ export function alertasConj({ k, nome, areasDias = [], difsRH = [], difsPonto = 
     out.push({ id: `hedif|${k}`, nivel: 'atencao', tipo: 'Hora extra', titulo: `${N}: hora extra diferente entre a escala e o ponto em ${difsHE.length} ${difsHE.length === 1 ? 'pessoa-dia' : 'pessoas-dia'}`,
       det: [so.length ? `Na escala e não no ponto (não entra na medição): ${lista(so.map(d => `${d.nome} ${dBR(d.dt)}`), 10)}` : '', sp.length ? `No ponto e não na escala: ${lista(sp.map(d => `${d.nome} ${dBR(d.dt)} (${String(d.ponto).replace('.', ',')} h)`), 10)}` : ''].filter(Boolean).join('. ') + '.', ir: 'aponto' });
   }
+  // 30/12/2026: só fatura hora extra a pedido da ArcelorMittal; a que está no ponto sem "a pedido de" fica fora até classificar.
+  if (heSem.length) { const h = Math.round(heSem.reduce((t, d) => t + (d.h || 0), 0) * 100) / 100;
+    out.push({ id: `hesem|${k}`, nivel: 'atencao', tipo: 'Hora extra', titulo: `${N}: ${String(h).replace('.', ',')} h de hora extra sem "a pedido de" (${heSem.length} ${heSem.length === 1 ? 'pessoa-dia' : 'pessoas-dia'}), fora do faturamento`,
+      det: `${lista(heSem.map(d => `${d.nome} ${dBR(d.dt)}`), 10)}. Só entra na medição a hora extra a pedido da ArcelorMittal: marque o "a pedido de" na Escala do dia, Frequência ou RH › Horas extras.`, ir: 'afreq' }); }
   if (admFds.length) out.push({ id: `admfds|${k}`, nivel: 'info', tipo: 'Hora extra', titulo: `${N}: ${admFds.length} ${admFds.length === 1 ? 'dia de ADM trabalhado' : 'dias de ADM trabalhados'} em fim de semana ou feriado sem hora extra no ponto`,
     det: `${lista(admFds.map(d => `${d.nome} ${dBR(d.dt)}`), 10)}. O ADM não tem previsto nesses dias: sem hora extra no ponto, o trabalho não entra na medição.`, ir: 'aponto' });
   // 7) Contratado nunca conferido e Escala do mês
