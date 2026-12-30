@@ -220,11 +220,15 @@ acoes.emMovArea = () => {
   const q = quem(); if (q.perfilGestao === 'supervisor' && !isAdmin()) { toast('Movimentação entre áreas: coordenador, gestor ou administrador.'); return; }
   const per = periodo(docMes().d, mesAtual());
   const outras = areasComRota().filter(a => a !== area);
+  // Áreas gerais do conjunto (30/12/2026, pedido do Eduardo): Coqueria Pátio, Coqueria Geral... não têm rota de
+  // atividades; a pessoa vai para a área inteira só no período (sem mudar o cadastro nem os dias anteriores).
+  const gerais = (SETS[SK].gerais || []).filter(a => a !== area);
   // Outros conjuntos (17/12/2026): só a área; a pessoa segue na presença daqui e o custo vai para lá.
-  const outrosK = SET_KEYS.filter(k2 => k2 !== SK).map(k2 => ({ k2, as: ((l => (l.length ? l : areasDoSet(k2)))(areasDoSet(k2).filter(a => !(SETS[k2].gerais || []).includes(a)))) })).filter(x => x.as.length);
-  if (!outras.length && !outrosK.length) { toast('Não há outra área para movimentar.'); return; }
+  // Desde 30/12/2026 entram também as áreas gerais de lá (ex.: Coqueria Bateria a partir do Pátio).
+  const outrosK = SET_KEYS.filter(k2 => k2 !== SK).map(k2 => ({ k2, as: [...(SETS[k2].gerais || []), ...SETS[k2].areas] })).filter(x => x.as.length);
+  if (!outras.length && !gerais.length && !outrosK.length) { toast('Não há outra área para movimentar.'); return; }
   formSheet('Movimentar para outra área', `${ids.length} pessoa${ids.length > 1 ? 's' : ''} · de ${esc(AREA_S[area] || area)}`,
-    `<label class="sel"><span>Para (área e rota)</span><select class="in" id="emMvPara">${outras.map(a => `<optgroup label="${esc(AREA_S[a] || a)}">${rotasDa(a).map(r => `<option value="${esc(a + '|' + r.rota)}">${esc(r.rota)}</option>`).join('')}</optgroup>`).join('')}${outrosK.map(x => `<optgroup label="Outro conjunto: ${esc(SETS[x.k2].nome)}">${x.as.map(a => `<option value="${esc(x.k2 + ':' + a + '|')}">${esc(AREA_S[a] || a)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    `<label class="sel"><span>Para (área e rota)</span><select class="in" id="emMvPara">${gerais.length ? `<optgroup label="Áreas gerais de ${esc(SETS[SK].curto)} (sem rota)">${gerais.map(a => `<option value="${esc(a + '|')}">${esc(AREA_S[a] || title(a))}</option>`).join('')}</optgroup>` : ''}${outras.map(a => `<optgroup label="${esc(AREA_S[a] || a)}">${rotasDa(a).map(r => `<option value="${esc(a + '|' + r.rota)}">${esc(r.rota)}</option>`).join('')}</optgroup>`).join('')}${outrosK.map(x => `<optgroup label="Outro conjunto: ${esc(SETS[x.k2].nome)}">${x.as.map(a => `<option value="${esc(x.k2 + ':' + a + '|')}">${esc(AREA_S[a] || title(a))}</option>`).join('')}</optgroup>`).join('')}</select></label>
      <p class="muted small m0">Outro conjunto: a pessoa continua na Escala do dia daqui (o líder daqui lança a presença) e as horas e a presença contam na Medição do conjunto de destino no período.</p>
      <div class="g2eq"><label class="sel"><span>De</span><input type="date" class="in" id="emMvIni" value="${per.ini}" min="${per.ini}" max="${per.fim}"></label><label class="sel"><span>Até</span><input type="date" class="in" id="emMvFim" value="${per.fim}" min="${per.ini}" max="${per.fim}"></label></div>
      <label class="sel"><span>Motivo</span><input class="in" id="emMvMot" maxlength="150" placeholder="Ex.: reforço no Final do Pátio"></label>
