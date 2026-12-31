@@ -3177,6 +3177,9 @@ td.n,td.r,th.n,th.r,.p-ind-v{font-variant-numeric:tabular-nums}
 .mt-bt small{color:var(--ink-3)}
 .mt-bt:hover{border-color:var(--ink-3)}
 @media (max-width:640px){.mt-botoes{grid-template-columns:1fr}.mt-bt{flex-direction:row;align-items:center;min-height:0;padding:12px 14px}.mt-bt small{margin-left:auto;text-align:right}}
+.mt-botoes.q4{grid-template-columns:repeat(4,minmax(0,1fr))}.mt-botoes.q2{grid-template-columns:repeat(2,minmax(0,1fr))}.mt-botoes.q1{grid-template-columns:minmax(0,1fr)}
+@media (max-width:1180px) and (min-width:641px){.mt-botoes.q4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.mt-botoes.q4,.mt-botoes.q2{grid-template-columns:1fr}}
 .mt-recados{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:8px}
 .mt-recados li{border-left:3px solid var(--line);padding:4px 10px}
 /* RH › Férias (29/12/2026): status pendente, calendário do mês, disponibilidade e histórico da pessoa */
@@ -3303,3 +3306,12 @@ table.efd tr.grp-row .gp.p-etq.atencao{color:var(--atencao);background:var(--ate
   .fpm{min-width:calc(140px + var(--nd) * 20px)}.fpm-l{grid-template-columns:140px repeat(var(--nd),minmax(18px,1fr))}
 }
 .pt-vis{margin:0}.pt-vis button{white-space:nowrap}
+/* Revisão das telas (31/12/2026): no celular os alertas do topo (OM e Apuração de frequência) ficam curtos, para a
+   tela começar logo abaixo. A mensagem completa da OM aparece na janela do alerta e na própria OM; os nomes, na Folha de ponto. */
+@media (max-width:640px){
+  .omav{gap:6px;margin-bottom:10px}
+  .omav-it{padding:8px 12px;gap:8px}
+  .omav:not(.ptav) .omav-tx p,.omav-tx .ptav-nomes{display:none}
+  .omav-tx small{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:var(--t-12)}
+  .omav-tx p{font-size:var(--t-12)}
+}

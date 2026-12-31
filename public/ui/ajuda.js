@@ -9,6 +9,7 @@ const VID = {
 };
 // [o que é, como usar, dica] e o vídeo do manual.
 export const AJUDA = {
+  notif: ['Sua tela de entrada: os atalhos da sua função e o que precisa de você hoje, em todos os seus módulos.', 'Toque num atalho para ir direto à tela, ou em Abrir num item da lista. Abre sozinha na primeira vez do dia.', 'Conta com os dados já abertos neste aparelho, sem gastar leituras do banco.', 'ini'],
   meuturno: ['Sua tela de entrada: o resumo do turno e a passagem para o próximo líder.', 'Use os 3 botões para a Chamada, o Apontar e as Pendências. Antes de sair, deixe o recado na Passagem de turno.', 'Esquecidas: o mesmo local ficou sem fazer nas últimas 3 vezes em que estava programado.', 'lider'],
   apontar: ['Marca o que foi feito em cada local da rota e acompanha a aprovação, num lugar só.', 'Escolha a rota e o dia, toque no local e marque Feito ou Não feito (com o motivo). As fotos entram no mesmo passo. Em Aprovação: Pendentes, Reprovadas, Aprovadas e Histórico.', 'Só o supervisor, o técnico de processo e o administrador aprovam ou reprovam (com o motivo). Reprovada volta para o líder corrigir.', 'lider'],
   pend: ['O que ficou para trás: atividades não feitas, dias sem apontamento e devoluções.', 'Toque no item para ir direto à tela onde se resolve.', 'Local "não feito" 3 dias seguidos aparece no topo, com aviso ao supervisor.', 'sup'],

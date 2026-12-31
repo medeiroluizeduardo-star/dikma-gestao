@@ -9,6 +9,7 @@ import { trocarTela } from '../ui/shell.js';
 import { supConjs } from '../contas/segcalc.js';
 import { veTreinos, veOmsU, temMedU } from '../contas/acessos.js';
 import { acoes } from './acoes.js';
+import { maisUsadas, principais } from './mais-usadas.js';
 
 // Todas as abas do sistema, declaradas uma vez só, já no módulo (mod) e no grupo do menu (grp) em que aparecem.
 // mod: all (Avisos no celular, em todos os módulos; abre pelo Mais e pelo menu lateral) · operacao · gestao · seguranca · rh · indicadores · medicao · administracao
@@ -48,7 +49,9 @@ const medGrade = () => medOk() && !medLeitor();
 export const VIEWS = [
   // Central de avisos (telas/central.js, 29/12/2026): o que precisa da ação da pessoa em todos os módulos dela (pendências,
   // aprovações, prazos e vencimentos). O administrador usa a Central de pendências da Administração (a mesma conta, com tudo).
-  { id: 'notif', nome: 'Central de avisos', ic: 'sino', grp: 'Conta', mod: 'all', livre: true, tela: 'CT', req: () => !(isAdmin() && UI.modulo === 'administracao') },
+  // Início por função (31/12/2026): a Central de avisos virou o Início de cada pessoa, com atalhos grandes da função dela
+  // (supervisor, técnico, coordenador, gestor, RH, SESMT) antes da lista do que resolver. Abre sozinha na primeira vez do dia.
+  { id: 'notif', nome: 'Início', ic: 'sino', grp: 'Conta', mod: 'all', livre: true, tela: 'CT', req: () => !(isAdmin() && UI.modulo === 'administracao') },
   { id: 'avisos', nome: 'Avisos no celular', ic: 'celular', grp: 'Conta', mod: 'all', fora: true, livre: true, sup: true },
   // Histórico de alterações do gestor de cada módulo (só o do módulo dele); o administrador usa o da Administração (cfhist).
   { id: 'historico', nome: 'Registro de alterações', ic: 'relogio', grp: 'Conta', mod: 'all', fora: true, livre: true, req: () => veHistorico(ME) && !isAdmin() },
@@ -245,7 +248,7 @@ export const SUB_S = {
   sescheck: 'Itens das inspeções FPS, 5S, NR-18 e NR-24 e o requisito interno de cada um'
 };
 // Nome curto oficial de cada aba: o mesmo no menu lateral, na barra de baixo do celular e no "Mais". O título da tela usa o nome completo.
-const CURTO = { gcolab: 'Fichas', sgtrein: 'Treinamentos', afreq: 'Frequência', esdia: 'Escala', esbal: 'Balanço', esfun: 'Por função', esdim: 'Efetivo', esmcal: 'Calendário', esmes: 'Escala do mês', opmes: 'Escala do mês', eshe: 'Horas extras', etiquetas: 'Etiquetas', elanc: 'Lançamentos', eequipe: 'Equipe', einsp: 'Inspeção 5S', eaval: 'Avaliação', eanal: 'Análises', resumo: 'Resumos', gimpr: 'Impressão', cfsaude: 'Saúde', cfconf: 'Conferência', cfescala: 'Escalas', cfuso: 'Consumo do banco', cferros: 'Erros', cfabas: 'Uso das abas', cflimpa: 'Limpeza', cflgpd: 'LGPD', cfhist: 'Alterações', usuarios: 'Usuários', perfis: 'Perfis', aimport: 'Importar', aponto: 'Ponto', gimport: 'Importar fichas', gtipos: 'Fichas', config: 'Rotas', plano: 'Plano padrão', gerador: 'Gerador de meses', cffotos: 'Fotos', cfarqfotos: 'Arquivo de fotos', sgpainel: 'Segurança', sgconfig: 'Segurança', fresumo: 'Resumo', eresumo: 'Resumo', fpainel: 'Pessoas', painel: 'Atividades', epainel: 'Equipamentos', qpainel: 'Queda zero', gpainel: 'Fichas', ivisao: 'Visão geral', ihist: 'Evolução', gmed: 'Medição do contrato', mpainel: 'Painel', mconf: 'Conferência', mefetivo: 'Efetivo real', mequip: 'Equipamentos', mfecha: 'Fechamento', gagenda: 'Agenda', sespainel: 'Painel SESMT', sesacoes: 'Planos de ação', sessop: 'SOPSIF', sescam: 'Caminhada', sescheck: 'Checklists SESMT', greco: 'Reconhecimento', cfproc: 'Processos', oms: 'OMs', ompainel: 'OMs' };
+const CURTO = { notif: 'Início', gcolab: 'Fichas', sgtrein: 'Treinamentos', afreq: 'Frequência', esdia: 'Escala', esbal: 'Balanço', esfun: 'Por função', esdim: 'Efetivo', esmcal: 'Calendário', esmes: 'Escala do mês', opmes: 'Escala do mês', eshe: 'Horas extras', etiquetas: 'Etiquetas', elanc: 'Lançamentos', eequipe: 'Equipe', einsp: 'Inspeção 5S', eaval: 'Avaliação', eanal: 'Análises', resumo: 'Resumos', gimpr: 'Impressão', cfsaude: 'Saúde', cfconf: 'Conferência', cfescala: 'Escalas', cfuso: 'Consumo do banco', cferros: 'Erros', cfabas: 'Uso das abas', cflimpa: 'Limpeza', cflgpd: 'LGPD', cfhist: 'Alterações', usuarios: 'Usuários', perfis: 'Perfis', aimport: 'Importar', aponto: 'Ponto', gimport: 'Importar fichas', gtipos: 'Fichas', config: 'Rotas', plano: 'Plano padrão', gerador: 'Gerador de meses', cffotos: 'Fotos', cfarqfotos: 'Arquivo de fotos', sgpainel: 'Segurança', sgconfig: 'Segurança', fresumo: 'Resumo', eresumo: 'Resumo', fpainel: 'Pessoas', painel: 'Atividades', epainel: 'Equipamentos', qpainel: 'Queda zero', gpainel: 'Fichas', ivisao: 'Visão geral', ihist: 'Evolução', gmed: 'Medição do contrato', mpainel: 'Painel', mconf: 'Conferência', mefetivo: 'Efetivo real', mequip: 'Equipamentos', mfecha: 'Fechamento', gagenda: 'Agenda', sespainel: 'Painel SESMT', sesacoes: 'Planos de ação', sessop: 'SOPSIF', sescam: 'Caminhada', sescheck: 'Checklists SESMT', greco: 'Reconhecimento', cfproc: 'Processos', oms: 'OMs', ompainel: 'OMs' };
 // Nome no seletor do topo das abas juntas (junto).
 export const NOME_JUNTO = { esdia: 'Escala do dia', eshe: 'Horas extras', esjus: 'Justificativas', esatest: 'Atestados', elanc: 'Lançamentos', eequipe: 'Equipe e frota', einsp: 'Inspeção 5S', eaval: 'Avaliação mensal', eanal: 'Análises', usuarios: 'Usuários', perfis: 'Perfis', epainel: 'Indicadores', fpainel: 'Frequência', gpainel: 'Fichas', cffotos: 'Regras das fotos', cfarqfotos: 'Arquivo e relatórios', gtipos: 'Tipos de ocorrência', gimport: 'Importar planilha', esmcal: 'Calendário do mês', esmes: 'Escala do mês (rotas)', esdim: 'Dimensionamento', esbal: 'Balanço da semana', esfun: 'Por função', sesfps: 'FPS', sescant: 'Canteiro (5S, NR-18, NR-24)', sestrab: 'Plano de trabalho', sesplano: 'Plano de segurança' };
 // Nome do seletor (leitor de tela) de cada grupo de abas juntas.
@@ -283,6 +286,17 @@ export function podeAbrir(id) {
   const v = VIEWS.find(x => x.id === id); if (!v) return false;
   if (viewsDoModulo().some(x => x.id === id)) return true;
   return v.mod !== 'all' && modsNav().includes(v.mod) && (!v.req || v.req()) && (!v.reqU || v.reqU(ME)) && (v.soReq || podeVer(ME, v, permCfg(), v.mod));
+}
+// Início por função (31/12/2026): na primeira abertura do dia, o líder cai no Meu turno e quem resolve coisas de gestão
+// (supervisor, técnico, coordenador, gestor, RH, gestor do SESMT ou da Medição) cai no Início (Central de avisos).
+// O administrador, o somente leitura, o executante e o pré-uso continuam onde estavam.
+const GESTAO_P = ['supervisor', 'tecnico', 'coordenador', 'gestor'];
+export function telaInicial() {
+  if (!ME || isAdmin() || manutRestrita()) return null;
+  const pOp = perfil('operacao');
+  if (pOp === 'supervisor' || GESTAO_P.includes(perfil('gestao')) || GESTAO_P.includes(pOp) || perfil('rh') || perfil('seguranca') === 'gestor' || perfil('medicao') === 'gestor') return { view: 'notif' };
+  if (pOp === 'lider' && modsNav().includes('operacao')) return { modulo: 'operacao', view: 'meuturno' };
+  return null;
 }
 // Abas que aparecem no menu: sem as que abrem por botão de outra aba e, das juntas, só a primeira que a pessoa vê.
 export const abasDoMenu = () => { const vs = new Set(); return viewsDoModulo().filter(v => !v.fora && (!v.junto || (!vs.has(v.junto) && vs.add(v.junto)))); };
@@ -342,10 +356,31 @@ const BARRA = {
   medicao: () => ['mpainel', 'mconf', 'gmed'],
   administracao: () => ['cfgeral', 'cfescala', 'usuarios', 'config', 'plano', 'econfig', 'gtipos', 'cffotos']
 };
+// Menu mais curto (31/12/2026): a barra e o menu lateral trazem as telas que a pessoa mais abre neste aparelho
+// (nucleo/mais-usadas.js); sem costume ainda, a ordem padrão de BARRA. O SESMT e Segurança fica como está (pedido de 28/12).
+const FIXO = new Set(['seguranca']);
+const padraoDe = m => (BARRA[m] || BARRA.administracao)();
+const usadasDe = m => (FIXO.has(m) ? [] : maisUsadas(m));
 export function barraDe() {
   const menu = abasDoMenu();
-  const lista = (BARRA[UI.modulo] || BARRA.administracao)().map(id => menu.find(v => v.id === id)).filter(Boolean).slice(0, 4);
+  const ids = principais(menu.map(v => v.id), usadasDe(UI.modulo), padraoDe(UI.modulo), 4);
+  // Sem costume, a ordem padrão (Apontar no meio etc.); com costume, as 4 mais usadas na ordem do menu.
+  const ord = usadasDe(UI.modulo).length ? ids : padraoDe(UI.modulo).filter(id => ids.includes(id));
+  const lista = ord.map(id => menu.find(v => v.id === id)).filter(Boolean);
   return [...lista.map(v => [v.id, '', v.ic]), ['__more', 'Mais', 'more']];
+}
+// Menu lateral: com mais de MENU_LONGO abas, as 6 mais usadas ficam no topo e as outras dentro de "Mais telas".
+// Devolve o conjunto das que ficam à vista, ou null quando o menu é curto (ou é o do SESMT e Segurança).
+const MENU_LONGO = 8;
+export function menuPrincipal() {
+  const menu = abasDoMenu();
+  if (FIXO.has(UI.modulo) || menu.length <= MENU_LONGO) return null;
+  // A Central de avisos (Início) fica sempre à vista.
+  const fixas = menu.filter(v => v.mod === 'all').map(v => v.id);
+  // Na Administração, a Central de pendências fica entre as padrão (a barra do celular continua a mesma).
+  const padrao = UI.modulo === 'administracao' ? ['cfgeral', 'cfpend', ...padraoDe(UI.modulo)] : padraoDe(UI.modulo);
+  const ids = principais(menu.filter(v => v.mod !== 'all').map(v => v.id), usadasDe(UI.modulo), padrao, 6);
+  return new Set([...fixas, ...ids]);
 }
 // Atalho para uma tela de outro módulo (ex.: da Programação para o Apontar): troca de módulo mantendo o conjunto.
 export function irParaModuloDa(id) {

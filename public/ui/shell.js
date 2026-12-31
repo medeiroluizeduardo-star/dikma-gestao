@@ -3,6 +3,7 @@ import { SETS, SET_KEYS, AREA_S, add, ddmm, weeksOfMonth, weekLabel, monthLabel 
 import * as M from './movimento.js';
 import * as VEL from '../nucleo/medidor.js';
 import { contarAba } from '../nucleo/uso.js';
+import { contarUso } from '../nucleo/mais-usadas.js';
 import { semAcento, filtrarLista } from './busca.js';
 import { DEMO, DB, CUR_WEEK, CUR_MONTH, TODAY, esc, title, $, framed } from '../nucleo/base.js';
 import { AUTH, ME, SK, AREAS, UI, ultimoLogin, salvarUI, gravarUI, meses, isAdmin, perfil, myAreas, myArea, selMinhaArea, papelNome, rebuild, ensurePeriod, temFichas, setsDe, temEquipEm, aplicarSet, manut, manutRestrita, manutQuemLigou } from '../nucleo/estado.js';
@@ -10,7 +11,7 @@ import { mensagem, abaLiberada } from '../contas/manutencao.js';
 import { acoes } from '../nucleo/acoes.js';
 import { I, MOD_IC } from './icones.js';
 import { atrasadasAll } from '../calc/atividades.js';
-import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO, podeAbrir } from '../nucleo/navegacao.js';
+import { VIEWS, SUB_E, SUB_G, SUB_A, SUB_S, nomeCurto, MODS, viewsDoModulo, abasDoMenu, modsMenu, mesmoItem, subMod, ensureModulo, aba, filtrosDe, barraDe, menuPrincipal, trocarModulo, abaMarcada, juntasDe, NOME_JUNTO, ROTULO_JUNTO, podeAbrir } from '../nucleo/navegacao.js';
 import { senhaField, sheet, formSheet, toast } from './janelas.js';
 import { botaoAjuda } from './ajuda.js';
 import { vPainel, seloAprov, vEtiquetas, vProg, vPend, vImprimir } from '../telas/atividades.js';
@@ -26,6 +27,7 @@ import { veHistorico, editaAdm } from '../contas/acessos.js';
 import { aguardandoEf } from '../contas/efetivo-dia.js';
 import './indicadores-acoes.js';
 import { avisoOm } from './aviso-om.js';
+import { cartoesNaTela } from './tabelas-celular.js';
 import { avisoFrequencia } from './aviso-frequencia.js';
 import { consultaPublica } from './preuso-publico.js';
 import { cartaoPublico } from './cartao-publico.js';
@@ -120,7 +122,7 @@ export function render() {
   const k = AUTH.status === 'ready' ? `${UI.modulo}|${UI.view}|${(UI.g && UI.g.mat) || ''}` : '';
   const nav = k !== ULT || !!view.querySelector('.skel');
   const a0 = performance.now(); // medidor de velocidade (nucleo/medidor.js)
-  if (nav && k && k !== ULT) { VEL.navegou(k); contarAba(UI.view, ME && ME.uid); }
+  if (nav && k && k !== ULT) { VEL.navegou(k); contarAba(UI.view, ME && ME.uid); contarUso(UI.modulo, abaMarcada(UI.view)); }
   const pos = nav ? null : M.guardarRolagem(view), foco = nav ? null : M.guardarFoco(view);
   VIEW_MUDOU = false;
   // Módulo da tela na marcação (estilo.css › números do topo em cartões nos Indicadores).
@@ -262,12 +264,21 @@ function renderNav() {
     ${ms.length > 1 ? `<div class="modmenu" role="menu" aria-label="Módulos">${ms.map(m => `<button role="menuitemradio" aria-checked="${mesmoItem(UI.modulo, m)}" data-mod="${m}">${linha(m)}${mesmoItem(UI.modulo, m) ? '<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button>`).join('')}</div>` : ''}
   </div>`, g = '';
   const pai = abaMarcada(UI.view); // aba aberta por botão (Folha do líder, Etiquetas) ou junta (Indicadores): marca o item do menu
-  for (const v of abasDoMenu()) {
-    if (v.grp !== g) { g = v.grp; h += `<div class="grp">${g}</div>`; }
-    const sl = SELOS[v.id];
-    h += `<button data-go="${v.id}" ${UI.view === v.id || pai === v.id ? 'aria-current="page"' : ''}${nomeCurto(v) !== v.nome ? ` title="${esc(v.nome)}"` : ''}>${I[v.ic]}<span>${nomeCurto(v)}</span>${sl ? `<span class="badge num" title="${sl.n} ${sl.txt}">${numSelo(sl.n)}</span>` : ''}</button>`;
+  const item = v => { const sl = SELOS[v.id]; return `<button data-go="${v.id}" ${UI.view === v.id || pai === v.id ? 'aria-current="page"' : ''}${nomeCurto(v) !== v.nome ? ` title="${esc(v.nome)}"` : ''}>${I[v.ic]}<span>${nomeCurto(v)}</span>${sl ? `<span class="badge num" title="${sl.n} ${sl.txt}">${numSelo(sl.n)}</span>` : ''}</button>`; };
+  // Menu mais curto (31/12/2026): com muitas abas, as mais usadas ficam à vista e as outras em "Mais telas"
+  // (abre sozinho quando a tela aberta está lá dentro; o ponto avisa que alguma de lá tem pendência).
+  const prim = menuPrincipal(), todas = abasDoMenu();
+  const vis = prim ? todas.filter(v => prim.has(v.id)) : todas, resto = prim ? todas.filter(v => !prim.has(v.id)) : [];
+  for (const v of vis) { if (v.grp !== g) { g = v.grp; h += `<div class="grp">${g}</div>`; } h += item(v); }
+  if (resto.length) {
+    const aberto = resto.some(v => v.id === UI.view || v.id === pai) || !!(UI.navMais && UI.navMais[UI.modulo]);
+    const comSelo = resto.filter(v => SELOS[v.id]).map(v => nomeCurto(v));
+    g = ''; let r = '';
+    for (const v of resto) { if (v.grp !== g) { g = v.grp; r += `<div class="grp">${g}</div>`; } r += item(v); }
+    h += `<details class="nav-mais" data-navmais="${UI.modulo}"${aberto ? ' open' : ''}><summary>${I.more}<span>Mais telas (${resto.length})</span>${comSelo.length ? `<span class="badge ponto" role="img" aria-label="Avisos em: ${esc(comSelo.join(', '))}" title="Avisos em: ${esc(comSelo.join(', '))}"></span>` : ''}</summary>${r}</details>`;
   }
   pintar('nav', h);
+  { const dm = document.querySelector('#nav .nav-mais'); if (dm && !dm._on) { dm._on = 1; dm.addEventListener('toggle', () => { UI.navMais = { ...(UI.navMais || {}), [dm.dataset.navmais]: dm.open }; }); } }
   { const sh = $('shell'); if (sh && sh.dataset.mod !== UI.modulo) sh.dataset.mod = UI.modulo; if (sh) sh.classList.toggle('oc-recolhido', railMini()); }
   pintar('who', DEMO
     ? `${mockSwitcher()}<details class="who-dd"><summary class="btn rail-btn">${I.config} Conta e tela</summary><div class="who-menu"><button class="btn rail-btn" data-go="avisos">${I.celular} Avisos</button>${histBtn()}<button class="btn rail-btn" data-act="velocidade">${I.relogio} Velocidade</button><button class="btn rail-btn" data-act="senha">${I.key} Senha</button><button class="btn rail-btn" data-act="logout">${I.out} Sair</button><button class="btn rail-btn" data-act="mockReset">Restaurar demonstração</button><a class="btn rail-btn" href="guia.html">Guia visual</a></div></details>`
@@ -438,7 +449,7 @@ function renderTop() {
   if (v.id === 'ratest') { pintarTopo(v.nome, 'Atestados e declarações lançados na Escala e na Frequência: conferir, recusar, original, INSS e a lista da folha', atalhosDe(v)); return; }
   if (UI.modulo === 'rh' && !['eshe', 'esjus'].includes(v.id)) { pintarTopo(v.nome, SUB_A[v.id] || '', (AD ? AD.topo(v.id) : '') + atalhosDe(v)); return; }
   if (SUB_G[v.id] || SUB_E[v.id]) { pintarTopo(v.nome, SUB_G[v.id] || SUB_E[v.id], seletorJuntas(v) + atalhosDe(v)); return; }
-  const sub = { esmcal: `Efetivo completo e a escala de cada pessoa dia a dia · ${SETS[SK].nome}`, esmes: `Rota de cada pessoa no período · ${SETS[SK].nome}`, opmes: `Escala do período para aprovar · ${SETS[SK].nome}`, esjus: 'Faltas, atrasos e atestados do mês: o que já foi justificado e o que falta', esatest: 'Os atestados que você lançou, com a foto e a resposta do RH, e os dias de atestado por área', painel: 'Produtividade do período', qpainel: 'Material caído recolhido (coque e carvão)', quedazero: 'Material caído recolhido no dia (coque e carvão), por local e motivo', prog: 'Programado × realizado por atividade', apontar: 'Marque o que foi feito no dia e acompanhe a aprovação', efotos: 'Fotos do serviço de hoje; o líder confere no Apontar', causas: 'Por que as atividades não foram feitas, e o que está sendo feito', resumo: 'O dia, a semana ou o mês numa página, pronta para imprimir ou salvar em PDF', etiquetas: 'Cole no local: o líder aponta a câmera e abre a rota no Apontar', eshe: `Início, fim e horas de cada hora extra · ${SETS[SK].nome}`, pend: 'Atividades sem apontamento em dias que já passaram', imprimir: 'Folha semanal para marcação em campo', esdia: `Quem está em cada rota, presença e movimentações do dia · ${SETS[SK].nome}`, esdim: `Disponíveis × necessários por rota · ${SETS[SK].nome}`, esbal: `Quem está fora e o saldo da semana · ${SETS[SK].nome}`, esfun: `Quantas pessoas de cada função × o contratado da Medição · ${SETS[SK].nome}` }[UI.view] || '';
+  const sub = { notif: 'O que você precisa resolver hoje, em todos os seus módulos', esmcal: `Efetivo completo e a escala de cada pessoa dia a dia · ${SETS[SK].nome}`, esmes: `Rota de cada pessoa no período · ${SETS[SK].nome}`, opmes: `Escala do período para aprovar · ${SETS[SK].nome}`, esjus: 'Faltas, atrasos e atestados do mês: o que já foi justificado e o que falta', esatest: 'Os atestados que você lançou, com a foto e a resposta do RH, e os dias de atestado por área', painel: 'Produtividade do período', qpainel: 'Material caído recolhido (coque e carvão)', quedazero: 'Material caído recolhido no dia (coque e carvão), por local e motivo', prog: 'Programado × realizado por atividade', apontar: 'Marque o que foi feito no dia e acompanhe a aprovação', efotos: 'Fotos do serviço de hoje; o líder confere no Apontar', causas: 'Por que as atividades não foram feitas, e o que está sendo feito', resumo: 'O dia, a semana ou o mês numa página, pronta para imprimir ou salvar em PDF', etiquetas: 'Cole no local: o líder aponta a câmera e abre a rota no Apontar', eshe: `Início, fim e horas de cada hora extra · ${SETS[SK].nome}`, pend: 'Atividades sem apontamento em dias que já passaram', imprimir: 'Folha semanal para marcação em campo', esdia: `Quem está em cada rota, presença e movimentações do dia · ${SETS[SK].nome}`, esdim: `Disponíveis × necessários por rota · ${SETS[SK].nome}`, esbal: `Quem está fora e o saldo da semana · ${SETS[SK].nome}`, esfun: `Quantas pessoas de cada função × o contratado da Medição · ${SETS[SK].nome}` }[UI.view] || '';
   let ctr = '';
   const comFiltro = !!v.filtros; // filtros declarados na aba (VIEWS, navegacao.js)
   if (comFiltro && isMobile()) ctr = `<div class="fbar">${filtroCompacto()}</div>`;
@@ -526,6 +537,7 @@ export function medirTopo() {
 }
 function afterRender() {
   medirTopo();
+  cartoesNaTela();
   M.ajustarFaixas($('view'));
   // Fitas que deslizam de lado (áreas e rotas no Apontar): rolam até o botão escolhido, que antes podia ficar fora da tela.
   document.querySelectorAll('#view .rchips.linha').forEach(f => { const a = f.querySelector('[aria-pressed="true"]'); if (!a || f.scrollWidth <= f.clientWidth) return; const fr = f.getBoundingClientRect(), ar = a.getBoundingClientRect(); if (ar.left < fr.left || ar.right > fr.right) f.scrollLeft += ar.left + ar.width / 2 - (fr.left + fr.width / 2); });
