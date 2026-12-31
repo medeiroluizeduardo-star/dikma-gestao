@@ -62,3 +62,35 @@ test('lançamentos sem cópia recente: relê o mês inteiro', () => {
   ouvirIncremental(fb, {}, { col: 'eqlanc', filtro: ['mes', '==', '2026-11'], marcas: ['atualizadoEm', 'em'] }, 'k', () => {}, e => { throw e; }, { ler: () => 0, gravar: () => {} });
   assert.deepEqual(pedidos[1], { c: 'eqlanc', w: ['mes', '==', '2026-11'] });
 });
+
+test('Efetivo do dia: o pedido do que mudou usa o campo em (toda gravação leva a hora do servidor nele)', async () => {
+  const pedidos = [];
+  const fb = fbFalso([{ id: '2026-12-01_X', mes: '2026-12', em: { toMillis: () => 4 } }]);
+  const on = fb.onSnapshot; fb.onSnapshot = (ref, ...r) => { pedidos.push(ref); return on(ref, ...r); };
+  const guarda = { ler: () => Date.now(), gravar: () => {} };
+  let lista = null;
+  ouvirIncremental(fb, {}, { col: 'efetivoDia', filtro: ['mes', '==', '2026-12'], marcas: ['em'], campo: 'em' }, 'k', l => { lista = l; }, e => { throw e; }, guarda);
+  assert.equal(pedidos[1].w[0], 'em');
+  assert.equal(pedidos[1].w[2].toMillis(), 4);
+  assert.deepEqual(lista.map(x => x.id), ['2026-12-01_X']);
+  await espera(30);
+});
+
+test('o pedido "mudou desde" que passou de 60 recomeça da marca mais nova (a volta da pausa não cobra tudo de novo)', () => {
+  const pedidos = [], escutas = [];
+  const fb = {
+    collection: (db, c) => ({ c }), query: (r, w) => ({ ...r, w }), where: (...a) => a,
+    onSnapshot(ref, a, b) {
+      const op = typeof a === 'function' ? {} : a, fn = typeof a === 'function' ? a : b;
+      if (op.source === 'cache') { fn({ docs: docs([{ id: 'a', atualizadoEm: { toMillis: () => 3 } }]), metadata: { fromCache: true } }); return () => {}; }
+      pedidos.push(ref); const e = { fn, fechada: false }; escutas.push(e); return () => { e.fechada = true; };
+    }
+  };
+  ouvirIncremental(fb, {}, 'treinos', 'k', () => {}, e => { throw e; }, { ler: () => Date.now(), gravar: () => {} });
+  const srv = escutas[0];
+  srv.fn({ size: 0, docs: [], metadata: { fromCache: false } });
+  const muitos = Array.from({ length: 61 }, (_, i) => ({ id: 'n' + i, atualizadoEm: { toMillis: () => 10 + i } }));
+  srv.fn({ size: 61, docs: docs(muitos), metadata: { fromCache: false } });
+  assert.equal(srv.fechada, true);
+  assert.equal(pedidos[1].w[2].toMillis(), 70);
+});

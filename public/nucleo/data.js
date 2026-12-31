@@ -636,11 +636,16 @@ export const sit = key => { const m = key.split('|')[1].slice(0, 7); return (cac
 // ---------- Efetivo do dia (status do envio por área e dia; contas/efetivo-dia.js) ----------
 // efetivoDia/{AAAA-MM-DD}_{ÁREA} (b_efetivoDia na Bateria). Lido pela Operação (watchSet) e pelo RH (admWatch).
 const EF = Object.fromEntries(SET_KEYS.map(k => [k, {}]));
+// Cópia do aparelho + só o que mudou (nucleo/incremental.js): antes, cada abertura (e cada volta da pausa depois de
+// 30 min) relia o mês inteiro de todas as áreas, 4 meses por conjunto, e era o que mais gastava a cota (30/12/2026).
+// Toda gravação leva em = hora do servidor (regras efOk), então em serve de marca do que mudou.
 function efOuvir(k, mes) {
-  return onSnapshot(query(collection(db, C('efetivoDia', k)), where('mes', '==', mes)), qs => {
-    qs.docChanges().forEach(x => { if (x.type === 'removed') delete EF[k][x.doc.id]; else EF[k][x.doc.id] = x.doc.data({ serverTimestamps: 'estimate' }); });
+  return ouvirIncremental({ col: C('efetivoDia', k), filtro: ['mes', '==', mes], marcas: ['em'], campo: 'em' }, l => {
+    const ids = new Set(l.map(x => x.id));
+    for (const id of Object.keys(EF[k])) if (EF[k][id].mes === mes && !ids.has(id)) delete EF[k][id];
+    for (const { id, ...x } of l) EF[k][id] = x;
     changed();
-  }, () => {});
+  }, () => {}, mes);
 }
 export const efDia = (k, data, area) => EF[k][idEf(data, area)] || null;
 export const efDocs = k => EF[k];
