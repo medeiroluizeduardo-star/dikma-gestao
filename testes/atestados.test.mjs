@@ -146,3 +146,15 @@ test('histórico da pessoa em 12 meses e filtro de original pendente', async () 
   assert.deepEqual(h.l.map(x => x.id), ['3', '1']); assert.equal(h.dias, 3);
   assert.deepEqual(AT.filtrarAt(l, { st: 'semorig' }).map(x => x.id), ['1', '2']);
 });
+
+test('lista da folha também por mês (1 a 31) e o período das telas do RH', async () => {
+  const P = await import('../public/contas/periodo.js');
+  const l = [at({ id: 'm1', ini: '2026-11-14', dias: 4, fim: '2026-11-17' }), at({ id: 'm2', ini: '2026-11-30', dias: 3, fim: '2026-12-02' })];
+  const nov = AT.folhaDaCompetencia(l, '2026-11', '', P.diasDoPeriodo('2026-11', ''));
+  assert.deepEqual(nov.map(r => [r.id, r.diasComp, r.de, r.ate]), [['m1', 4, '2026-11-14', '2026-11-17'], ['m2', 1, '2026-11-30', '2026-11-30']]);
+  assert.equal(AT.filtrarAt(l, { dias: P.diasDoPeriodo('2026-12', '') }).length, 1, 'mês de dezembro pega o que cai a partir de 01/12');
+  assert.equal(P.diasDoPeriodo('2026-02', '').length, 28);
+  assert.deepEqual([P.diasDoPeriodo('2026-12', 'comp')[0], P.diasDoPeriodo('2026-12', 'comp').at(-1)], ['2026-11-16', '2026-12-15']);
+  assert.deepEqual(P.mesesDoPeriodo('2027-01', 'comp'), ['2026-12', '2027-01']);
+  assert.equal(P.textoPeriodo('2026-12', 'comp'), 'competência 16/11 a 15/12/2026');
+});

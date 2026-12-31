@@ -9,6 +9,7 @@
 import * as AT from '../contas/atestados.js';
 import { SETS, SET_KEYS, AREA_S, add, monthLabel, addMonth } from '../contas/cal.js';
 import { competenciaDe } from '../contas/planilhas-adm.js';
+import { diasDoPeriodo, chavePeriodo } from '../contas/periodo.js';
 import { editaAdm } from '../contas/acessos.js';
 import { abrirAtestado, abrirFotoAt, baixarAtestado, registrarVista, AVISO_LGPD } from '../ui/atestado.js';
 import { agruparArquivos, ehPdf } from '../contas/atestados.js';
@@ -73,7 +74,7 @@ function vLista(ehRH) {
     : [['conferir', 'A conferir', n.conferir], ['semfoto', 'Sem foto', n.semfoto], ['prazo', 'Fora do prazo', n.prazo], ['recusado', 'Recusados', n.recusado], ['conferido', 'Conferidos', null], ['semorig', 'Original pendente', null], ['', 'Todos', null]];
   if (ehRH && !fs.some(([k]) => k === u.stRH)) u.stRH = '';
   const st = ehRH ? u.stRH : u.st;
-  const f = AT.filtrarAt(l, { st, tipo: u.tipo, conj: u.conj, q: u.q, comp: ehRH && st === 'conferido' ? u.comp : '' }, c);
+  const f = AT.filtrarAt(l, { st, tipo: u.tipo, conj: u.conj, q: u.q, comp: ehRH && st === 'conferido' ? u.comp : '', dias: ehRH && st === 'conferido' && !fvis() ? diasPer() : null }, c);
   const nDecl = l.filter(a => AT.ehDecl(a.tipo)).length;
   const tps = [['', 'Todos', l.length], ['at', 'Atestados', l.length - nDecl], ['decl', 'Declarações', nDecl]];
   let h = '';
@@ -82,7 +83,7 @@ function vLista(ehRH) {
   h += `<div class="card"><div class="body lbar"><div class="rchips" role="group" aria-label="Tipo de documento">${tps.map(([k, t, q]) => `<button type="button" class="rchip" data-at-tp="${k}" aria-pressed="${u.tipo === k}">${t} <span class="num">${q}</span></button>`).join('')}</div><div class="rchips">${fs.map(([k, t, q]) => `<button type="button" class="rchip" data-at-st="${k}" aria-pressed="${st === k}">${t}${q != null ? ` <span class="num">${q}</span>` : ''}</button>`).join('')}</div>
     ${ehRH ? `<label class="sel"><span>Conjunto</span><select class="in" id="atConj"><option value="">Todos</option>${['patio', 'bateria', 'sinter'].map(k => `<option value="${k}" ${u.conj === k ? 'selected' : ''}>${conjNome(k)}</option>`).join('')}</select></label>
     <label class="sel"><span>Buscar</span><input class="in" type="search" id="atQ" value="${esc(u.q)}" placeholder="Nome ou matrícula" autocomplete="off"></label>` : ''}
-    ${ehRH && st === 'conferido' ? `<label class="sel"><span>Competência</span>${selComp('atCompL', u.comp)}</label>` : ''}</div></div>`;
+    ${ehRH && st === 'conferido' ? `${chavePeriodo('atVis', fvis())}<label class="sel"><span>${fvis() ? 'Competência' : 'Mês'}</span>${selPer('atCompL', u.comp)}</label>` : ''}</div></div>`;
   const doc = u.tipo === 'decl' ? 'declaração' : u.tipo === 'at' ? 'atestado' : 'documento';
   if (!f.length) return h + vazio(st === 'conferir' ? `Nenhum${doc === 'declaração' ? 'a' : ''} ${doc} a conferir` : `Nenhum${doc === 'declaração' ? 'a' : ''} ${doc} aqui`, ehRH ? 'Os atestados lançados aqui já ficam conferidos. Na Escala do dia e na Frequência só se marca AT (um toque); depois o RH lança o documento aqui.' : 'Na Escala do dia, atestado é só um toque em AT; o documento (foto, dias) o RH lança.');
   const cel = isMobile();
@@ -152,6 +153,19 @@ function escolherPessoa() {
   });
 }
 
+// Lista da folha e conferidos: competência (16 a 15, o padrão) ou mês (1 a 31), pedido do Eduardo em 30/12/2026.
+// u.comp guarda 'AAAA-MM' nos dois: a competência que termina nesse mês, ou o próprio mês (no máximo o mês de hoje).
+const fvis = () => (U().fvis === 'mes' ? '' : 'comp');
+const chPer = () => { const u = U(); return !fvis() && u.comp > TODAY.slice(0, 7) ? TODAY.slice(0, 7) : u.comp; };
+const diasPer = () => diasDoPeriodo(chPer(), fvis());
+const perNome = () => (fvis() ? 'competência' : 'mês');
+function selPer(id, atual) {
+  if (fvis()) return selComp(id, atual);
+  const l = []; for (let i = 0; i <= 12; i++) l.push(addMonth(TODAY.slice(0, 7), -i));
+  const v = chPer();
+  return `<select class="in" id="${id}">${l.map(m => `<option value="${m}" ${m === v ? 'selected' : ''}>${monthLabel(m)} (1º a ${diasDoPeriodo(m, '').length}/${m.slice(5, 7)})</option>`).join('')}</select>`;
+}
+acoes.atVis = (t, d) => { const u = U(); const v = d.v === 'mes' ? 'mes' : ''; if ((u.fvis || '') === v) return; u.fvis = v; render(); };
 function selComp(id, atual) {
   const l = []; for (let i = -1; i <= 12; i++) l.push(addMonth(competenciaDe(TODAY), -i));
   return `<select class="in" id="${id}">${l.map(c => `<option value="${c}" ${c === atual ? 'selected' : ''}>${monthLabel(c)} (16/${add(c + '-01', -1).slice(5, 7)} a 15/${c.slice(5, 7)})</option>`).join('')}</select>`;
@@ -200,23 +214,23 @@ function vDetalhe(a) {
 
 // Lista do mês para a folha (competência 16 a 15) e o Excel.
 function vFolha() {
-  const u = U(); const l = AT.folhaDaCompetencia(todos(), u.comp, u.conj);
+  const u = U(); const l = AT.folhaDaCompetencia(todos(), u.comp, u.conj, fvis() ? null : diasPer());
   const tot = l.reduce((n, r) => n + r.diasComp, 0);
-  let h = `<div class="card"><div class="body lbar"><label class="sel"><span>Competência</span>${selComp('atComp', u.comp)}</label>
+  let h = `<div class="card"><div class="body lbar">${chavePeriodo('atVis', fvis())}<label class="sel"><span>${fvis() ? 'Competência' : 'Mês'}</span>${selPer('atComp', u.comp)}</label>
     <label class="sel"><span>Conjunto</span><select class="in" id="atConj"><option value="">Todos</option>${['patio', 'bateria', 'sinter'].map(k => `<option value="${k}" ${u.conj === k ? 'selected' : ''}>${conjNome(k)}</option>`).join('')}</select></label>
     ${l.length ? `<button class="btn" data-act="atExcel">${I.dl} Baixar Excel</button>` : ''}</div></div>`;
-  if (!l.length) return h + vazio('Nenhum atestado nesta competência', 'A lista mostra os dias de atestado que caem de 16 a 15.');
-  h += `<p class="muted small">${l.length} atestado${l.length > 1 ? 's' : ''} · <b class="num">${tot}</b> dias na competência · ${l.filter(r => r.st === 'conferir').length} ainda a conferir</p>`;
-  return h + tabela([{ t: 'Colaborador' }, { t: 'Matrícula' }, { t: 'Período' }, { t: 'Dias na competência', n: true }, { t: 'Tipo' }, { t: 'Situação' }],
+  if (!l.length) return h + vazio(`Nenhum atestado neste${fvis() ? 'a competência' : ' mês'}`, fvis() ? 'A lista mostra os dias de atestado que caem de 16 a 15.' : 'A lista mostra os dias de atestado que caem do dia 1º ao último dia do mês.');
+  h += `<p class="muted small">${l.length} atestado${l.length > 1 ? 's' : ''} · <b class="num">${tot}</b> dias n${fvis() ? 'a' : 'o'} ${perNome()} · ${l.filter(r => r.st === 'conferir').length} ainda a conferir</p>`;
+  return h + tabela([{ t: 'Colaborador' }, { t: 'Matrícula' }, { t: 'Período' }, { t: fvis() ? 'Dias na competência' : 'Dias no mês', n: true }, { t: 'Tipo' }, { t: 'Situação' }],
     l.map(r => [`<button type="button" class="btn ghost link" data-act="atAbrir" data-id="${esc(r.id)}">${esc(title(r.nome))}</button>`, `<span class="mono">${esc(r.mat || '—')}</span>`, `${ddmm(r.de)}${r.ate !== r.de ? ' a ' + ddmm(r.ate) : ''}`, AT.ehDecl(r.tipo) ? `${String(r.horas || '').replace('.', ',')} h` : String(r.diasComp), esc(r.tipo), etiqueta(AT.ST[r.st], AT.ST_COR[r.st]) + (r.st === 'conferido' ? ' ' + etiqueta(r.orig ? 'Original' : 'Sem original', r.orig ? 'ok' : 'info') : '')]),
     { rotulo: 'Lista da folha' });
 }
 function excelFolha() {
-  const u = U(); const l = AT.folhaDaCompetencia(todos(), u.comp, u.conj);
-  const linhas = [['Nome', 'Matrícula', 'Conjunto', 'Área', 'Tipo', 'Primeiro dia', 'Último dia', 'Dias do atestado', 'Dias na competência', 'Horas (declaração)', 'Emissão', 'Situação', 'Original entregue']];
+  const u = U(); const l = AT.folhaDaCompetencia(todos(), u.comp, u.conj, fvis() ? null : diasPer());
+  const linhas = [['Nome', 'Matrícula', 'Conjunto', 'Área', 'Tipo', 'Primeiro dia', 'Último dia', 'Dias do atestado', fvis() ? 'Dias na competência' : 'Dias no mês', 'Horas (declaração)', 'Emissão', 'Situação', 'Original entregue']];
   for (const r of l) linhas.push([title(r.nome), r.mat, conjNome(r.conj), AREA_S[r.area] || r.area, r.tipo, dataBR(r.ini), dataBR(r.fim), r.dias, r.diasComp, r.horas || '', dataBR(r.emis), AT.ST[r.st], r.st === 'conferido' ? (r.orig ? 'Sim' : 'Não') : '']);
   // sem a observação: a planilha sai do sistema e não deve levar texto de saúde
-  baixarExcel(`atestados-folha-${u.comp}${u.conj ? '-' + u.conj : ''}`, [{ nome: 'Atestados ' + u.comp, linhas }]).catch(e => toast('Não foi possível exportar: ' + e.message));
+  baixarExcel(`atestados-${fvis() ? 'folha-' : 'mes-'}${chPer()}${u.conj ? '-' + u.conj : ''}`, [{ nome: 'Atestados ' + chPer(), linhas }]).catch(e => toast('Não foi possível exportar: ' + e.message));
 }
 
 // Indicador do RH: atestados e dias por área no mês (sem nomes) e a tendência dos últimos 6 meses.

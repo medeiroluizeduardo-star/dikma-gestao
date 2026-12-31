@@ -142,10 +142,11 @@ export function etiquetasAt(a, cfg = CFG_PADRAO) {
 }
 
 // Filtra para a lista do RH. f = { st: '' | 'conferir' | 'conferido' | 'recusado' | 'semfoto' | 'prazo', conj, q, comp,
+//   dias (os dias do período, no lugar da competência: mês de 1 a 31, 30/12/2026),
 //   tipo: '' | 'at' (só atestados) | 'decl' (só declarações) }
 export function filtrarAt(lista, f = {}, cfg = CFG_PADRAO) {
   const q = limpa(f.q).toUpperCase();
-  const dc = f.comp ? diasDaCompetencia(f.comp) : null; const dIni = dc && dc[0], dFim = dc && dc[dc.length - 1];
+  const dc = f.dias && f.dias.length ? f.dias : f.comp ? diasDaCompetencia(f.comp) : null; const dIni = dc && dc[0], dFim = dc && dc[dc.length - 1];
   return (lista || []).filter(a => !a.apagado
     && (!f.conj || a.conj === f.conj)
     && (!f.tipo || (f.tipo === 'decl') === ehDecl(a.tipo))
@@ -163,8 +164,9 @@ export function contagensAt(lista, cfg = CFG_PADRAO) {
 }
 
 // Lista do mês para a folha (competência 16 a 15): uma linha por atestado, com os dias que caem na competência.
-export function folhaDaCompetencia(lista, comp, conj = '') {
-  const dc = diasDaCompetencia(comp); const set = new Set(dc);
+// dias: outro período no lugar da competência (o mês de 1 a 31, 30/12/2026); diasComp conta os dias dentro dele.
+export function folhaDaCompetencia(lista, comp, conj = '', dias = null) {
+  const dc = dias && dias.length ? dias : diasDaCompetencia(comp); const set = new Set(dc);
   const out = [];
   for (const a of (lista || []).filter(x => !x.apagado && (!conj || x.conj === conj))) {
     const ds = diasDoAtestado(a.ini, a.dias).filter(d => set.has(d)); if (!ds.length) continue;
