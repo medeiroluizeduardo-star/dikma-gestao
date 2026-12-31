@@ -4,7 +4,7 @@ import * as M from '../ui/movimento.js';
 import * as VEL from './medidor.js';
 import { DEMO, DB, CUR_WEEK, CUR_MONTH, $ } from './base.js';
 import { AUTH, ME, mudouDados, definirAuth, UI, salvarUI, myArea, aplicarSet, moduloNovo } from './estado.js';
-import { ensureModulo } from './navegacao.js';
+import { ensureModulo, telaInicial } from './navegacao.js';
 import { toast } from '../ui/janelas.js';
 import { render, schedule, syncPill } from '../ui/shell.js';
 import { enviosSheet } from '../ui/envios.js';
@@ -35,7 +35,21 @@ function abrirLink(busca) {
   if (m || v) { UI.confirm = null; salvarUI(); }
   return !!(m || v);
 }
-if (abrirLink(location.search)) history.replaceState(null, '', location.pathname + (DEMO ? '?demo' : ''));
+const veioPorLink = abrirLink(location.search);
+if (veioPorLink) history.replaceState(null, '', location.pathname + (DEMO ? '?demo' : ''));
+// Início por função (31/12/2026, navegacao.js › telaInicial): na primeira abertura do dia, cada função cai na tela dela.
+// Quem abriu por um link (aviso, QR Code) vai para o link.
+let inicioVisto = veioPorLink;
+function inicioDoDia() {
+  if (inicioVisto) return; inicioVisto = true;
+  const d = new Date(); const hoje = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  let ult = ''; try { ult = localStorage.getItem('dikma-inicio-dia') || ''; } catch (e) { /* sem armazenamento */ }
+  if (ult === hoje) return;
+  const t = telaInicial(); if (!t) return;
+  try { localStorage.setItem('dikma-inicio-dia', hoje); } catch (e) { /* sem armazenamento */ }
+  if (t.modulo) UI.modulo = t.modulo;
+  UI.view = t.view; UI.confirm = null; ensureModulo(); aplicarSet(); salvarUI();
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
   if (!e.data || e.data.tipo !== 'abrir' || AUTH.status !== 'ready') return;
   let busca = ''; try { busca = new URL(e.data.url).search; } catch (err) { /* link inválido: abre o início do módulo */ }
@@ -44,7 +58,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 M.iniciarJanelas(); M.iniciarTopo();
 DB.start({
-  onAuth: a => { definirAuth(a); if (ME && a.status === 'ready') { precarregarModulos(ME); enviarErros(); } if (ME && myArea()) UI.area = myArea(); render(); },
+  onAuth: a => { definirAuth(a); if (ME && a.status === 'ready') { inicioDoDia(); precarregarModulos(ME); enviarErros(); } if (ME && myArea()) UI.area = myArea(); render(); },
   modulo: () => UI.modulo, // o que ligar primeiro ao abrir (data.js › PRIO)
   onData: () => { VEL.marcarDados(); mudouDados(); if (AUTH.status === 'ready') schedule(true); },
   onSync: () => { const e = $('sync'); if (e && AUTH.status === 'ready') e.innerHTML = syncPill(); if (document.querySelector('#layer .envios')) enviosSheet(); },

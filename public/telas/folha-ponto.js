@@ -403,7 +403,7 @@ export function criarFolhaPonto({ X, A, levantar, pode, TODAY, efAcao, quemEf, l
   }
   const abrirPessoa = mat => { const u = U(); if (!mat) return; const ae = /** @type {HTMLElement} */ (document.activeElement); if (ae && ae.blur) ae.blur(); u.pessoa = mat; u.pcomp ||= chaveDe(u.dia); render(); scrollTo(0, 0); };
   const buscaPessoa = (valor = '') => campoBusca('ptPessoaQ', valor, opcoesPessoas, { placeholder: 'Digite o nome ou a matrícula', aoEscolher: v => { if (v && v !== U().pessoa) abrirPessoa(v); } });
-  const cardBuscaPessoa = () => `<div class="card"><header><h2>Ponto de um colaborador</h2><p>Busque pelo nome ou pela matrícula para ver todos os registros de ponto da pessoa na competência (16 a 15) ou no mês, dia a dia, sem depender do dia aberto.</p></header>
+  const cardBuscaPessoa = () => `<div class="card"><header><h2>Ponto de um colaborador</h2><p>Nome ou matrícula: o ponto da pessoa dia a dia, na competência ou no mês.</p></header>
     <div class="body">${buscaPessoa()}<div class="row-gap">${botaoAcao('Ver por período (todas as pessoas)', 'data-act="ptPer"')}</div></div></div>`;
 
   /* ---------- Por período: uma linha por pessoa e dia, com filtros de área, pessoa e datas (17/12/2026) ---------- */

@@ -10,9 +10,10 @@ import { trataAnom, comigoSeg } from '../contas/segcalc.js';
 import { veTreinos } from '../contas/treinos.js';
 import { sesmtU } from '../contas/sesmt.js';
 import { DB, TODAY, esc, title } from '../nucleo/base.js';
+import { ddmm } from '../contas/cal.js';
 import { ME, UI, DATAV, isAdmin, perfil, setsDe, temEquipEm } from '../nucleo/estado.js';
 import { acoes } from '../nucleo/acoes.js';
-import { VIEWS, veAba, irPara } from '../nucleo/navegacao.js';
+import { VIEWS, veAba, irPara, podeAbrir } from '../nucleo/navegacao.js';
 import { indicadores, etiqueta, vazio } from '../ui/padrao.js';
 import { baixarExcel } from '../ui/exportar.js';
 import { I } from '../ui/icones.js';
@@ -117,29 +118,57 @@ function linha(x) {
     <div class="pd-n"><b class="num">${x.n}</b>${veAba(x.ir) ? `<button class="btn sm" data-act="pdIr" data-v="${esc(x.ir)}"${x.set ? ` data-set="${esc(x.set)}"` : ''}>Abrir</button>` : ''}</div></div>`;
 }
 
+// Início por função (31/12/2026): atalhos grandes para o que cada função mais faz no dia, antes da lista do que resolver.
+// Só aparecem as telas que a pessoa pode abrir; no máximo 4.
+const FUNCAO = { lider: 'Líder', supervisor: 'Supervisor', tecnico: 'Técnico de Processo', coordenador: 'Coordenador', gestor: 'Gestor' };
+export function atalhosFuncao() {
+  const l = []; const pOp = perfil('operacao'), pGe = perfil('gestao');
+  const add = (id, rot, txt, ic, extra = '') => { if (l.length < 4 && !l.some(x => x.id === id) && podeAbrir(id)) l.push({ id, rot, txt, ic, extra }); };
+  const aprovar = () => add('apontar', 'Aprovar atividades', 'O que os líderes apontaram', 'ok', ' data-apper="aprov"');
+  if (pOp === 'supervisor' || pOp === 'lider') { add('meuturno', 'Meu turno', 'Resumo e passagem do turno', 'presenca'); aprovar(); add('esdia', 'Escala do dia', 'Quem veio e quem faltou', 'presenca'); add('pend', 'Pendências', 'O que ficou para trás', 'pend'); }
+  if (pOp === 'tecnico') { aprovar(); add('oms', 'Solicitações de OM', 'Aprovar e enviar ao cliente', 'ficha'); add('esdia', 'Escala do dia', 'Quem veio e quem faltou', 'presenca'); add('opmes', 'Escala do mês', 'Aprovar a escala enviada', 'rota'); }
+  if (['coordenador', 'gestor'].includes(pOp) || ['coordenador', 'gestor'].includes(pGe)) { add('ivisao', 'Indicadores do contrato', 'Resultado e meta do mês', 'medidor'); add('esmcal', 'Efetivo e escala', 'Quem trabalha em cada dia', 'agenda'); add('mpainel', 'Medição', 'Painel e fechamento do mês', 'painel'); aprovar(); }
+  if (perfil('rh')) { add('afreq', 'Folha de frequência', 'Validar o efetivo dos líderes', 'freq'); add('aponto', 'Folha de ponto', 'Conferir o ponto do Senior', 'relogio'); add('ratest', 'Atestados', 'Conferir os que chegaram', 'cam'); add('rferias', 'Férias', 'Quem sai neste mês', 'ferias'); }
+  if (perfil('seguranca')) { add('sespainel', 'Painel do SESMT', 'Prioridades e prazos', 'painel'); add('sesacoes', 'Planos de ação', 'Ações com prazo', 'alvo'); add('sganom', 'Anomalias', 'A fila das anomalias', 'anomalia'); }
+  if (perfil('medicao')) add('mpainel', 'Medição', 'Painel e fechamento do mês', 'painel');
+  return l;
+}
+function cabecaInicio() {
+  const nome = title(String((ME && ME.nome) || '').split(' ')[0]);
+  const f = FUNCAO[perfil('operacao')] || FUNCAO[perfil('gestao')] || (perfil('rh') ? 'RH' : '');
+  const at = atalhosFuncao();
+  let h = `<p class="muted m0">Olá, <b>${esc(nome)}</b>${f ? ` · ${esc(f)}` : ''} · ${ddmm(TODAY)}</p>`;
+  if (at.length) h += `<div class="mt-botoes q${at.length}">${at.map(x => `<button type="button" class="mt-bt" data-go="${x.id}"${x.extra}>${I[x.ic] || ''}<b>${esc(x.rot)}</b><small>${esc(x.txt)}</small></button>`).join('')}</div>`;
+  return h;
+}
+
 function tela(tudo) {
   const F = UI.pd || (UI.pd = { mod: '', prio: '', resp: '', q: '', atr: false });
   const todas = coletar(tudo); const l = P.filtrar(todas, { ...F, atrasadas: F.atr }); const r = P.resumo(todas);
   const faltam = fontesFaltando(tudo);
   const sel = (id, rot, opts, v) => `<label class="sel"><span>${rot}</span><select class="in" id="${id}"><option value="">Todos</option>${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
   const mods = P.contarPorModulo(todas);
-  let h = indicadores([
-    { rotulo: 'Pendências', valor: String(r.itens), situacao: r.itens ? 'atencao' : 'ok' },
+  // Início da pessoa (não administrador): atalhos da função, 3 números e os filtros só quando a lista é grande.
+  const inicio = !tudo && UI.view === 'notif';
+  let h = inicio ? cabecaInicio() : '';
+  h += indicadores([
+    { rotulo: inicio ? 'Para resolver' : 'Pendências', valor: String(r.itens), situacao: r.itens ? 'atencao' : 'ok' },
     { rotulo: 'Com atraso', valor: String(r.atrasados), situacao: r.atrasados ? 'critico' : 'ok' },
     { rotulo: 'Prioridade alta', valor: String(r.alta), situacao: r.alta ? 'critico' : 'ok' },
-    { rotulo: 'Registros envolvidos', valor: String(r.registros) }
+    ...(inicio ? [] : [{ rotulo: 'Registros envolvidos', valor: String(r.registros) }])
   ]);
+  const comFiltros = !inicio || todas.length > 8 || F.mod || F.prio || F.q || F.atr;
   if (mods.length > 1) h += `<div class="pd-mods">${mods.map(m => `<button class="pd-mod${F.mod === m.mod ? ' on' : ''}" data-act="pdMod" data-m="${m.mod}"><b>${esc(m.nome)}</b><span>${m.itens} pendência${m.itens > 1 ? 's' : ''}${m.alta ? ` · <em>${m.alta} alta${m.alta > 1 ? 's' : ''}</em>` : ''}</span></button>`).join('')}</div>`;
-  h += `<div class="card"><div class="body lbar">
+  h += `<div class="card">${comFiltros ? `<div class="body lbar">
     ${sel('pdMod', 'Módulo', Object.entries(P.MODS_PEND), F.mod)}
     ${sel('pdPrio', 'Prioridade', Object.entries(P.PRIO_NOME), F.prio)}
     ${tudo ? sel('pdResp', 'Responsável', P.responsaveis(todas).map(x => [x, x]), F.resp) : ''}
     <label class="sel grow"><span>Buscar</span><input class="in" id="pdQ" type="search" placeholder="Ex.: aprovação, NR-35, Bateria" value="${esc(F.q)}"></label>
     <label class="switch"><input type="checkbox" id="pdAtr" ${F.atr ? 'checked' : ''}><span class="small">Só com atraso</span></label>
     ${l.length ? `<button class="btn sm" data-act="pdExp">${I.dl} Exportar</button>` : ''}
-  </div>
+  </div>` : `<header><h2>Para resolver</h2></header>`}
   ${l.length ? `<div class="body pd-lista">${l.map(linha).join('')}</div>` : `<div class="body">${todas.length ? vazio('Nada com esses filtros', 'Troque o módulo, a prioridade ou a busca.') : vazio(tudo ? 'Nenhuma pendência no sistema' : 'Nada pendente com você', 'Quando algo precisar da sua ação, aparece aqui.')}</div>`}
-  <p class="small muted body pt0 m0">${tudo ? 'Junta o que pede ação em todos os módulos, com o responsável, o atraso e a prioridade (alta: 3 dias ou mais de atraso, prazo vencido ou item crítico).' : 'O que precisa de você em todos os módulos que você usa.'} Conta com os dados já abertos neste aparelho (sem leitura a mais no banco): as atividades seguem os meses já abertos.</p>
+  <p class="small muted body pt0 m0">${tudo ? 'Junta o que pede ação em todos os módulos, com o responsável, o atraso e a prioridade (alta: 3 dias ou mais de atraso, prazo vencido ou item crítico). Conta com os dados já abertos neste aparelho (sem leitura a mais no banco).' : 'Conta com os dados já abertos neste aparelho.'}</p>
   ${faltam.length ? `<div class="body pt0 row-gap"><span class="small muted">Ainda não carregados aqui:</span>${faltam.map(([k, t]) => `<button class="btn sm" data-act="pdCarregar" data-f="${k}">Incluir ${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
   return h;
 }

@@ -332,3 +332,42 @@ table.tcard td.tc-t b{font-family:var(--f-body)}
 :root[data-theme="dark"] .ag-etq{background:color-mix(in srgb,var(--etq) 22%,var(--surface));color:color-mix(in srgb,var(--etq) 45%,#fff)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ag-etq{background:color-mix(in srgb,var(--etq) 22%,var(--surface));color:color-mix(in srgb,var(--etq) 45%,#fff)}}
 :root:not([data-theme="dark"]) .ag-etq.c1{--etq:#23744A}
+
+/* Menu mais curto (31/12/2026): as telas menos usadas ficam dentro de "Mais telas" (ui/shell.js › renderNav). */
+.nav-mais{display:flex;flex-direction:column;gap:2px;margin-top:6px;border-top:1px solid rgba(255,255,255,.08);padding-top:4px}
+.nav-mais>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;color:var(--rail-ink-2);padding:8px 10px;border-radius:var(--r-s);font-family:var(--f-body);font-size:13px;font-weight:600;position:relative}
+.nav-mais>summary::-webkit-details-marker{display:none}
+.nav-mais>summary:hover{background:var(--rail-2);color:var(--rail-ink)}
+.nav-mais>summary svg{width:18px;height:18px;flex:none}
+.nav-mais>summary .badge.ponto{margin-left:auto;width:8px;height:8px;padding:0;border-radius:50%;background:var(--oc-badge,var(--st-atr))}
+.nav-mais:not([open])>:not(summary){display:none}
+@media (min-width:861px){
+  #shell.oc-recolhido .nav-mais>summary span:not(.badge){display:none}
+  #shell.oc-recolhido .nav-mais>summary{justify-content:center;padding:10px 0}
+}
+
+/* Tabelas viram cartões no celular (31/12/2026, ui/tabelas-celular.js): a tabela que não cabe na tela mostra cada
+   linha como um cartão com o principal (as 3 primeiras colunas); o resto abre ao tocar. Tabela muito larga (grade de
+   dias) continua rolando de lado, com a primeira coluna fixa. */
+@media (max-width:640px){
+  #view table.tcart{display:block;border-spacing:0}
+  #view table.tcart thead{display:none}
+  #view table.tcart tbody,#view table.tcart tfoot{display:flex;flex-direction:column;gap:8px}
+  #view table.tcart tfoot{margin-top:8px}
+  #view table.tcart tr{display:block;border:1px solid var(--line);border-radius:var(--r-m,10px);padding:8px 12px;background:var(--surface)}
+  #view table.tcart tr>*{display:flow-root;padding:3px 0;border:0;text-align:right;position:static;white-space:normal;min-width:0;width:auto;height:auto;font-size:var(--t-13);text-transform:none;letter-spacing:0;color:var(--ink)}
+  #view table.tcart tr>*::before{content:attr(data-rot);float:left;margin-right:12px;max-width:55%;font-family:var(--f-body,inherit);text-align:left;color:var(--ink-3);font-size:var(--t-12);font-weight:400}
+  #view table.tcart tr>[data-rot=""]::before{content:none}
+  #view table.tcart tr>.tc-t{display:block;text-align:left;font-weight:600;font-size:var(--t-14);padding-bottom:4px}
+  #view table.tcart tr>.tc-t::before{content:none}
+  #view table.tcart tr:not(.aberto)>.tc-x{display:none}
+  #view table.tcart tr.tc-mais{cursor:pointer}
+  #view table.tcart tr.tc-mais::after{content:"Ver mais";display:block;margin-top:4px;font-size:var(--t-12);font-weight:600;color:var(--accent-btn,var(--accent))}
+  #view table.tcart tr.tc-mais.aberto::after{content:"Ver menos"}
+  #view table.tcart tr.tc-grupo{border:0;background:none;padding:8px 2px 0}
+  #view table.tcart tr.tc-grupo>*{display:block;text-align:left;font-weight:700;font-size:var(--t-12);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3)}
+  #view table.tcart tr.tc-grupo>*::before{content:none}
+  #view table.tcart tfoot tr{background:var(--surface-2)}
+  :where(#view table.tc-fixa tr>:first-child){position:sticky;left:0;z-index:1;background:var(--surface)}
+  :where(#view table.tc-fixa thead tr>:first-child){z-index:2;background:var(--surface-2)}
+}

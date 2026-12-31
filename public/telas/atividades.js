@@ -401,7 +401,7 @@ export function vPend() {
     { rotulo: 'Rotas com atraso', valor: n0(lista.length), situacao: lista.length ? 'atencao' : 'ok', variacao: det(lista.length ? 'Mostradas abaixo' : 'Nenhuma') },
     { rotulo: 'Últimos 7 dias', valor: n0(n7), situacao: n7 ? 'atencao' : 'ok', variacao: det('Atrasos recentes') },
     { rotulo: 'Mais antiga', valor: at.length ? ddmm(at[0].dt) : '—', variacao: det('Últimos 60 dias') }
-  ]) + `<p class="muted small m0">Considera os últimos 60 dias (a mesma conta do menu). Sem apontamento, a atividade conta como atrasada; marque o que foi feito ou justifique o que não foi.</p>`;
+  ]) + `<p class="muted small m0">Últimos 60 dias. Sem apontamento conta como atrasada: marque o que foi feito ou justifique o que não foi.</p>`;
   // Esquecidas: o mesmo local "não feito" ou sem apontar nas últimas 3 vezes em que estava programado (contas/hoje.js).
   { const esq = esquecidas(DB.cache.semanas, { areas: area && area !== 'TODAS' ? [area] : null, hoje: TODAY });
     if (esq.length) h += `<div class="card"><header><h2>Esquecidas · ${ESQUECIDA_VEZES} vezes seguidas sem fazer (${esq.length})</h2><p>O mesmo local e atividade ficou não realizado ou sem apontar nas últimas ${ESQUECIDA_VEZES} vezes em que estava programado. O supervisor recebe aviso às 8h.</p></header><div class="body">${tabela([{ t: 'Rota' }, { t: 'Local · atividade' }, { t: 'Dias', n: true }], esq.slice(0, 40).map(e => { const p = PL.get(e.pid) || {}; return [`${esc(title(p.rota || '—'))}${area === 'TODAS' ? ` <span class="muted small">${esc(AREA_S[e.area] || e.area)}</span>` : ''}`, `${p.local ? esc(p.local) + ' · ' : ''}${esc(p.ativ || e.pid)}`, `<span class="small">${e.dts.map(ddmm).join(', ')}</span>`]; }), { rotulo: 'Atividades esquecidas' })}</div></div>`; }
